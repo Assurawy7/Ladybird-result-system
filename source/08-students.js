@@ -67,7 +67,7 @@ function renderStudentsView(){
     var missing = studentMissingFields(stu);
     var ca = byId(state.classArms, stu.classArmId);
     var canEdit = isFormTeacherOf(user, stu.classArmId);
-    var photoHtml = stu.photo ? '<img src="'+stu.photo+'" class="avatar-photo"/>' : '<div class="avatar-photo avatar-fallback">'+escapeHtml(stu.name[0])+'</div>';
+    var photoHtml = stu.photo ? '<img src="'+stu.photo+'" class="avatar-photo" data-pk="student_'+stu.id+'" decoding="async"/>' : '<div class="avatar-photo avatar-fallback" data-pk="student_'+stu.id+'">'+escapeHtml(stu.name[0])+'</div>';
     return '<tr>'+
       '<td>'+photoHtml+'</td>'+
       '<td><strong>'+escapeHtml(stu.name)+'</strong>'+(stu.religiousTrack==="CRK"?' <span class="chip">CRK</span>':'')+'<div class="muted small">'+escapeHtml(stu.admissionNo)+'</div></td>'+
@@ -424,7 +424,7 @@ function renderStudentProfile(){
   }).join("");
 
   var canEdit = isFormTeacherOf(user, stu.classArmId);
-  var photoHtml = stu.photo ? '<img src="'+stu.photo+'" class="profile-photo"/>' : '<div class="profile-photo avatar-fallback">'+escapeHtml(stu.name[0])+'</div>';
+  var photoHtml = stu.photo ? '<img src="'+stu.photo+'" class="profile-photo" data-pk="student_'+stu.id+'" decoding="async"/>' : '<div class="profile-photo avatar-fallback" data-pk="student_'+stu.id+'">'+escapeHtml(stu.name[0])+'</div>';
 
   return ''+
   '<button class="btn btn-ghost btn-sm" onclick="goto(\'students\')">&larr; Back to Students</button>'+

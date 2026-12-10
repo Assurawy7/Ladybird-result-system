@@ -62,7 +62,7 @@ function renderScoreEntryView(){
     }).join("");
 
     var totalDisplay = attendanceState ? '<span class="chip chip-warn">'+attendanceState+'</span>' : (calc.isComplete ? calc.total : '<span class="muted">incomplete</span>');
-    var photoHtml = stu.photo ? '<img src="'+stu.photo+'" class="avatar-photo avatar-xs"/>' : '<div class="avatar-photo avatar-xs avatar-fallback">'+escapeHtml(stu.name[0])+'</div>';
+    var photoHtml = stu.photo ? '<img src="'+stu.photo+'" class="avatar-photo avatar-xs" data-pk="student_'+stu.id+'" decoding="async"/>' : '<div class="avatar-photo avatar-xs avatar-fallback" data-pk="student_'+stu.id+'">'+escapeHtml(stu.name[0])+'</div>';
 
     return '<tr id="row-'+stu.id+'">'+
       '<td class="sticky-col">'+photoHtml+' <span>'+escapeHtml(stu.name)+'</span></td>'+

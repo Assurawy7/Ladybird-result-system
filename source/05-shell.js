@@ -94,7 +94,7 @@ function renderShell(){
     '<div class="topbar-left">'+
       '<button class="icon-btn hide-desktop" data-action="toggle-sidebar" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>'+
       '<div class="brand">'+
-        (state.school.logo ? '<img src="'+state.school.logo+'" class="brand-logo"/>' : '<div class="brand-logo brand-logo-fallback">'+escapeHtml((state.school.name||"L")[0])+'</div>')+
+        (state.school.logo ? '<img src="'+state.school.logo+'" class="brand-logo" data-pk="logo" decoding="async"/>' : '<div class="brand-logo brand-logo-fallback" data-pk="logo">'+escapeHtml((state.school.name||"L")[0])+'</div>')+
         '<div class="brand-text"><strong>'+escapeHtml(state.school.name)+'</strong><span>Result Management</span></div>'+
       '</div>'+
     '</div>'+

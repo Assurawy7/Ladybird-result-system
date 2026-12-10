@@ -58,6 +58,7 @@ function logout(){
   state.currentUser = null;
   state.view = "login";
   clearLocalSession();
+  mediaCacheClear();   // photos stored on this device are removed when someone logs out (shared computers)
   renderApp();
 }
 

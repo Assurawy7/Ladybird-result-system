@@ -62,7 +62,7 @@ function renderFormReviewView(){
     var stu = row.student;
     var commentKey = [stu.id, sessionId, termId].join("::");
     var c = state.studentComments[commentKey] || {};
-    var photoHtml = stu.photo ? '<img src="'+stu.photo+'" class="avatar-photo avatar-xs"/>' : '<div class="avatar-photo avatar-xs avatar-fallback">'+escapeHtml(stu.name[0])+'</div>';
+    var photoHtml = stu.photo ? '<img src="'+stu.photo+'" class="avatar-photo avatar-xs" data-pk="student_'+stu.id+'" decoding="async"/>' : '<div class="avatar-photo avatar-xs avatar-fallback" data-pk="student_'+stu.id+'">'+escapeHtml(stu.name[0])+'</div>';
     return '<tr>'+
       '<td class="sticky-col">'+photoHtml+' '+escapeHtml(stu.name)+'</td>'+
       '<td>'+(row.overall.average!==null?row.overall.average:'<span class="muted">—</span>')+'</td>'+

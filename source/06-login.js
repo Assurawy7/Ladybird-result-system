@@ -25,7 +25,7 @@ function renderLoginView(){
   '<div class="login-screen">'+
     '<div class="login-card">'+
       '<div class="login-brand">'+
-        (state.school.logo ? '<img src="'+state.school.logo+'" class="login-logo"/>' : '<div class="login-logo login-logo-fallback">'+escapeHtml((state.school.name||"L")[0])+'</div>')+
+        (state.school.logo ? '<img src="'+state.school.logo+'" class="login-logo" data-pk="logo" decoding="async"/>' : '<div class="login-logo login-logo-fallback" data-pk="logo">'+escapeHtml((state.school.name||"L")[0])+'</div>')+
         '<h1>'+escapeHtml(state.school.name)+'</h1>'+
         '<p>'+escapeHtml(state.school.motto||"")+'</p>'+
       '</div>'+

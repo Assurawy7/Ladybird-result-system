@@ -321,11 +321,20 @@ function apiGetSession(){
 function apiGetState(since){
   return apiCall("/state-get?since=" + encodeURIComponent(since), { method:"GET" });
 }
-function apiSaveState(payload, baseRevision){
-  return apiCall("/state-save", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ state: payload, baseRevision: baseRevision }) });
+/* The last version of the shared school record this device received from the server
+   (photos as "@media" markers). Saves send only the difference from it - see 02b-delta.js.
+   null = unknown yet (first-ever setup of an empty school / offline). */
+var _serverBase = null;
+function deltaClone(v){ return JSON.parse(JSON.stringify(v)); }
+
+function apiSaveState(payload, baseRevision, patch){
+  // patch = only what this person changed (source/02b-delta.js); the whole record is sent only for first-time setup
+  var body = patch ? { patch: patch, baseRevision: baseRevision } : { state: payload, baseRevision: baseRevision };
+  return apiCall("/state-save", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body) });
 }
-function apiGetMedia(key){
-  return apiCall("/media-get?key=" + encodeURIComponent(key), { method:"GET" });
+function apiGetMedia(key, etag){
+  // etag = the version this device already holds: if unchanged the server answers with a tiny "notModified"
+  return apiCall("/media-get?key=" + encodeURIComponent(key) + (etag ? "&etag=" + encodeURIComponent(etag) : ""), { method:"GET" });
 }
 function apiSaveMedia(key, dataUrl){
   return apiCall("/media-save", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ key:key, dataUrl:dataUrl }) });
@@ -368,6 +377,7 @@ function rehydrateMediaFields(target){
     } else if (!v){
       // The shared data says there is no photo (another device removed it).
       // Forget our local copy quietly - never delete storage because of it.
+      if (f.key in _mediaCache) mediaCacheDelete(f.key);
       delete _mediaCache[f.key];
       delete _mediaUnloaded[f.key];
     }
@@ -381,32 +391,154 @@ function rehydrateMediaFields(target){
    opening (see loadMediaInBackground). */
 function prefetchMedia(target){ return Promise.resolve(); }
 
+/* ---------- photos kept on THIS device (mobile-data saver) ----------
+   Before: every time the app opened, every student's photo was downloaded again (all
+   300+, ~30 KB each as text) and nothing was ever kept. Now each photo is downloaded
+   ONCE per device and stored in the browser's own database (IndexedDB). Later opens
+   read it from the device for free. At most once a day each stored photo is re-checked
+   with a tiny "has it changed?" request (the server answers "not modified" in a few
+   bytes), so a replaced photo still shows up within a day. */
+var MEDIA_REVALIDATE_MS = 24 * 60 * 60 * 1000;
+var _mediaDbPromise = null;
+function mediaDb(){
+  if (_mediaDbPromise) return _mediaDbPromise;
+  _mediaDbPromise = new Promise(function(resolve){
+    try {
+      if (typeof indexedDB === "undefined") return resolve(null);
+      var req = indexedDB.open("ladybird-media", 1);
+      req.onupgradeneeded = function(){ req.result.createObjectStore("photos", { keyPath: "k" }); };
+      req.onsuccess = function(){ resolve(req.result); };
+      req.onerror = function(){ resolve(null); };
+      req.onblocked = function(){ resolve(null); };
+    } catch (e) { resolve(null); }
+  });
+  return _mediaDbPromise;
+}
+function mediaStore(mode, fn){
+  return mediaDb().then(function(db){
+    if (!db) return null;
+    return new Promise(function(resolve){
+      try {
+        var tx = db.transaction("photos", mode), r = fn(tx.objectStore("photos"));
+        tx.oncomplete = function(){ resolve(r && r.result !== undefined ? r.result : true); };
+        tx.onerror = tx.onabort = function(){ resolve(null); };
+      } catch (e) { resolve(null); }
+    });
+  });
+}
+function mediaCacheGet(key){ return mediaStore("readonly", function(st){ return st.get(key); }).then(function(v){ return v && v.dataUrl ? v : null; }); }
+function mediaCachePut(key, dataUrl, etag){ return mediaStore("readwrite", function(st){ return st.put({ k:key, dataUrl:dataUrl, etag:etag || "", checkedAt:Date.now() }); }); }
+function mediaCacheDelete(key){ return mediaStore("readwrite", function(st){ return st.delete(key); }); }
+function mediaCacheClear(){ return mediaStore("readwrite", function(st){ return st.clear(); }); }
+
+/* Teachers only ever need the pictures of the classes they teach; whole-school roles need all.
+   (Logo, stamp and signatures are always needed.) */
+function mediaKeyInScope(key){
+  try {
+    var u = state && state.currentUser;
+    if (!u) return false;
+    if (key.indexOf("student_") !== 0 || isWholeSchoolRole(u.role)) return true;
+    var stu = byId(state.students, key.slice(8));
+    return !!stu && accessibleClassArmIds(u).indexOf(stu.classArmId) > -1;
+  } catch (e) { return true; }
+}
+
+function applyLoadedMedia(key, dataUrl, force){
+  _mediaCache[key] = dataUrl; delete _mediaUnloaded[key];
+  collectMediaFields(state).forEach(function(f){ if (f.key === key && (force || !f.get())) f.set(dataUrl); });
+  queueMediaPatch(key, dataUrl);   // swap the picture in place - NO full-screen redraw
+}
+
+var _mediaStale = {};            // key -> etag held on this device, due for the daily re-check
+var _mediaRevalTimer = null;
+function scheduleMediaRevalidation(){
+  if (_mediaRevalTimer || !Object.keys(_mediaStale).length) return;
+  _mediaRevalTimer = setTimeout(function(){ _mediaRevalTimer = null; revalidateMedia(); }, 4000);   // after the app has settled
+}
+function revalidateMedia(){
+  if (!state || !state.currentUser) return;
+  var keys = Object.keys(_mediaStale).slice(0, 4);
+  if (!keys.length) return;
+  Promise.all(keys.map(function(key){
+    var etag = _mediaStale[key]; delete _mediaStale[key];
+    return apiGetMedia(key, etag).then(function(res){
+      if (!res || !res.ok) return;                                   // network trouble: next app open tries again
+      if (res.found && res.notModified) return mediaCacheGet(key).then(function(r){ if (r) return mediaCachePut(key, r.dataUrl, r.etag); });   // same picture: just note the check
+      if (res.found && res.dataUrl){ applyLoadedMedia(key, res.dataUrl, true); return mediaCachePut(key, res.dataUrl, res.etag); }   // changed elsewhere
+      if (res.found === false) return mediaCacheDelete(key);
+    }).catch(function(){});
+  })).then(function(){
+    // the long "let the app settle" wait is only before the FIRST batch; the rest follow closely
+    if (Object.keys(_mediaStale).length && !_mediaRevalTimer) _mediaRevalTimer = setTimeout(function(){ _mediaRevalTimer = null; revalidateMedia(); }, 300);
+  });
+}
+
 function loadMediaInBackground(){
   if (_mediaLoading || !state || !state.currentUser) return;
-  var todo = collectMediaFields(state).filter(function(f){ return _mediaUnloaded[f.key] && !(f.key in _mediaCache); });
-  if (!todo.length) return;
+  var todo = collectMediaFields(state).filter(function(f){ return _mediaUnloaded[f.key] && !(f.key in _mediaCache) && mediaKeyInScope(f.key); });
+  if (!todo.length){ scheduleMediaRevalidation(); return; }
   _mediaLoading = true; _mediaLastTry = Date.now();
-  var next = 0, loaded = 0, WORKERS = 6;
+  var next = 0, WORKERS = 6;
   function worker(){
     if (next >= todo.length) return Promise.resolve();
     var key = todo[next++].key;
-    return apiGetMedia(key).then(function(res){
-      if (res && res.ok && res.found){
-        _mediaCache[key] = res.dataUrl; delete _mediaUnloaded[key]; loaded++;
-        collectMediaFields(state).forEach(function(f){ if (f.key === key && !f.get()) f.set(res.dataUrl); });
-        if (loaded % 25 === 0 && !userIsBusy()) renderApp();
-      } else if (res && res.ok && res.found === false){
-        delete _mediaUnloaded[key];   // storage really has no such picture - stop waiting for it
+    return mediaCacheGet(key).then(function(rec){
+      if (rec){                                                      // already on this device: no download at all
+        applyLoadedMedia(key, rec.dataUrl);
+        if (Date.now() - (rec.checkedAt || 0) > MEDIA_REVALIDATE_MS) _mediaStale[key] = rec.etag || "";
+        return;
       }
-      // any other failure: keep it marked as "not loaded yet" and retry later
+      return apiGetMedia(key).then(function(res){
+        if (res && res.ok && res.found && res.dataUrl){
+          applyLoadedMedia(key, res.dataUrl);
+          mediaCachePut(key, res.dataUrl, res.etag);
+        } else if (res && res.ok && res.found === false){
+          delete _mediaUnloaded[key];   // storage really has no such picture - stop waiting for it
+        }
+        // any other failure: keep it marked as "not loaded yet" and retry later
+      });
     }).catch(function(){}).then(worker);
   }
   var pool = [];
   for (var w = 0; w < Math.min(WORKERS, todo.length); w++) pool.push(worker());
-  Promise.all(pool).then(function(){
-    _mediaLoading = false;
-    if (loaded && state && state.currentUser && !userIsBusy()) renderApp();
-  });
+  Promise.all(pool).then(function(){ _mediaLoading = false; scheduleMediaRevalidation(); });
+}
+
+/* PHOTO GLITCH FIX: photos used to trigger a redraw of the WHOLE screen every 25
+   pictures and again at the end (each redraw re-embedding every photo), so the
+   page flickered and froze until the last photo had loaded. Now each picture is
+   swapped into the spot already on screen (every photo/logo spot carries a
+   data-pk="<media key>" tag), a few per animation frame, and nothing else moves. */
+var _mediaPatchQueue = [];
+var _mediaPatchBusy = false;
+function patchMediaInDom(key, dataUrl){
+  if (typeof document === "undefined") return;
+  var nodes = document.querySelectorAll('[data-pk="' + key + '"]');
+  for (var i = 0; i < nodes.length; i++){
+    var n = nodes[i];
+    if (n.tagName === "IMG"){
+      if (n.getAttribute("src") !== dataUrl) n.setAttribute("src", dataUrl);
+    } else {
+      var img = document.createElement("img");
+      img.className = String(n.className).split(/\s+/).filter(function(c){ return c && !/fallback$/.test(c); }).join(" ");
+      img.setAttribute("data-pk", key);
+      img.setAttribute("decoding", "async");
+      img.setAttribute("alt", "");
+      img.setAttribute("src", dataUrl);
+      if (n.parentNode) n.parentNode.replaceChild(img, n);
+    }
+  }
+}
+function queueMediaPatch(key, dataUrl){
+  _mediaPatchQueue.push([key, dataUrl]);
+  if (_mediaPatchBusy) return;
+  _mediaPatchBusy = true;
+  var step = function(){
+    var n = 0;
+    while (_mediaPatchQueue.length && n < 8){ var it = _mediaPatchQueue.shift(); patchMediaInDom(it[0], it[1]); n++; }
+    if (_mediaPatchQueue.length) (window.requestAnimationFrame || setTimeout)(step); else _mediaPatchBusy = false;
+  };
+  (window.requestAnimationFrame || setTimeout)(step);
 }
 
 /* Uploads/deletes any changed media based on the LIVE (unclonded) state,
@@ -421,9 +553,11 @@ function syncMediaFromState(liveState){
       delete _mediaUnloaded[f.key];
       apiSaveMedia(f.key, current).then(function(res){
         if (!res.ok) console.error("Media upload failed for "+f.key, res.error);
+        else mediaCachePut(f.key, current, res.etag);
       });
     } else if ((!current || current === "") && cached !== undefined){
       delete _mediaCache[f.key];
+      mediaCacheDelete(f.key);
       apiDeleteMedia(f.key).then(function(res){
         if (!res.ok) console.error("Media delete failed for "+f.key, res.error);
       });
@@ -493,10 +627,12 @@ function loadState(callback){
           domainScores:{}, attendance:{}, school:{}
         }, incoming);
         state.currentUser = null; state.view = "login"; state.viewParams = {};
+        _serverBase = null;
         return;
       }
 
       return prefetchMedia(incoming).then(function(){
+        _serverBase = deltaClone(incoming);   // what the server has, BEFORE photos are filled in
         rehydrateMediaFields(incoming);
         state = incoming;
         state.currentUser = authedUser;
@@ -530,6 +666,7 @@ function refreshFullStateAfterLogin(authedUser){
     if (!res.ok) throw new Error(res.error || "Could not load school data.");
     var incoming = res.state || {};
     return prefetchMedia(incoming).then(function(){
+      _serverBase = deltaClone(incoming);
       rehydrateMediaFields(incoming);
       var keepView = state ? state.view : "dashboard";
       var keepParams = state ? state.viewParams : {};
@@ -566,14 +703,30 @@ function clearLocalSession(){
   try{ localStorage.removeItem(LOCAL_STATE_CACHE_KEY); }catch(e){}
 }
 
+/* How often to look for other people's changes: every 5 s while someone is actually using the
+   screen, easing off to 15 s after a minute without a tap/keypress and 45 s after five minutes
+   (an open-but-forgotten tab used to ask every 5 s all day - each ask is a request, a database
+   query and keeps the database awake). Coming back to the tab always checks straight away. */
+var _lastActivityAt = Date.now(), _timerPollAt = 0, _activityListening = false;
+function noteActivity(){ _lastActivityAt = Date.now(); }
+function pollEveryMs(){
+  var idle = Date.now() - _lastActivityAt;
+  return idle < 60000 ? 5000 : idle < 300000 ? 15000 : 45000;
+}
 function startLiveSync(){
   stopLiveSync();
+  if (!_activityListening && typeof document !== "undefined" && document.addEventListener){
+    _activityListening = true;
+    ["pointerdown", "keydown", "touchstart", "scroll"].forEach(function(ev){ document.addEventListener(ev, noteActivity, { passive:true, capture:true }); });
+  }
   _liveSyncTimer = setInterval(function(){
     if (!state || !state.currentUser) return;
     if (document.visibilityState === "hidden") return;
     if (navigator.onLine === false) return;
+    if (Date.now() - _timerPollAt < pollEveryMs() - 250) return;
+    _timerPollAt = Date.now();
     pollOnce();
-  }, 5000); // was 2000ms - eased off to reduce Neon data-transfer volume; still feels live for a result-management app
+  }, 5000);
 }
 function stopLiveSync(){
   if (_liveSyncTimer){ clearInterval(_liveSyncTimer); _liveSyncTimer = null; }
@@ -643,6 +796,7 @@ function pollOnce(){
       // The person may have started typing while this was downloading.
       // If so, throw this copy away - we will fetch a fresh one later.
       if (hasUnsavedLocalWork()) return;
+      _serverBase = deltaClone(res.state);
       rehydrateMediaFields(res.state);
       var keepUser = state.currentUser, keepView = state.view, keepParams = state.viewParams;
       state = res.state;
@@ -658,6 +812,7 @@ function pollOnce(){
 
 function sessionExpired(){
   stopLiveSync();
+  _serverBase = null;
   if (state) { state.currentUser = null; state.view = "login"; state.viewParams = {}; }
   clearLocalSession();
   toast("Your session has expired - please sign in again.", "warn");
@@ -694,10 +849,21 @@ function persistNow(){
   delete payload.currentUser; delete payload.view; delete payload.viewParams;
   applyMediaMarkers(payload);
 
+  // Send only what THIS device changed since it last heard from the server.
+  // (No baseline yet = first-ever setup of an empty school: send everything.)
+  var patch = null;
+  if (_serverBase){
+    patch = deltaBuild(_serverBase, payload);
+    if (!patch){
+      if (!saveTimer) setSaveIndicator("All changes saved");
+      return Promise.resolve();   // nothing changed compared with the server's copy
+    }
+  }
+
   _saveInFlight = true;
   _editedDuringFlight = false; // anything changed from now on is newer than this payload
 
-  return apiSaveState(payload, _lastKnownRev).then(function(result){
+  return apiSaveState(payload, _lastKnownRev, patch).then(function(result){
     _saveInFlight = false;
     if (!result.ok){
       if (result._httpStatus === 401){ sessionExpired(); return; }
@@ -720,6 +886,7 @@ function persistNow(){
 
     if (!result.merged){
       _lastKnownRev = result.revision;
+      _serverBase = payload;   // the server now has exactly what we sent
     } else if (newerLocalEdits){
       // Others changed things AND the person kept editing while this save was
       // on its way. Replacing the screen now would erase those newer edits.
@@ -732,6 +899,7 @@ function persistNow(){
       // poll applies the server's copy as soon as they finish.
     } else {
       _lastKnownRev = result.revision;
+      _serverBase = deltaClone(result.state);
       rehydrateMediaFields(result.state);
       var keepUser = state.currentUser, keepView = state.view, keepParams = state.viewParams;
       state = result.state;
@@ -894,6 +1062,142 @@ function goto(view, params){
   window.scrollTo(0,0);
 }
 /* ==========================================================================
+   02b - DELTA SAVES (the fix for "someone else's update erased mine")
+
+   THE PROBLEM this replaces: every save used to send the WHOLE school record,
+   and the server could not tell what this person had actually changed - so any
+   record where this screen was slightly out of date (very common: live-sync
+   pauses while someone types, a tab sits in the background, a phone sleeps)
+   was treated as "their change" and overwrote whatever another person had
+   saved a moment earlier.
+
+   NOW: the browser remembers the last version of the school record it received
+   from the server (_serverBase, photos as "@media" markers). On every save it
+   sends ONLY the difference between that and what is on this screen - field by
+   field - and the server applies exactly those changes on top of the freshest
+   data (see netlify/functions/_patch.js). A save can no longer overwrite what
+   somebody else changed, because it never mentions it.
+
+   Patch format (compact JSON), one "node" per changed value:
+     {"=": value}                       replace this value
+     {"o": {key: node}, "x": [keys]}    object: change some keys / remove keys
+     {"a": {"u": [...], "d": [ids]}}    list of records with an id:
+                                          u = {id, r: newRecord} or {id, n: node}
+                                          d = ids that were deleted
+     {"+": [entries]}                   append-only lists (audit log, notifications)
+   ========================================================================== */
+
+var DELTA_LOCAL_KEYS = { currentUser:1, view:1, viewParams:1, _rev:1, _lastWriter:1 };   // never shared
+var DELTA_APPEND_KEYS = { auditLog:1, notifications:1 };
+
+function deltaIsObj(v){ return v !== null && typeof v === "object" && !Array.isArray(v); }
+
+function deltaEq(a, b){
+  if (a === b) return true;
+  if (a === null || b === null || typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  var i, k;
+  if (Array.isArray(a)){
+    if (a.length !== b.length) return false;
+    for (i = 0; i < a.length; i++){ if (!deltaEq(a[i], b[i])) return false; }
+    return true;
+  }
+  var ka = Object.keys(a), kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  for (i = 0; i < ka.length; i++){
+    k = ka[i];
+    if (!Object.prototype.hasOwnProperty.call(b, k) || !deltaEq(a[k], b[k])) return false;
+  }
+  return true;
+}
+
+/* an array of records that each have a string id, all ids different */
+function deltaIsRecordList(a){
+  if (!Array.isArray(a)) return false;
+  var seen = {};
+  for (var i = 0; i < a.length; i++){
+    var r = a[i];
+    if (!deltaIsObj(r) || typeof r.id !== "string" || seen[r.id]) return false;
+    seen[r.id] = 1;
+  }
+  return true;
+}
+
+/* A value that did not exist in the baseline. Objects are described field by field,
+   so if someone else created the same record meanwhile (e.g. two people writing the
+   FIRST comment for one student), their fields are merged instead of replaced. */
+function deltaNew(v){
+  if (deltaIsObj(v) && Object.keys(v).length){
+    var o = {};
+    Object.keys(v).forEach(function(k){ o[k] = deltaNew(v[k]); });
+    return { o: o };
+  }
+  return { "=": v };
+}
+
+function deltaNode(b, c){
+  if (deltaEq(b, c)) return undefined;
+  var k, n;
+  if (deltaIsObj(b) && deltaIsObj(c)){
+    var o = {}, x = [], hasO = false;
+    Object.keys(c).forEach(function(key){
+      if (!Object.prototype.hasOwnProperty.call(b, key)){ o[key] = deltaNew(c[key]); hasO = true; return; }
+      var sub = deltaNode(b[key], c[key]);
+      if (sub !== undefined){ o[key] = sub; hasO = true; }
+    });
+    Object.keys(b).forEach(function(key){ if (!Object.prototype.hasOwnProperty.call(c, key)) x.push(key); });
+    var node = {};
+    if (hasO) node.o = o;
+    if (x.length) node.x = x;
+    return (hasO || x.length) ? node : undefined;
+  }
+  if (Array.isArray(b) && Array.isArray(c) && (b.length || c.length) && deltaIsRecordList(b) && deltaIsRecordList(c)){
+    var baseById = {}, inCur = {}, u = [], d = [];
+    b.forEach(function(r){ baseById[r.id] = r; });
+    c.forEach(function(r){
+      inCur[r.id] = 1;
+      var br = baseById[r.id];
+      if (br === undefined){ u.push({ id: r.id, r: r }); return; }
+      n = deltaNode(br, r);
+      if (n !== undefined) u.push({ id: r.id, n: n });
+    });
+    b.forEach(function(r){ if (!inCur[r.id]) d.push(r.id); });
+    if (!u.length && !d.length) return undefined;
+    var a = {}; if (u.length) a.u = u; if (d.length) a.d = d;
+    return { a: a };
+  }
+  return { "=": c };
+}
+
+/* Returns the patch describing what changed between base and cur, or null if nothing did.
+   Both are plain JSON-able objects of the whole shared school record. */
+function deltaBuild(base, cur){
+  var o = {}, x = [], any = false;
+  Object.keys(cur).forEach(function(key){
+    if (DELTA_LOCAL_KEYS[key]) return;
+    var hasBase = Object.prototype.hasOwnProperty.call(base, key);
+    if (DELTA_APPEND_KEYS[key] && Array.isArray(cur[key]) && (!hasBase || Array.isArray(base[key]))){
+      var known = {};
+      (hasBase ? base[key] : []).forEach(function(e){ known[JSON.stringify(e)] = 1; });
+      var fresh = cur[key].filter(function(e){ return !known[JSON.stringify(e)]; });
+      if (fresh.length){ o[key] = { "+": fresh }; any = true; }
+      return;
+    }
+    if (!hasBase){ o[key] = deltaNew(cur[key]); any = true; return; }
+    var n = deltaNode(base[key], cur[key]);
+    if (n !== undefined){ o[key] = n; any = true; }
+  });
+  Object.keys(base).forEach(function(key){
+    if (DELTA_LOCAL_KEYS[key]) return;
+    if (!Object.prototype.hasOwnProperty.call(cur, key)){ x.push(key); any = true; }
+  });
+  if (!any) return null;
+  var patch = { v: 1 };
+  if (Object.keys(o).length) patch.o = o;
+  if (x.length) patch.x = x;
+  return patch;
+}
+/* ==========================================================================
    03 - AUTH + PERMISSIONS
    MIGRATION NOTE: tryLogin()/logout() used to check/clear state entirely in
    the browser (comparing plaintext state.currentUser.password locally).
@@ -953,6 +1257,7 @@ function logout(){
   state.currentUser = null;
   state.view = "login";
   clearLocalSession();
+  mediaCacheClear();   // photos stored on this device are removed when someone logs out (shared computers)
   renderApp();
 }
 
@@ -1483,7 +1788,7 @@ function renderShell(){
     '<div class="topbar-left">'+
       '<button class="icon-btn hide-desktop" data-action="toggle-sidebar" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>'+
       '<div class="brand">'+
-        (state.school.logo ? '<img src="'+state.school.logo+'" class="brand-logo"/>' : '<div class="brand-logo brand-logo-fallback">'+escapeHtml((state.school.name||"L")[0])+'</div>')+
+        (state.school.logo ? '<img src="'+state.school.logo+'" class="brand-logo" data-pk="logo" decoding="async"/>' : '<div class="brand-logo brand-logo-fallback" data-pk="logo">'+escapeHtml((state.school.name||"L")[0])+'</div>')+
         '<div class="brand-text"><strong>'+escapeHtml(state.school.name)+'</strong><span>Result Management</span></div>'+
       '</div>'+
     '</div>'+
@@ -1621,7 +1926,7 @@ function renderLoginView(){
   '<div class="login-screen">'+
     '<div class="login-card">'+
       '<div class="login-brand">'+
-        (state.school.logo ? '<img src="'+state.school.logo+'" class="login-logo"/>' : '<div class="login-logo login-logo-fallback">'+escapeHtml((state.school.name||"L")[0])+'</div>')+
+        (state.school.logo ? '<img src="'+state.school.logo+'" class="login-logo" data-pk="logo" decoding="async"/>' : '<div class="login-logo login-logo-fallback" data-pk="logo">'+escapeHtml((state.school.name||"L")[0])+'</div>')+
         '<h1>'+escapeHtml(state.school.name)+'</h1>'+
         '<p>'+escapeHtml(state.school.motto||"")+'</p>'+
       '</div>'+
@@ -1901,7 +2206,7 @@ function renderStudentsView(){
     var missing = studentMissingFields(stu);
     var ca = byId(state.classArms, stu.classArmId);
     var canEdit = isFormTeacherOf(user, stu.classArmId);
-    var photoHtml = stu.photo ? '<img src="'+stu.photo+'" class="avatar-photo"/>' : '<div class="avatar-photo avatar-fallback">'+escapeHtml(stu.name[0])+'</div>';
+    var photoHtml = stu.photo ? '<img src="'+stu.photo+'" class="avatar-photo" data-pk="student_'+stu.id+'" decoding="async"/>' : '<div class="avatar-photo avatar-fallback" data-pk="student_'+stu.id+'">'+escapeHtml(stu.name[0])+'</div>';
     return '<tr>'+
       '<td>'+photoHtml+'</td>'+
       '<td><strong>'+escapeHtml(stu.name)+'</strong>'+(stu.religiousTrack==="CRK"?' <span class="chip">CRK</span>':'')+'<div class="muted small">'+escapeHtml(stu.admissionNo)+'</div></td>'+
@@ -2258,7 +2563,7 @@ function renderStudentProfile(){
   }).join("");
 
   var canEdit = isFormTeacherOf(user, stu.classArmId);
-  var photoHtml = stu.photo ? '<img src="'+stu.photo+'" class="profile-photo"/>' : '<div class="profile-photo avatar-fallback">'+escapeHtml(stu.name[0])+'</div>';
+  var photoHtml = stu.photo ? '<img src="'+stu.photo+'" class="profile-photo" data-pk="student_'+stu.id+'" decoding="async"/>' : '<div class="profile-photo avatar-fallback" data-pk="student_'+stu.id+'">'+escapeHtml(stu.name[0])+'</div>';
 
   return ''+
   '<button class="btn btn-ghost btn-sm" onclick="goto(\'students\')">&larr; Back to Students</button>'+
@@ -2550,7 +2855,7 @@ function renderScoreEntryView(){
     }).join("");
 
     var totalDisplay = attendanceState ? '<span class="chip chip-warn">'+attendanceState+'</span>' : (calc.isComplete ? calc.total : '<span class="muted">incomplete</span>');
-    var photoHtml = stu.photo ? '<img src="'+stu.photo+'" class="avatar-photo avatar-xs"/>' : '<div class="avatar-photo avatar-xs avatar-fallback">'+escapeHtml(stu.name[0])+'</div>';
+    var photoHtml = stu.photo ? '<img src="'+stu.photo+'" class="avatar-photo avatar-xs" data-pk="student_'+stu.id+'" decoding="async"/>' : '<div class="avatar-photo avatar-xs avatar-fallback" data-pk="student_'+stu.id+'">'+escapeHtml(stu.name[0])+'</div>';
 
     return '<tr id="row-'+stu.id+'">'+
       '<td class="sticky-col">'+photoHtml+' <span>'+escapeHtml(stu.name)+'</span></td>'+
@@ -2790,7 +3095,7 @@ function renderFormReviewView(){
     var stu = row.student;
     var commentKey = [stu.id, sessionId, termId].join("::");
     var c = state.studentComments[commentKey] || {};
-    var photoHtml = stu.photo ? '<img src="'+stu.photo+'" class="avatar-photo avatar-xs"/>' : '<div class="avatar-photo avatar-xs avatar-fallback">'+escapeHtml(stu.name[0])+'</div>';
+    var photoHtml = stu.photo ? '<img src="'+stu.photo+'" class="avatar-photo avatar-xs" data-pk="student_'+stu.id+'" decoding="async"/>' : '<div class="avatar-photo avatar-xs avatar-fallback" data-pk="student_'+stu.id+'">'+escapeHtml(stu.name[0])+'</div>';
     return '<tr>'+
       '<td class="sticky-col">'+photoHtml+' '+escapeHtml(stu.name)+'</td>'+
       '<td>'+(row.overall.average!==null?row.overall.average:'<span class="muted">—</span>')+'</td>'+

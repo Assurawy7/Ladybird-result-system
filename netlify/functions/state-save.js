@@ -16,6 +16,9 @@
 const { withTransaction } = require("./_db");
 const { getAuthedUser } = require("./_auth");
 const { sanitizeStateForClient, hashIncomingPasswords, preserveExistingPasswordHashes, buildAuthorizedState } = require("./_state");
+const { applyPatch } = require("./_patch");
+const { respond } = require("./_http");
+const stateCache = require("./_cache");
 
 exports.handler = async (event) => {
   if (event.httpMethod !== "POST") {
@@ -26,36 +29,57 @@ exports.handler = async (event) => {
   try { body = JSON.parse(event.body || "{}"); }
   catch (e) { return { statusCode: 400, body: JSON.stringify({ ok: false, error: "Invalid JSON" }) }; }
 
-  const payload = body.state;
-  if (!payload || typeof payload !== "object") {
+  /* Two kinds of save:
+       body.patch - the normal one: ONLY what this person changed (see
+                    source/02b-delta.js). It is applied on top of the freshest
+                    data below, so it can never overwrite someone else's work.
+       body.state - the whole record: only for the very first setup of an empty
+                    database, and for older cached copies of the app. */
+  const patch = body.patch && typeof body.patch === "object" ? body.patch : null;
+  const payload = patch ? null : body.state;
+  if (!patch && (!payload || typeof payload !== "object")) {
     return { statusCode: 400, body: JSON.stringify({ ok: false, error: "Missing state." }) };
   }
-  // Device-local fields never belong in the shared document (see
-  // applyIncomingCoreDoc() in the old code, which kept these out too).
-  delete payload.currentUser;
-  delete payload.view;
-  delete payload.viewParams;
-  // Never trust a client-supplied revision/writer/password hash directly.
-  delete payload._rev;
-  delete payload._lastWriter;
-  (payload.users || []).forEach((u) => { delete u.passwordHash; });
+  if (payload) {
+    // Device-local fields never belong in the shared document (see
+    // applyIncomingCoreDoc() in the old code, which kept these out too).
+    delete payload.currentUser;
+    delete payload.view;
+    delete payload.viewParams;
+    // Never trust a client-supplied revision/writer/password hash directly.
+    delete payload._rev;
+    delete payload._lastWriter;
+    (payload.users || []).forEach((u) => { delete u.passwordHash; });
+  }
 
   try {
     const result = await withTransaction(async (client) => {
-      const res = await client.query("SELECT state, revision FROM school_state WHERE id = 1 FOR UPDATE");
-      const row = res.rows[0];
+      // Lock the row and read only its revision first (a few bytes). The full record
+      // (~1.2 MB for 300 students) is read from Neon only if this instance does not
+      // already hold that exact revision - see _cache.js.
+      const lockRes = await client.query("SELECT revision, updated_at FROM school_state WHERE id = 1 FOR UPDATE");
+      const row = lockRes.rows[0];
       if (!row) {
         const err = new Error("school_state row is missing — run db/schema.sql.");
         err.status = 500;
         throw err;
       }
-      const serverState = row.state || {};
       const serverRevision = Number(row.revision);
+      let serverState = stateCache.getState(serverRevision, row.updated_at);
+      if (!serverState) {
+        const full = await client.query("SELECT state FROM school_state WHERE id = 1");
+        serverState = (full.rows[0] && full.rows[0].state) || {};
+      }
       const isUnseeded = !serverState || Object.keys(serverState).length === 0;
 
       let auth = null;
       let finalState;
 
+      if (isUnseeded && patch) {
+        const err = new Error("This school has not been set up yet.");
+        err.status = 409;
+        throw err;
+      }
       if (isUnseeded) {
         // PHASE 0: first-time setup is locked unless you deliberately open it.
         // Without this, anyone who reached a brand-new (empty) deployment
@@ -90,7 +114,14 @@ exports.handler = async (event) => {
         // only what this role may actually change — see the big comment
         // on buildAuthorizedState() in _state.js for why this runs on
         // every save rather than only when "stale".
-        finalState = buildAuthorizedState(auth, serverState, payload, wasStale);
+        if (patch) {
+          // The fresh server copy with ONLY this person's changes laid on top.
+          // Nothing the sender did not touch can differ from the database, so
+          // other people's concurrent work is never reverted.
+          finalState = buildAuthorizedState(auth, serverState, applyPatch(serverState, patch), false);
+        } else {
+          finalState = buildAuthorizedState(auth, serverState, payload, wasStale);
+        }
       }
 
       // A save that came from a browser which only ever had the sanitized
@@ -102,25 +133,30 @@ exports.handler = async (event) => {
 
       const nextRevision = serverRevision + 1;
       const updatedBy = auth ? auth.user.username : "seed";
-      await client.query(
-        "UPDATE school_state SET state = $1, revision = $2, updated_at = NOW(), updated_by = $3 WHERE id = 1",
-        [JSON.stringify(finalState), nextRevision, updatedBy]
+      const stateJson = JSON.stringify(finalState);
+      const upd = await client.query(
+        "UPDATE school_state SET state = $1, revision = $2, updated_at = NOW(), updated_by = $3 WHERE id = 1 RETURNING updated_at",
+        [stateJson, nextRevision, updatedBy]
       );
+      const newUpdatedAt = upd && upd.rows && upd.rows[0] ? upd.rows[0].updated_at : null;
 
       const baseRevision = Number(body.baseRevision);
       const merged = !isUnseeded && Number.isFinite(baseRevision) && baseRevision < serverRevision;
-      return { revision: nextRevision, merged, state: finalState };
+      return { revision: nextRevision, merged, state: finalState, stateJson, updatedAt: newUpdatedAt };
     });
 
-    return {
-      statusCode: 200,
-      body: JSON.stringify({
-        ok: true,
-        revision: result.revision,
-        merged: result.merged,
-        state: sanitizeStateForClient(result.state),
-      }),
-    };
+    // Committed: remember this revision so the next poll/save needs no read from Neon.
+    if (result.updatedAt) stateCache.setState(result.revision, result.updatedAt, result.stateJson);   // (no timestamp back = do not cache)
+
+    return respond(event, 200, {
+      ok: true,
+      revision: result.revision,
+      merged: result.merged,
+      // Only sent when other people's changes were merged in (the browser
+      // ignores it otherwise) - saves a full download of the school record
+      // on every single save.
+      state: result.merged ? sanitizeStateForClient(result.state) : undefined,
+    });
   } catch (err) {
     const status = err.status || 500;
     if (status === 500) console.error("state-save error", err);

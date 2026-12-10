@@ -35,7 +35,7 @@ const tick=()=>new Promise(r=>setImmediate(r));
   const ctx={console, document:{getElementById(){return null}, querySelectorAll:()=>[], addEventListener(){}}, alert:(m)=>alerts.push(m), localStorage:{setItem(){},getItem(){return null},removeItem(){}},
     setTimeout, clearTimeout, setInterval(){return 1}, clearInterval(){}, navigator:{onLine:true},
     window:{confirm:()=>{confirms++;return true}, prompt:(m)=>{prompts.push(m);return answer}, addEventListener(){}}, fetch:()=>Promise.reject(new Error("x")), Date, JSON, Promise, Object};
-  vm.createContext(ctx); vm.runInContext(fs.readFileSync(R+"/source/02-state.js","utf8"),ctx);
+  vm.createContext(ctx); vm.runInContext(fs.readFileSync(R+"/source/02-state.js","utf8"),ctx); vm.runInContext(fs.readFileSync(R+"/source/02b-delta.js","utf8"),ctx);
   vm.runInContext(`seedState=function(){ return {students:[{id:"d1",isDemo:true}],users:[]}; }; persistNow=function(){ persisted++; }; renderApp=function(){}; var persisted=0;
     state={currentUser:{id:"u"},students:[{id:"s1",isDemo:false,name:"Real Pupil"}],users:[]};`,ctx);
   vm.runInContext("resetToDemo()",ctx);
@@ -60,7 +60,7 @@ const tick=()=>new Promise(r=>setImmediate(r));
     localStorage:{setItem(){},getItem(){return null},removeItem(){}}, navigator:{onLine:true},
     window:{addEventListener(){}, confirm(){return true}}, setTimeout:(f,ms)=>{timers.push({f,ms});return timers.length}, clearTimeout(){}, setInterval(){return 1}, clearInterval(){},
     fetch:()=>Promise.reject(new Error("x")), Date, JSON, Promise, Object};
-  vm.createContext(ctx); vm.runInContext(fs.readFileSync(R+"/source/02-state.js","utf8"),ctx);
+  vm.createContext(ctx); vm.runInContext(fs.readFileSync(R+"/source/02-state.js","utf8"),ctx); vm.runInContext(fs.readFileSync(R+"/source/02b-delta.js","utf8"),ctx);
   vm.runInContext(`renderApp=function(){}; toast=function(){}; cacheStateLocally=function(){}; syncMediaFromState=function(){}; applyMediaMarkers=function(){}; rehydrateMediaFields=function(){};
     state={currentUser:{id:"u"},students:[],users:[]}; _lastKnownRev=1;`,ctx);
   vm.runInContext(`apiSaveState=function(){ return Promise.resolve({ok:false,_networkError:true,error:"x"}); };`,ctx);
@@ -69,9 +69,14 @@ const tick=()=>new Promise(r=>setImmediate(r));
   vm.runInContext(`_pendingSave=false; apiSaveState=function(){ return Promise.resolve({ok:true,revision:2,merged:false,state:{}}); };`,ctx);
   ind.textContent="Saving…"; vm.runInContext("persistNow()",ctx); await tick(); await tick();
   t("successful save shows 'All changes saved'", ind.textContent==="All changes saved");
-  vm.runInContext(`apiSaveState=function(){ return Promise.resolve({ok:false,_httpStatus:403,error:"no"}); };`,ctx);
+  vm.runInContext("persistNow()",ctx); await tick(); await tick();
+  t("saving again with nothing changed sends nothing and stays 'All changes saved'", ind.textContent==="All changes saved");
+  vm.runInContext(`state.students.push({id:"new1"}); apiSaveState=function(){ return Promise.resolve({ok:false,_httpStatus:403,error:"no"}); };`,ctx);
   vm.runInContext("persistNow()",ctx); await tick(); await tick();
   t("permission-denied save is flagged, not reported as saved", /no permission/.test(ind.textContent));
+  let calls=0; vm.runInContext(`apiSaveState=function(){ globalThis.__calls=(globalThis.__calls||0)+1; return Promise.resolve({ok:true,revision:3,merged:false}); };`,ctx);
+  vm.runInContext("_pendingSave=false; persistNow()",ctx); await tick(); await tick();
+  t("a change that was denied is NOT forgotten - it is sent again on the next save", vm.runInContext("globalThis.__calls||0",ctx)===1 && ind.textContent==="All changes saved");
 
   // ---------- 5. service worker ----------
   const swsrc=fs.readFileSync(R+"/service-worker.js","utf8");

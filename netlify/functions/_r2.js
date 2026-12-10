@@ -70,22 +70,29 @@ async function streamToBuffer(stream) {
 /** Uploads one media item. `key` matches the app's existing media keys (e.g. "student_abc123"). */
 async function putMedia(key, dataUrl) {
   const { contentType, buffer } = parseDataUrl(dataUrl);
-  await getClient().send(new PutObjectCommand({
+  const put = await getClient().send(new PutObjectCommand({
     Bucket: bucketName(),
     Key: key,
     Body: buffer,
     ContentType: contentType,
   }));
+  return { etag: put && put.ETag ? String(put.ETag) : "" };
 }
 
 /** Returns { found:false } or { found:true, dataUrl } — same shape the app already expects. */
-async function getMedia(key) {
+/* ifNoneMatch (optional): the ETag the browser already has. If the stored picture
+   is unchanged, R2 answers "304 not modified" and we return { notModified:true }
+   instead of sending the whole image again. */
+async function getMedia(key, ifNoneMatch) {
   try {
-    const result = await getClient().send(new GetObjectCommand({ Bucket: bucketName(), Key: key }));
+    const cmd = { Bucket: bucketName(), Key: key };
+    if (ifNoneMatch) cmd.IfNoneMatch = ifNoneMatch;
+    const result = await getClient().send(new GetObjectCommand(cmd));
     const buffer = await streamToBuffer(result.Body);
     const contentType = result.ContentType || "application/octet-stream";
-    return { found: true, dataUrl: `data:${contentType};base64,${buffer.toString("base64")}` };
+    return { found: true, dataUrl: `data:${contentType};base64,${buffer.toString("base64")}`, etag: result.ETag ? String(result.ETag) : "" };
   } catch (err) {
+    if (err && (err.name === "NotModified" || err.$metadata?.httpStatusCode === 304)) return { found: true, notModified: true, etag: ifNoneMatch };
     if (err && (err.name === "NoSuchKey" || err.$metadata?.httpStatusCode === 404)) return { found: false };
     throw err;
   }

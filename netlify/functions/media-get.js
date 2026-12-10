@@ -11,6 +11,7 @@
 const { query } = require("./_db");
 const { getAuthedUserLight } = require("./_auth");
 const { getMedia } = require("./_r2");
+const { respond } = require("./_http");
 
 exports.handler = async (event) => {
   if (event.httpMethod !== "GET") {
@@ -35,9 +36,11 @@ exports.handler = async (event) => {
   }
 
   try {
-    const result = await getMedia(key);
-    if (!result.found) return { statusCode: 200, body: JSON.stringify({ ok: true, found: false }) };
-    return { statusCode: 200, body: JSON.stringify({ ok: true, found: true, dataUrl: result.dataUrl }) };
+    // etag = the version the phone already has; if unchanged we send a tiny "not modified" answer, not the image
+    const result = await getMedia(key, (event.queryStringParameters || {}).etag || "");
+    if (!result.found) return respond(event, 200, { ok: true, found: false });
+    if (result.notModified) return respond(event, 200, { ok: true, found: true, notModified: true, etag: result.etag });
+    return respond(event, 200, { ok: true, found: true, dataUrl: result.dataUrl, etag: result.etag || "" });
   } catch (err) {
     console.error("media-get R2 error", err);
     return { statusCode: 500, body: JSON.stringify({ ok: false, error: "Could not reach the database." }) };

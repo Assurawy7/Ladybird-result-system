@@ -20,19 +20,22 @@
 const { query } = require("./_db");
 const { getAuthedUser, getUserIdForToken, parseCookies, SESSION_COOKIE } = require("./_auth");
 const { sanitizeStateForClient } = require("./_state");
-
-const json = (statusCode, obj) => ({ statusCode, body: JSON.stringify(obj) });
+const { respond } = require("./_http");
+const stateCache = require("./_cache");
 
 exports.handler = async (event) => {
+  // gzip-compressed when the browser accepts it (see _http.js: ~17x smaller)
+  const json = (statusCode, obj) => respond(event, statusCode, obj);
   if (event.httpMethod !== "GET") return json(405, { ok: false, error: "Method not allowed" });
 
   const since = Number((event.queryStringParameters || {}).since || -1);
 
   try {
     // ---- Step 1: tiny query - revision only ----
-    const revRes = await query("SELECT revision FROM school_state WHERE id = 1");
+    const revRes = await query("SELECT revision, updated_at FROM school_state WHERE id = 1");
     if (!revRes.rows[0]) return json(500, { ok: false, error: "school_state row is missing - run db/schema.sql." });
     const revision = Number(revRes.rows[0].revision);
+    const updatedAt = revRes.rows[0].updated_at;
 
     // ---- Fast path: nothing changed AND the caller is a valid, active user ----
     if (since === revision) {
@@ -52,8 +55,17 @@ exports.handler = async (event) => {
     }
 
     // ---- Full path: something changed, first load, or login check ----
-    const res = await query("SELECT state, revision FROM school_state WHERE id = 1");
-    const row = res.rows[0];
+    // The big read from Neon is skipped when this instance already holds exactly
+    // this revision (see _cache.js) - one read per change instead of one per phone.
+    let row;
+    const cachedState = stateCache.getState(revision, updatedAt);
+    if (cachedState) {
+      row = { state: cachedState, revision };
+    } else {
+      const res = await query("SELECT state, revision, updated_at FROM school_state WHERE id = 1");
+      row = res.rows[0];
+      if (row) stateCache.setState(row.revision, row.updated_at, row.state || {});
+    }
     const state = row.state || {};
     const isUnseeded = !state || Object.keys(state).length === 0;
 
