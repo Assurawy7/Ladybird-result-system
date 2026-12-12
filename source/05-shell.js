@@ -24,7 +24,14 @@ function mobileNavIdsFor(user){
   return priority.filter(function(id){ return visible.some(function(n){ return n.id===id; }); }).slice(0,5);
 }
 
+/* Oversight roles added by the upgrade: they see only these pages (the server also refuses their writes). */
+var OVERSIGHT_NAV = {
+  PROPRIETOR: ["dashboard","students","analytics","reports"],
+  ACCOUNTANT: ["dashboard","students"]
+};
+
 function navVisibleFor(user){
+  if (OVERSIGHT_NAV[user.role]) return NAV_ITEMS.filter(function(n){ return OVERSIGHT_NAV[user.role].indexOf(n.id) > -1; });
   return NAV_ITEMS.filter(function(n){
     if (n.roles==="ALL") return true;
     return n.roles.indexOf(user.role) > -1;

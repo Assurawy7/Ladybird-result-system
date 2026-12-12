@@ -339,6 +339,10 @@ function apiGetMedia(key, etag){
 function apiSaveMedia(key, dataUrl){
   return apiCall("/media-save", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ key:key, dataUrl:dataUrl }) });
 }
+/* UPGRADE D7: reserve N sequential admission numbers from the server (never issues the same number twice). */
+function apiNextAdmissionNos(count){
+  return apiCall("/admission-next?count=" + encodeURIComponent(count), { method:"GET" });
+}
 function apiDeleteMedia(key){
   return apiCall("/media-delete", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ key:key }) });
 }
@@ -867,9 +871,11 @@ function persistNow(){
     _saveInFlight = false;
     if (!result.ok){
       if (result._httpStatus === 401){ sessionExpired(); return; }
-      if (result._httpStatus === 403){
+      if (result._httpStatus === 403 || result._httpStatus === 422){
+        // 403 = not allowed. 422 (upgrade) = the school server refused the content, e.g. a duplicate admission number:
+        // show its message and stop - retrying the same content would never succeed.
         toast(result.error || "You don't have permission to save that change.", "error");
-        setSaveIndicator("Not saved - no permission");
+        setSaveIndicator(result._httpStatus === 422 ? "Not saved - please correct and try again" : "Not saved - no permission");
         return;
       }
       if (Date.now() - _lastSaveFailToastAt > 30000){
@@ -1216,7 +1222,9 @@ var ROLE_LABELS = {
   ADMIN: "Admin",
   PRINCIPAL: "Principal",
   ACADEMIC_SUPERVISOR: "Academic Supervisor",
-  TEACHER: "Teacher"
+  TEACHER: "Teacher",
+  PROPRIETOR: "Proprietor",
+  ACCOUNTANT: "Accountant / Bursar"
 };
 
 var LOCAL_SESSION_KEY = "ladybird_local_session";
@@ -1718,7 +1726,14 @@ function mobileNavIdsFor(user){
   return priority.filter(function(id){ return visible.some(function(n){ return n.id===id; }); }).slice(0,5);
 }
 
+/* Oversight roles added by the upgrade: they see only these pages (the server also refuses their writes). */
+var OVERSIGHT_NAV = {
+  PROPRIETOR: ["dashboard","students","analytics","reports"],
+  ACCOUNTANT: ["dashboard","students"]
+};
+
 function navVisibleFor(user){
+  if (OVERSIGHT_NAV[user.role]) return NAV_ITEMS.filter(function(n){ return OVERSIGHT_NAV[user.role].indexOf(n.id) > -1; });
   return NAV_ITEMS.filter(function(n){
     if (n.roles==="ALL") return true;
     return n.roles.indexOf(user.role) > -1;
@@ -1992,7 +2007,21 @@ function statCard(label, value, tone){
 function renderDashboard(){
   var user = state.currentUser;
   if (isWholeSchoolRole(user.role)) return renderAdminDashboard();
+  if (user.role === "PROPRIETOR" || user.role === "ACCOUNTANT") return renderOversightDashboard();
   return renderTeacherDashboard();
+}
+
+/* Proprietor / Accountant landing page (counts only; richer dashboards arrive with the dashboard module). */
+function renderOversightDashboard(){
+  var user = state.currentUser;
+  var activeStudents = state.students.filter(function(s){return s.status==="Active"||s.status==="Repeated";}).length;
+  var teachers = state.users.filter(function(u){return u.role==="TEACHER" && u.active;}).length;
+  var classes = state.classArms.filter(function(c){return c.active;}).length;
+  var cards = statCard("Active students", activeStudents) +
+    (user.role==="PROPRIETOR" ? statCard("Teaching staff", teachers) : "") +
+    statCard("Classes", classes);
+  return '<div class="page-header"><h2>Welcome, '+escapeHtml(user.name.split(" ")[0])+'</h2><p>'+ROLE_LABELS[user.role]+' &middot; '+escapeHtml(sessionName(state.currentSessionId))+' &middot; '+escapeHtml(termName(state.currentTermId))+'</p></div>'+
+    '<div class="stat-grid">'+cards+'</div>';
 }
 
 function renderAdminDashboard(){
@@ -2301,7 +2330,7 @@ function openStudentForm(studentId){
     '</div>'+
     '<div class="form-grid">'+
       '<div><label class="field-label">Full Name *</label><input class="field-input" id="f-name" value="'+escapeHtml(stu?stu.name:'')+'"/></div>'+
-      '<div><label class="field-label">Admission No.</label><input class="field-input" id="f-adm" value="'+escapeHtml(stu?stu.admissionNo:'LB/'+Math.floor(1000+Math.random()*9000))+'"/></div>'+
+      '<div><label class="field-label">Admission No.</label><input class="field-input" id="f-adm" value="'+escapeHtml(stu?stu.admissionNo:'')+'"'+(stu?'':' placeholder="Assigning…"')+'/></div>'+
       '<div><label class="field-label">Gender *</label><select class="field-input" id="f-gender">'+
         '<option value="">Select</option><option value="Male"'+(stu&&stu.gender==="Male"?' selected':'')+'>Male</option><option value="Female"'+(stu&&stu.gender==="Female"?' selected':'')+'>Female</option></select></div>'+
       '<div><label class="field-label">Date of Birth *</label><input type="date" class="field-input" id="f-dob" value="'+(stu?stu.dob:'')+'"/></div>'+
@@ -2324,6 +2353,7 @@ function openStudentForm(studentId){
     '<button class="btn btn-primary" onclick="saveStudentForm('+(stu?"'"+stu.id+"'":"null")+')">Save</button>'+
   '</div>';
   openModal(html, {wide:true});
+  if (!stu) prefillAdmissionNo();
 }
 
 function renderDeptOptionsFor(sectionId, selectedDeptId){
@@ -2363,6 +2393,25 @@ function renderSubjectChecklistFor(sectionId, deptId, explicitSubjectIds){
     return '<div><span class="muted small">'+escapeHtml(dept?dept.name:"")+'</span><div class="check-chip-group">'+checks+'</div></div>';
   }).join("");
   return '<label class="field-label" style="margin-top:14px">Individual Subjects (fine-tune beyond Department - useful for mixed classes)</label>'+groupsHtml;
+}
+
+/* ---------- admission numbers (UPGRADE D7) ---------- */
+function admissionNoTaken(no, exceptId){
+  var n = String(no||"").trim().toUpperCase();
+  if (!n) return false;
+  return state.students.some(function(s){ return s.id!==exceptId && String(s.admissionNo||"").trim().toUpperCase()===n; });
+}
+/* The old random format - used ONLY when the server cannot issue a number (offline, or numbering not set up yet). */
+function legacyAdmissionNo(){
+  for (var i=0;i<60;i++){ var c = "LB/"+Math.floor(1000+Math.random()*9000); if (!admissionNoTaken(c)) return c; }
+  return "LB/"+Date.now().toString().slice(-7);
+}
+function prefillAdmissionNo(){
+  apiNextAdmissionNos(1).then(function(res){
+    var f = el("f-adm");
+    if (!f || f.value) return;                       // form was closed, or the person already typed a number
+    f.value = (res.ok && res.numbers && res.numbers[0]) ? res.numbers[0] : legacyAdmissionNo();
+  });
 }
 
 function onFormClassChange(classArmId){
@@ -2435,6 +2484,8 @@ function saveStudentForm(studentId){
     address: el("f-address").value.trim(),
     status: el("f-status").value
   };
+  if (!studentId && !data.admissionNo) data.admissionNo = legacyAdmissionNo();   // never create a student without a number
+  if (admissionNoTaken(data.admissionNo, studentId)){ toast("That admission number is already used by another student.", "error"); return; }
   var subjectChecks = qsa(".stu-subject-check");
   if (subjectChecks.length){
     data.subjectIds = subjectChecks.filter(function(c){return c.checked;}).map(function(c){return c.value;});
@@ -2519,10 +2570,20 @@ function confirmBulkImport(){
   var classArmId = el("bulk-classarm").value;
   assertPermission(isFormTeacherOf(state.currentUser, classArmId), "You can only add students to your assigned class.");
   var ca = byId(state.classArms, classArmId);
+  var validRows = _bulkParsedRows.filter(function(r){return r.errors.length===0;});
+  if (!validRows.length) return;
+  var btn = el("bulk-confirm"); if (btn) btn.disabled = true;   // no double-clicks while numbers are being reserved
+  // Reserve one block of sequential numbers for the whole import (falls back to the old style if the server can't).
+  apiNextAdmissionNos(validRows.length).then(function(res){
+    var nums = (res.ok && res.numbers && res.numbers.length===validRows.length) ? res.numbers : null;
+    finishBulkImport(validRows, nums, classArmId, ca);
+  });
+}
+function finishBulkImport(validRows, nums, classArmId, ca){
   var count = 0;
-  _bulkParsedRows.filter(function(r){return r.errors.length===0;}).forEach(function(r){
+  validRows.forEach(function(r, i){
     state.students.push({
-      id: uid("stu"), admissionNo: "LB/"+Math.floor(1000+Math.random()*9000),
+      id: uid("stu"), admissionNo: nums ? nums[i] : legacyAdmissionNo(),
       name:r.name, gender:r.gender, dob:r.dob, photo:"",
       sectionId: ca.sectionId, classArmId: classArmId, departmentId:null,
       status:"Active", guardianPhone:r.guardianPhone, address:r.address, customFields:{},
@@ -4517,7 +4578,7 @@ function printReportsNow(studentIds, classArmId){
 
 function renderAnalyticsView(){
   var user = state.currentUser;
-  assertPermission(isWholeSchoolRole(user.role), "Only Admin/Principal can view analytics.");
+  assertPermission(isWholeSchoolRole(user.role) || user.role==="PROPRIETOR", "Only Admin/Principal/Proprietor can view analytics.");   // Proprietor: read-only oversight (upgrade)
   var sessionId = state.currentSessionId, termId = state.currentTermId;
 
   var subjectStats = {};
@@ -5438,7 +5499,7 @@ function renderUsersSettings(){
       '<td><span class="status-badge status-'+(u.active?'active':'inactive')+'">'+(u.active?'Active':'Inactive')+'</span></td>'+
       '<td class="actions-cell">'+actions+'</td></tr>';
   }).join("");
-  var roleOptions = ["ADMIN","PRINCIPAL","ACADEMIC_SUPERVISOR"].map(function(r){return '<option value="'+r+'">'+ROLE_LABELS[r]+'</option>';}).join("");
+  var roleOptions = ["ADMIN","PRINCIPAL","ACADEMIC_SUPERVISOR","PROPRIETOR","ACCOUNTANT"].map(function(r){return '<option value="'+r+'">'+ROLE_LABELS[r]+'</option>';}).join("");
   var canAddSuper = currentUserRole==="SUPER_ADMIN";
   return '<div class="card"><div class="card-header"><h3>Whole-School Users</h3></div>'+
     '<div class="form-grid form-grid-4">'+

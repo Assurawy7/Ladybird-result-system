@@ -30,6 +30,8 @@ async function query(sql, p){
   if (/DELETE FROM login_attempts WHERE key/.test(sql)) { delete W.attempts[p[0]]; return {rows:[]}; }
   if (/DELETE FROM login_attempts/.test(sql)) return {rows:[]};
   if (/SELECT \(state = /.test(sql)) return {rows:[{empty:W.stateEmpty}]};
+  if (/SELECT 1 AS ok FROM school_state ss/.test(sql)) return {rows: W.anyForm ? [{ok:1}] : []};
+  if (/FROM school_state ss, jsonb_array_elements/.test(sql)) return {rows: W.rel ? [W.rel] : []};   // UPGRADE D3: student -> class relation for media permissions
   throw new Error("unmocked SQL: "+sql);
 }
 const mocks = {
@@ -80,12 +82,35 @@ const cookieOf=(r)=> (r.headers["Set-Cookie"].match(/ladybird_session=([^;]+)/)|
   reset(); r=await L("teacher","secret2"); const tt=cookieOf(r); W.users[1].active=false; s=await session({httpMethod:"GET",headers:H("1.1.1.1",tt)}); t("deactivating a user ends their access immediately", JSON.parse(s.body).authenticated===false);
   reset(); await L("admin","secret1"); const old=Object.keys(W.sessions)[0]; W.sessions[old].expires=Date.now()-5; await L("teacher","secret2"); t("expired sessions are purged when a new login happens", !W.sessions[old]);
 
-  // --- media: same rules as before, no whole-state reads ---
+  // --- media: UPGRADE D3 - per-key permissions (replaces the old "any signed-in user" rule) ---
   reset(); r=await L("teacher","secret2"); const mt=cookieOf(r); W.log=[];
-  let m=await msave({httpMethod:"POST",headers:H("1.1.1.1",mt),body:JSON.stringify({key:"student_1",dataUrl:"data:image/png;base64,AAA"})});
-  t("signed-in user can still save media (rule unchanged)", m.statusCode===200 && W.media["student_1"]);
-  m=await mget({httpMethod:"GET",headers:H("1.1.1.1",mt),queryStringParameters:{key:"student_1"}}); t("signed-in user can read media", JSON.parse(m.body).found===true);
-  m=await mdel({httpMethod:"POST",headers:H("1.1.1.1",mt),body:JSON.stringify({key:"student_1"})}); t("signed-in user can delete media (rule unchanged)", m.statusCode===200 && !W.media["student_1"]);
+  const IMG="data:image/png;base64,AAA";
+  const ms=(c,key,d)=>msave({httpMethod:"POST",headers:H("1.1.1.1",c),body:JSON.stringify({key:key,dataUrl:d||IMG})});
+  const md=(c,key)=>mdel({httpMethod:"POST",headers:H("1.1.1.1",c),body:JSON.stringify({key:key})});
+  const mg=(c,key)=>mget({httpMethod:"GET",headers:H("1.1.1.1",c),queryStringParameters:{key:key}});
+  W.rel=null;
+  let m=await ms(mt,"student_1"); t("D3 a teacher with no link to the student cannot save their photo (403)", m.statusCode===403 && !W.media["student_1"]);
+  W.media["student_1"]=IMG; m=await mg(mt,"student_1"); t("D3 ...cannot read it (403)", m.statusCode===403);
+  m=await md(mt,"student_1"); t("D3 ...cannot delete it (403) and the picture survives", m.statusCode===403 && !!W.media["student_1"]);
+  W.anyForm=true; m=await ms(mt,"student_NEW"); t("D3 a Form Teacher can pre-upload the photo of a student not yet saved (new-student flow)", m.statusCode===200); delete W.media["student_NEW"];
+  W.rel={class_arm_id:"c1",is_form:false,is_subject:true}; m=await ms(mt,"student_1"); t("D3 ...but an existing student of another class stays protected even for a Form Teacher elsewhere", m.statusCode===403); W.anyForm=false;
+  m=await mg(mt,"student_1"); t("D3 a subject teacher of that class CAN read the photo", m.statusCode===200 && JSON.parse(m.body).found===true);
+  m=await ms(mt,"student_1"); t("D3 ...but cannot change it (only the Form Teacher or whole-school roles)", m.statusCode===403);
+  W.rel={class_arm_id:"c1",is_form:true,is_subject:false};
+  m=await ms(mt,"student_1","data:image/jpeg;base64,BBB"); t("D3 the Form Teacher of that class CAN save the photo", m.statusCode===200 && W.media["student_1"]==="data:image/jpeg;base64,BBB");
+  m=await md(mt,"student_1"); t("D3 ...and delete it", m.statusCode===200 && !W.media["student_1"]);
+  m=await ms(mt,"logo"); t("D3 a teacher cannot replace the school logo", m.statusCode===403);
+  m=await ms(mt,"sig_9"); t("D3 a teacher cannot replace a signature", m.statusCode===403);
+  m=await mg(mt,"logo"); t("D3 any signed-in staff can still read the logo", m.statusCode===200);
+  m=await mg(mt,"weird_key"); t("D3 unknown key names are administrator-only", m.statusCode===403);
+  r=await L("Admin","secret1"); const at=cookieOf(r);
+  m=await ms(at,"logo"); t("D3 an ADMIN can replace the logo", m.statusCode===200 && W.media["logo"]);
+  m=await ms(at,"student_77"); t("D3 an ADMIN can save any student photo", m.statusCode===200);
+  m=await md(at,"student_77"); t("D3 an ADMIN can delete a student photo", m.statusCode===200 && !W.media["student_77"]);
+  m=await ms(at,"x/../logo"); t("D3 path-style keys are rejected (400)", m.statusCode===400);
+  m=await ms(at,"logo","data:image/svg+xml;base64,PHN2Zz4="); t("D3 SVG/non-raster uploads are rejected (415)", m.statusCode===415);
+  m=await ms(at,"logo","data:text/html;base64,PGI+"); t("D3 HTML data URLs are rejected (415)", m.statusCode===415);
+  W.rel=null;
   t("media calls never read the whole state", !W.log.some(x=>/WHOLE/.test(x)));
   m=await mget({httpMethod:"GET",headers:H("1.1.1.1"),queryStringParameters:{key:"student_1"}}); t("signed-out media read -> 401 on a set-up school", m.statusCode===401);
   m=await msave({httpMethod:"POST",headers:H("1.1.1.1"),body:JSON.stringify({key:"k",dataUrl:"data:image/png;base64,A"})}); t("signed-out media save -> 401", m.statusCode===401);

@@ -16,7 +16,7 @@ function renderUsersSettings(){
       '<td><span class="status-badge status-'+(u.active?'active':'inactive')+'">'+(u.active?'Active':'Inactive')+'</span></td>'+
       '<td class="actions-cell">'+actions+'</td></tr>';
   }).join("");
-  var roleOptions = ["ADMIN","PRINCIPAL","ACADEMIC_SUPERVISOR"].map(function(r){return '<option value="'+r+'">'+ROLE_LABELS[r]+'</option>';}).join("");
+  var roleOptions = ["ADMIN","PRINCIPAL","ACADEMIC_SUPERVISOR","PROPRIETOR","ACCOUNTANT"].map(function(r){return '<option value="'+r+'">'+ROLE_LABELS[r]+'</option>';}).join("");
   var canAddSuper = currentUserRole==="SUPER_ADMIN";
   return '<div class="card"><div class="card-header"><h3>Whole-School Users</h3></div>'+
     '<div class="form-grid form-grid-4">'+

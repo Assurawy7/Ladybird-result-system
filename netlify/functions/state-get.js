@@ -20,6 +20,7 @@
 const { query } = require("./_db");
 const { getAuthedUser, getUserIdForToken, parseCookies, SESSION_COOKIE } = require("./_auth");
 const { sanitizeStateForClient } = require("./_state");
+const { stateForClient } = require("./_scope");   // UPGRADE D1: role-scoped reads (off unless SCOPED_READS=on)
 const { respond } = require("./_http");
 const stateCache = require("./_cache");
 
@@ -69,8 +70,9 @@ exports.handler = async (event) => {
     const state = row.state || {};
     const isUnseeded = !state || Object.keys(state).length === 0;
 
+    let auth = null;
     if (!isUnseeded) {
-      const auth = await getAuthedUser(event, state);
+      auth = await getAuthedUser(event, state);
       if (!auth) {
         // First load of the page while signed out (since = -1): the login
         // screen needs the school's name and motto, so send ONLY those two
@@ -103,7 +105,7 @@ exports.handler = async (event) => {
       ok: true,
       changed: true,
       revision: Number(row.revision),
-      state: sanitizeStateForClient(state),
+      state: auth ? stateForClient(state, auth.user) : sanitizeStateForClient(state),
     });
   } catch (err) {
     console.error("state-get DB error", err);
