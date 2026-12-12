@@ -1,0 +1,7 @@
+{
+  "slug": "ladybird",
+  "name": "Ladybird School",
+  "provider": "netlify",
+  "url": "https://ladybird-result-systems.netlify.app",
+  "enabled": true
+}
