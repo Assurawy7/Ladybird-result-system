@@ -89,6 +89,10 @@ function apiGetMedia(key, etag){
 function apiSaveMedia(key, dataUrl){
   return apiCall("/media-save", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ key:key, dataUrl:dataUrl }) });
 }
+/* UPGRADE D7: reserve N sequential admission numbers from the server (never issues the same number twice). */
+function apiNextAdmissionNos(count){
+  return apiCall("/admission-next?count=" + encodeURIComponent(count), { method:"GET" });
+}
 function apiDeleteMedia(key){
   return apiCall("/media-delete", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ key:key }) });
 }
@@ -617,9 +621,11 @@ function persistNow(){
     _saveInFlight = false;
     if (!result.ok){
       if (result._httpStatus === 401){ sessionExpired(); return; }
-      if (result._httpStatus === 403){
+      if (result._httpStatus === 403 || result._httpStatus === 422){
+        // 403 = not allowed. 422 (upgrade) = the school server refused the content, e.g. a duplicate admission number:
+        // show its message and stop - retrying the same content would never succeed.
         toast(result.error || "You don't have permission to save that change.", "error");
-        setSaveIndicator("Not saved - no permission");
+        setSaveIndicator(result._httpStatus === 422 ? "Not saved - please correct and try again" : "Not saved - no permission");
         return;
       }
       if (Date.now() - _lastSaveFailToastAt > 30000){

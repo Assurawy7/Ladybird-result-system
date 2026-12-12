@@ -161,3 +161,13 @@ if (swTemplate.indexOf("__CACHE_VERSION__") === -1) {
 const swOut = swTemplate.split("__CACHE_VERSION__").join(versionHash);
 fs.writeFileSync(SW_OUT_FILE, swOut);
 console.log(`Built service-worker.js - cache version: ${versionHash}`);
+
+/* UPGRADE: build-info.json records WHICH commit/version this deployment was built from (no secrets, no school data).
+   The "Deploy health" check reads it to confirm each school's live site has picked up the latest push.
+   Generated at build time on the host and git-ignored, so it never makes the committed build differ. */
+try {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
+  const commit = String(process.env.COMMIT_REF || process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || "").trim();
+  fs.writeFileSync(path.join(ROOT, "build-info.json"),
+    JSON.stringify({ app: "ladybird", version: pkg.version, commit: commit, cache: versionHash, builtAt: new Date().toISOString() }, null, 2) + "\n");
+} catch (e) { console.warn("Could not write build-info.json (non-fatal): " + e.message); }

@@ -1,0 +1,76 @@
+name: Deploy health
+
+# One push to main -> every school's own host project (Netlify or Vercel, each connected to this same repo)
+# builds and deploys itself. THIS workflow does not deploy anything and needs NO secrets: it waits for each
+# school's live site to report the pushed commit, checks that school's own database answers, and publishes one
+# status table. Each school is checked in its own job - a failing school never stops the others.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "17 */6 * * *"      # also a health check every 6 hours
+
+permissions:
+  contents: read
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+      any: ${{ steps.list.outputs.any }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: list
+        run: |
+          node -e '
+            const {loadSchools}=require("./scripts/check-deployments.js");
+            const all=loadSchools("schools");
+            // invalid descriptors never reach the matrix (their text is not trusted in shell commands); they raise a red annotation
+            all.filter(x=>x.error).forEach(x=>console.log("::error title=Bad school descriptor::schools/"+String(x.slug).replace(/[^A-Za-z0-9._-]/g,"?")+" - "+String(x.error).replace(/[\r\n]/g," ")));
+            const s=all.filter(x=>!x.error&&x.enabled!==false).map(x=>({slug:x.slug}));
+            require("fs").appendFileSync(process.env.GITHUB_OUTPUT,"matrix="+JSON.stringify({include:s})+"\nany="+(s.length>0)+"\n");
+          '
+
+  check:
+    needs: discover
+    if: needs.discover.outputs.any == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false                       # independent jobs: one school failing never cancels another
+      matrix: ${{ fromJSON(needs.discover.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Check ${{ matrix.slug }}
+        run: |
+          # on push, wait up to 10 minutes for the school's host to finish deploying THIS commit
+          WAIT=0; EXPECT=""
+          if [ "${{ github.event_name }}" = "push" ]; then WAIT=600; EXPECT="${{ github.sha }}"; fi
+          node scripts/check-deployments.js --school "${{ matrix.slug }}" --expect-sha "$EXPECT" --wait "$WAIT" --json "result-${{ matrix.slug }}.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: result-${{ matrix.slug }}
+          path: result-${{ matrix.slug }}.json
+          if-no-files-found: ignore
+
+  report:
+    needs: [discover, check]
+    if: always() && needs.discover.outputs.any == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: result-*, path: results, merge-multiple: true }
+      - name: Combined status
+        run: |
+          node -e '
+            const fs=require("fs"); const {renderTable,isProblem}=require("./scripts/check-deployments.js");
+            const rs=fs.existsSync("results")?fs.readdirSync("results").map(f=>JSON.parse(fs.readFileSync("results/"+f,"utf8"))).flat():[];
+            const out="## All schools\n\n"+renderTable(rs)+"\n";
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,out); console.log(out);
+            if(rs.some(isProblem)){ console.error("At least one school needs attention (see table)."); process.exit(1); }
+          '

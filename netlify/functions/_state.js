@@ -250,6 +250,32 @@ function overlayOwnUserRecord(serverUsers, payloadUsers, actingUser) {
 }
 
 /**
+ * UPGRADE (security): server-side guard so only a SUPER_ADMIN can touch
+ * SUPER_ADMIN accounts. Applied to ADMIN saves. Existing SUPER_ADMIN records
+ * are always kept exactly as the server holds them; anyone newly labelled
+ * SUPER_ADMIN is reverted to their stored record (or dropped if brand new).
+ */
+function protectSuperAdmins(serverUsers, outUsers) {
+  serverUsers = serverUsers || [];
+  const supers = {};
+  const serverById = {};
+  serverUsers.forEach((u) => { if (u && u.id) { serverById[u.id] = u; if (u.role === "SUPER_ADMIN") supers[u.id] = u; } });
+  const seen = {};
+  const result = [];
+  (outUsers || []).forEach((u) => {
+    if (!u || !u.id) return;
+    if (supers[u.id]) { result.push(supers[u.id]); seen[u.id] = true; return; }   // untouchable
+    if (u.role === "SUPER_ADMIN") {                                               // newly minted / promoted
+      if (serverById[u.id]) result.push(serverById[u.id]);                        // revert to stored record
+      return;                                                                     // brand new: dropped
+    }
+    result.push(u);
+  });
+  Object.keys(supers).forEach((id) => { if (!seen[id]) result.push(supers[id]); }); // un-delete
+  return result;
+}
+
+/**
  * The real backend authorization for state-save.js. Returns the state that
  * will actually be written - NOT a throw-or-allow gate. Starts from the
  * freshest server state and layers in only the specific, validated changes
@@ -271,7 +297,20 @@ function buildAuthorizedState(auth, serverState, payload, wasStale) {
 
   if (role === "SUPER_ADMIN" || role === "ADMIN") {
     const base = wasStale ? mergeStale(serverState, payload) : payload;
-    return Object.assign({}, base, appendOnly);
+    const result = Object.assign({}, base, appendOnly);
+    // UPGRADE (security): an ADMIN may manage users, but must never be able to
+    // create, promote, demote, edit or delete a SUPER_ADMIN account.
+    if (role === "ADMIN") result.users = protectSuperAdmins(serverState.users, result.users);
+    return result;
+  }
+
+  // UPGRADE: Proprietor (oversight) and Accountant are read-only on the school record. Their
+  // only permitted change is their own profile; fee data lives in its own tables, not here.
+  if (role === "PROPRIETOR" || role === "ACCOUNTANT") {
+    const readOnly = deepClone(serverState);
+    Object.assign(readOnly, appendOnly);
+    readOnly.users = overlayOwnUserRecord(serverState.users, payload.users, user);
+    return readOnly;
   }
 
   const canPublish = role === "PRINCIPAL"; // SUPER_ADMIN/ADMIN handled above
@@ -358,4 +397,5 @@ module.exports = {
   mergeStale,
   mergeAppendOnly,
   buildAuthorizedState,
+  protectSuperAdmins,
 };

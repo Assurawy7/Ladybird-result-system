@@ -17,7 +17,9 @@ var ROLE_LABELS = {
   ADMIN: "Admin",
   PRINCIPAL: "Principal",
   ACADEMIC_SUPERVISOR: "Academic Supervisor",
-  TEACHER: "Teacher"
+  TEACHER: "Teacher",
+  PROPRIETOR: "Proprietor",
+  ACCOUNTANT: "Accountant / Bursar"
 };
 
 var LOCAL_SESSION_KEY = "ladybird_local_session";

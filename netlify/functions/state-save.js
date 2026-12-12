@@ -15,6 +15,8 @@
 
 const { withTransaction } = require("./_db");
 const { getAuthedUser } = require("./_auth");
+const { stateForClient } = require("./_scope");   // UPGRADE D1
+const { findAdmissionConflicts } = require("./_admission");   // UPGRADE D7
 const { sanitizeStateForClient, hashIncomingPasswords, preserveExistingPasswordHashes, buildAuthorizedState } = require("./_state");
 const { applyPatch } = require("./_patch");
 const { respond } = require("./_http");
@@ -129,6 +131,18 @@ exports.handler = async (event) => {
       // hashes already in the database - see preserveExistingPasswordHashes().
       if (!isUnseeded) preserveExistingPasswordHashes(serverState, finalState);
 
+      // UPGRADE D7: a new student (or a changed number) may not reuse another student's admission number.
+      // Answered with 422, which the app shows as a clear message and does NOT retry forever.
+      if (!isUnseeded) {
+        const dupes = findAdmissionConflicts(serverState, finalState);
+        if (dupes.length) {
+          const d = dupes[0];
+          const err = new Error("Admission number " + d.admissionNo + " is already used" + (d.otherName ? " by " + d.otherName : "") + ". Please change the number for " + d.name + (dupes.length > 1 ? " (and " + (dupes.length - 1) + " more)" : "") + ".");
+          err.status = 422;
+          throw err;
+        }
+      }
+
       await hashIncomingPasswords(finalState);
 
       const nextRevision = serverRevision + 1;
@@ -142,7 +156,7 @@ exports.handler = async (event) => {
 
       const baseRevision = Number(body.baseRevision);
       const merged = !isUnseeded && Number.isFinite(baseRevision) && baseRevision < serverRevision;
-      return { revision: nextRevision, merged, state: finalState, stateJson, updatedAt: newUpdatedAt };
+      return { revision: nextRevision, merged, state: finalState, stateJson, updatedAt: newUpdatedAt, actor: auth ? auth.user : null };
     });
 
     // Committed: remember this revision so the next poll/save needs no read from Neon.
@@ -155,7 +169,7 @@ exports.handler = async (event) => {
       // Only sent when other people's changes were merged in (the browser
       // ignores it otherwise) - saves a full download of the school record
       // on every single save.
-      state: result.merged ? sanitizeStateForClient(result.state) : undefined,
+      state: result.merged ? (result.actor ? stateForClient(result.state, result.actor) : sanitizeStateForClient(result.state)) : undefined,
     });
   } catch (err) {
     const status = err.status || 500;

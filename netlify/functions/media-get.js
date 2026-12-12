@@ -12,6 +12,7 @@ const { query } = require("./_db");
 const { getAuthedUserLight } = require("./_auth");
 const { getMedia } = require("./_r2");
 const { respond } = require("./_http");
+const { validKey, mediaAllowed } = require("./_media-authz");
 
 exports.handler = async (event) => {
   if (event.httpMethod !== "GET") {
@@ -19,12 +20,14 @@ exports.handler = async (event) => {
   }
   const key = (event.queryStringParameters || {}).key;
   if (!key) return { statusCode: 400, body: JSON.stringify({ ok: false, error: "key is required." }) };
+  if (!validKey(key)) return { statusCode: 400, body: JSON.stringify({ ok: false, error: "Invalid media key." }) };
 
   // Same rule as before (signed in, or the school is not set up yet), but
   // checked with tiny queries instead of reading the whole school database
   // out of Neon for every single photo.
   try {
     const auth = await getAuthedUserLight(event);
+    if (auth && !(await mediaAllowed(auth.user, key, "read"))) return { statusCode: 403, body: JSON.stringify({ ok: false, error: "You are not allowed to view this picture." }) };
     if (!auth) {
       const e = await query("SELECT (state = '{}'::jsonb) AS empty FROM school_state WHERE id = 1");
       const isUnseeded = !!(e.rows[0] && e.rows[0].empty);

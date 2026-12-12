@@ -4,7 +4,7 @@
 
 function renderAnalyticsView(){
   var user = state.currentUser;
-  assertPermission(isWholeSchoolRole(user.role), "Only Admin/Principal can view analytics.");
+  assertPermission(isWholeSchoolRole(user.role) || user.role==="PROPRIETOR", "Only Admin/Principal/Proprietor can view analytics.");   // Proprietor: read-only oversight (upgrade)
   var sessionId = state.currentSessionId, termId = state.currentTermId;
 
   var subjectStats = {};

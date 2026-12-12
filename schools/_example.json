@@ -1,0 +1,9 @@
+{
+  "slug": "example-school",
+  "name": "Example School",
+  "provider": "vercel",
+  "url": "https://example-school.vercel.app",
+  "branch": "main",
+  "projectId": "",
+  "enabled": false
+}

@@ -9,7 +9,21 @@ function statCard(label, value, tone){
 function renderDashboard(){
   var user = state.currentUser;
   if (isWholeSchoolRole(user.role)) return renderAdminDashboard();
+  if (user.role === "PROPRIETOR" || user.role === "ACCOUNTANT") return renderOversightDashboard();
   return renderTeacherDashboard();
+}
+
+/* Proprietor / Accountant landing page (counts only; richer dashboards arrive with the dashboard module). */
+function renderOversightDashboard(){
+  var user = state.currentUser;
+  var activeStudents = state.students.filter(function(s){return s.status==="Active"||s.status==="Repeated";}).length;
+  var teachers = state.users.filter(function(u){return u.role==="TEACHER" && u.active;}).length;
+  var classes = state.classArms.filter(function(c){return c.active;}).length;
+  var cards = statCard("Active students", activeStudents) +
+    (user.role==="PROPRIETOR" ? statCard("Teaching staff", teachers) : "") +
+    statCard("Classes", classes);
+  return '<div class="page-header"><h2>Welcome, '+escapeHtml(user.name.split(" ")[0])+'</h2><p>'+ROLE_LABELS[user.role]+' &middot; '+escapeHtml(sessionName(state.currentSessionId))+' &middot; '+escapeHtml(termName(state.currentTermId))+'</p></div>'+
+    '<div class="stat-grid">'+cards+'</div>';
 }
 
 function renderAdminDashboard(){

@@ -1,0 +1,27 @@
+[
+  {
+    "id": "A1",
+    "desc": "state-get gives a Teacher the WHOLE school record (all classes' students) - only password fields are stripped",
+    "result": true
+  },
+  {
+    "id": "A2",
+    "desc": "a Form Teacher's save can delete a student from their own class (no admin needed)",
+    "result": true
+  },
+  {
+    "id": "A3",
+    "desc": "a Principal's save can write any NEW top-level key not listed as restricted (e.g. a future 'fees' collection)",
+    "result": true
+  },
+  {
+    "id": "A4",
+    "desc": "an unknown role is treated as TEACHER-narrow on writes (safe default) - but still RECEIVES the whole record on read",
+    "result": true
+  },
+  {
+    "id": "A5",
+    "desc": "attendance key documented with '_' in seed comment but server/clients split on '::'",
+    "result": true
+  }
+]

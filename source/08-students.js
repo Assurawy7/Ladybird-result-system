@@ -162,7 +162,7 @@ function openStudentForm(studentId){
     '</div>'+
     '<div class="form-grid">'+
       '<div><label class="field-label">Full Name *</label><input class="field-input" id="f-name" value="'+escapeHtml(stu?stu.name:'')+'"/></div>'+
-      '<div><label class="field-label">Admission No.</label><input class="field-input" id="f-adm" value="'+escapeHtml(stu?stu.admissionNo:'LB/'+Math.floor(1000+Math.random()*9000))+'"/></div>'+
+      '<div><label class="field-label">Admission No.</label><input class="field-input" id="f-adm" value="'+escapeHtml(stu?stu.admissionNo:'')+'"'+(stu?'':' placeholder="Assigning…"')+'/></div>'+
       '<div><label class="field-label">Gender *</label><select class="field-input" id="f-gender">'+
         '<option value="">Select</option><option value="Male"'+(stu&&stu.gender==="Male"?' selected':'')+'>Male</option><option value="Female"'+(stu&&stu.gender==="Female"?' selected':'')+'>Female</option></select></div>'+
       '<div><label class="field-label">Date of Birth *</label><input type="date" class="field-input" id="f-dob" value="'+(stu?stu.dob:'')+'"/></div>'+
@@ -185,6 +185,7 @@ function openStudentForm(studentId){
     '<button class="btn btn-primary" onclick="saveStudentForm('+(stu?"'"+stu.id+"'":"null")+')">Save</button>'+
   '</div>';
   openModal(html, {wide:true});
+  if (!stu) prefillAdmissionNo();
 }
 
 function renderDeptOptionsFor(sectionId, selectedDeptId){
@@ -224,6 +225,25 @@ function renderSubjectChecklistFor(sectionId, deptId, explicitSubjectIds){
     return '<div><span class="muted small">'+escapeHtml(dept?dept.name:"")+'</span><div class="check-chip-group">'+checks+'</div></div>';
   }).join("");
   return '<label class="field-label" style="margin-top:14px">Individual Subjects (fine-tune beyond Department - useful for mixed classes)</label>'+groupsHtml;
+}
+
+/* ---------- admission numbers (UPGRADE D7) ---------- */
+function admissionNoTaken(no, exceptId){
+  var n = String(no||"").trim().toUpperCase();
+  if (!n) return false;
+  return state.students.some(function(s){ return s.id!==exceptId && String(s.admissionNo||"").trim().toUpperCase()===n; });
+}
+/* The old random format - used ONLY when the server cannot issue a number (offline, or numbering not set up yet). */
+function legacyAdmissionNo(){
+  for (var i=0;i<60;i++){ var c = "LB/"+Math.floor(1000+Math.random()*9000); if (!admissionNoTaken(c)) return c; }
+  return "LB/"+Date.now().toString().slice(-7);
+}
+function prefillAdmissionNo(){
+  apiNextAdmissionNos(1).then(function(res){
+    var f = el("f-adm");
+    if (!f || f.value) return;                       // form was closed, or the person already typed a number
+    f.value = (res.ok && res.numbers && res.numbers[0]) ? res.numbers[0] : legacyAdmissionNo();
+  });
 }
 
 function onFormClassChange(classArmId){
@@ -296,6 +316,8 @@ function saveStudentForm(studentId){
     address: el("f-address").value.trim(),
     status: el("f-status").value
   };
+  if (!studentId && !data.admissionNo) data.admissionNo = legacyAdmissionNo();   // never create a student without a number
+  if (admissionNoTaken(data.admissionNo, studentId)){ toast("That admission number is already used by another student.", "error"); return; }
   var subjectChecks = qsa(".stu-subject-check");
   if (subjectChecks.length){
     data.subjectIds = subjectChecks.filter(function(c){return c.checked;}).map(function(c){return c.value;});
@@ -380,10 +402,20 @@ function confirmBulkImport(){
   var classArmId = el("bulk-classarm").value;
   assertPermission(isFormTeacherOf(state.currentUser, classArmId), "You can only add students to your assigned class.");
   var ca = byId(state.classArms, classArmId);
+  var validRows = _bulkParsedRows.filter(function(r){return r.errors.length===0;});
+  if (!validRows.length) return;
+  var btn = el("bulk-confirm"); if (btn) btn.disabled = true;   // no double-clicks while numbers are being reserved
+  // Reserve one block of sequential numbers for the whole import (falls back to the old style if the server can't).
+  apiNextAdmissionNos(validRows.length).then(function(res){
+    var nums = (res.ok && res.numbers && res.numbers.length===validRows.length) ? res.numbers : null;
+    finishBulkImport(validRows, nums, classArmId, ca);
+  });
+}
+function finishBulkImport(validRows, nums, classArmId, ca){
   var count = 0;
-  _bulkParsedRows.filter(function(r){return r.errors.length===0;}).forEach(function(r){
+  validRows.forEach(function(r, i){
     state.students.push({
-      id: uid("stu"), admissionNo: "LB/"+Math.floor(1000+Math.random()*9000),
+      id: uid("stu"), admissionNo: nums ? nums[i] : legacyAdmissionNo(),
       name:r.name, gender:r.gender, dob:r.dob, photo:"",
       sectionId: ca.sectionId, classArmId: classArmId, departmentId:null,
       status:"Active", guardianPhone:r.guardianPhone, address:r.address, customFields:{},
