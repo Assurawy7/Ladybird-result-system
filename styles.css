@@ -878,3 +878,59 @@ th.sticky-col{background:linear-gradient(180deg,#F9FBFF 0%,#EDF2FA 100%);z-index
 .rc-theme-double-frame-formal[data-compact] .rc-logo-wrap,.rc-theme-double-frame-formal[data-compact] .rc-photo-wrap,.rc-theme-double-frame-formal[data-compact] .rc-school-info{grid-area:auto;}
 .rc-theme-double-frame-formal[data-compact] .rc-header::after{grid-column:1/-1;}
 .rc-theme-double-frame-formal[data-compact] .rc-header{padding-bottom:.4em;}
+
+/* ===== UPGRADE slice 3: school fees ===== */
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
+.fees-toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;padding:14px 16px;margin-bottom:14px;}
+.fees-toolbar>div{min-width:140px;}
+.fees-toolbar .grow{flex:1 1 220px;}
+.fees-toolbar .field-label{margin-top:0;}
+.fees-h{margin:18px 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--navy-700);}
+.fees-actions{flex-wrap:wrap;gap:8px;}
+.fees-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;}
+.fees-chips .chip{border:1px solid var(--line-strong);background:#fff;border-radius:999px;padding:6px 14px;font-weight:600;font-size:13px;cursor:pointer;color:var(--navy-700);}
+.fees-chips .chip.off{opacity:.55;text-decoration:line-through;}
+.fees-picker{max-height:220px;overflow:auto;border:1.5px solid var(--line-strong);border-radius:12px;padding:6px 10px;margin-top:8px;background:#fff;}
+.fees-pick{display:flex;gap:8px;align-items:center;padding:6px 0;font-size:14px;border-bottom:1px solid var(--line);}
+.fees-pick:last-child{border-bottom:0;}
+.page-header-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px;}
+/* phones: lists become one card per row (not a shrunken desktop table) */
+@media (max-width:640px){
+  .data-table.stack-mobile thead{display:none;}
+  .data-table.stack-mobile,.data-table.stack-mobile tbody,.data-table.stack-mobile tr,.data-table.stack-mobile td{display:block;width:100%;}
+  .data-table.stack-mobile tr{border:1px solid var(--line);border-radius:14px;margin:0 0 10px;padding:6px 12px;background:#fff;}
+  .data-table.stack-mobile td{border:0;padding:6px 0;display:flex;justify-content:space-between;gap:12px;text-align:right;}
+  .data-table.stack-mobile td::before{content:attr(data-label);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);text-align:left;flex:0 0 38%;}
+  .data-table.stack-mobile td:empty{display:none;}
+  .fees-toolbar>div{flex:1 1 100%;}
+  .fees-actions .btn{flex:1 1 100%;}
+}
+/* receipt / printed report sheet (screen preview + paper) */
+.receipt-sheet{background:#fff;color:#14213d;font-family:Georgia,"Times New Roman",serif;padding:22px 26px;border:1px solid #c9d3e6;border-radius:6px;max-width:760px;margin:0 auto;position:relative;}
+.receipt-sheet .rcpt-head{display:flex;align-items:center;gap:16px;border-bottom:3px double #14213d;padding-bottom:12px;}
+.receipt-sheet .rcpt-logo{width:70px;height:70px;object-fit:contain;}
+.receipt-sheet .rcpt-school{font-size:22px;font-weight:700;letter-spacing:.02em;}
+.receipt-sheet .rcpt-motto{font-style:italic;font-size:13px;color:#4a5878;}
+.receipt-sheet .rcpt-contact{font-size:12px;color:#4a5878;margin-top:2px;}
+.receipt-sheet .rcpt-title{display:flex;justify-content:space-between;margin:14px 0 8px;font-weight:700;letter-spacing:.12em;font-size:15px;}
+.receipt-sheet .rcpt-reversed{border:2px solid #8e2a3b;color:#8e2a3b;text-align:center;font-weight:700;padding:8px;margin:8px 0;letter-spacing:.04em;}
+.receipt-sheet.is-reversed .rcpt-amount strong{text-decoration:line-through;color:#8e2a3b;}
+.receipt-sheet table{width:100%;border-collapse:collapse;font-size:13px;}
+.receipt-sheet .rcpt-info td{padding:5px 6px;border-bottom:1px dotted #b9c4dc;vertical-align:top;}
+.receipt-sheet .rcpt-info td:nth-child(odd){color:#4a5878;width:18%;}
+.receipt-sheet .rcpt-amount{display:flex;justify-content:space-between;align-items:baseline;background:#eef3fc;border:1px solid #c9d3e6;padding:10px 14px;margin:14px 0 4px;font-size:14px;}
+.receipt-sheet .rcpt-amount strong{font-size:26px;}
+.receipt-sheet .rcpt-words{font-style:italic;font-size:13px;margin-bottom:12px;}
+.receipt-sheet .rcpt-items th{text-align:left;border-bottom:2px solid #14213d;padding:6px;}
+.receipt-sheet .rcpt-items td{padding:5px 6px;border-bottom:1px solid #e1e7f3;}
+.receipt-sheet .rcpt-items th.num,.receipt-sheet .rcpt-items td.num{text-align:right;}
+.receipt-sheet .rcpt-sum td{border-top:1px solid #14213d;}
+.receipt-sheet .rcpt-note{font-size:12px;margin-top:8px;}
+.receipt-sheet .rcpt-sign{display:flex;justify-content:space-between;align-items:flex-end;margin-top:34px;font-size:12px;}
+.receipt-sheet .rcpt-line{width:210px;border-top:1px solid #14213d;margin-bottom:4px;}
+.receipt-sheet .rcpt-thanks{text-align:right;}
+.receipt-preview{background:#f4f6fb;}
+@media print{
+  #print-area .receipt-sheet{border:0;border-radius:0;max-width:none;margin:0;padding:14mm 16mm;box-shadow:none;}
+  #print-area .receipt-sheet *{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+}

@@ -639,6 +639,7 @@ function persistNow(){
     }
 
     var newerLocalEdits = _editedDuringFlight || !!saveTimer;
+    if (result.notice) toast(result.notice, "warn");   // e.g. a student with fee records was not deleted
 
     if (!result.merged){
       _lastKnownRev = result.revision;
@@ -660,7 +661,7 @@ function persistNow(){
       var keepUser = state.currentUser, keepView = state.view, keepParams = state.viewParams;
       state = result.state;
       state.currentUser = keepUser; state.view = keepView; state.viewParams = keepParams;
-      toast("Some changes made elsewhere while you were away have been merged in alongside yours.", "warn");
+      if (!result.notice) toast("Some changes made elsewhere while you were away have been merged in alongside yours.", "warn");
       renderApp();
     }
     cacheStateLocally();

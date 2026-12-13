@@ -34,7 +34,17 @@ const SHARED_CONFIG = [
   "sections", "classArms", "departments", "subjects", "assessmentSchemes", "gradingSchemes",
   "sessions", "terms", "commentTemplates", "signatures", "affectiveDomains", "psychomotorDomains",
   "ratingLevels", "customFieldDefs", "reportTemplates", "school", "rankingConfig", "isDemoData",
+  // plain fields the app needs to start at all (omitting these broke the current session/term for scoped users)
+  "__app", "__version", "currentSessionId", "currentTermId",
 ];
+/* Everything else in the school record is private per role and is filtered individually below.
+   tests/scope-ui-smoke.test.js fails if the app ever gains a top-level field that is in NEITHER list. */
+const PRIVATE_KEYS = [
+  "users", "students", "scores", "teacherAssignments", "formTeacherAssignments", "subjectProgress",
+  "classSubjectStatus", "classApproval", "studentComments", "domainScores", "attendance", "auditLog", "notifications",
+];
+/* Fields that only ever exist in the browser, never in the saved record. */
+const CLIENT_ONLY_KEYS = ["currentUser", "view", "viewParams"];
 const PRIVATE_STUDENT_FIELDS = ["guardianPhone", "address", "dob", "custom", "customFields", "customFieldValues"];
 
 const first = (key) => String(key).split("::")[0];
@@ -119,4 +129,4 @@ function stateForClient(state, user) {
   return scopedReadsEnabled() && user ? projectStateForUser(state, user) : sanitizeStateForClient(state);
 }
 
-module.exports = { projectStateForUser, stateForClient, scopedReadsEnabled };
+module.exports = { projectStateForUser, stateForClient, scopedReadsEnabled, SHARED_CONFIG, PRIVATE_KEYS, CLIENT_ONLY_KEYS };

@@ -177,7 +177,7 @@ are reported as: passed / failed / not executed / needs production credentials /
 | **S0** | Audit, baseline tag, design (this folder) | **done** |
 | **S1** | F2 fix · migration framework · Vercel adapter · health · stage-public | **done** (51 new tests, 318 old still pass) |
 | **S2** | D1 scoped reads · D3 media authz · D2 portal identity tables · D6 roles · D7 admission numbers · D9 deploy-health Action · D10 Firebase lock-down files | **done** (see 03-SLICE2-REPORT.md) |
-| **S3** | Fees & payments (largest; needs real-Postgres test run) | |
+| **S3** | Fees & payments (manual only, kobo) + delete-guard for students with fee records | **built and tested here against an in-memory store**; the real-PostgreSQL run is for you to do (see 06-SLICE3-GUIDE.md) |
 | **S4** | Parent portal · daily attendance | |
 | **S5** | Persistent offline queue + conflict UI + SW update flow | |
 | **S6** | Timetable · teaching-staff portal · communication | |

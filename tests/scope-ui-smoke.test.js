@@ -21,7 +21,7 @@ const withScores = JSON.parse(run(`JSON.stringify((function(){ state = seedState
   s.students.slice(0, 12).forEach(function(stu){ s.subjects.slice(0,3).forEach(function(su){ var rec = ensureScoreRecord(stu.id, su.id, stu.classArmId, s.currentSessionId, s.currentTermId); var c={}; (getAssessmentScheme(null, byId(s.classArms, stu.classArmId)).components||[]).forEach(function(k){ c[k.id]=Math.round(k.max*0.6); }); rec.components=c; }); });
   s.currentUser = null; return s; })())`));
 const base = withScores.students.length ? withScores : serverState;
-const VIEWS = ["dashboard", "students", "score-entry", "form-review", "reports", "teachers", "approvals", "analytics", "settings", "audit"];
+const VIEWS = ["dashboard", "students", "score-entry", "form-review", "reports", "teachers", "approvals", "analytics", "settings", "audit", "fees"];
 const byRole = (role, username) => base.users.find((u) => (!username || u.username === username) && u.role === role);
 
 function openAs(user) {
@@ -31,6 +31,7 @@ function openAs(user) {
 function renderAll(label, user, allowed) {
   openAs(user);
   let bad = [];
+  if (!run("state.currentSessionId") || !run("state.currentTermId")) bad.push("no current session/term after scoping");
   VIEWS.forEach((v) => {
     if (allowed.indexOf(v) === -1) return;
     let html; try { run('state.view = "' + v + '"'); html = run("renderCurrentView()"); } catch (e) { bad.push(v + ": THROW " + e.message); return; }
@@ -38,6 +39,8 @@ function renderAll(label, user, allowed) {
   });
   t(label + " - all " + allowed.length + " permitted screens render with scoped data", bad.length === 0, bad.join(" | "));
 }
+const unclassified = Object.keys(serverState).filter((k) => SC.SHARED_CONFIG.indexOf(k) === -1 && SC.PRIVATE_KEYS.indexOf(k) === -1 && SC.CLIENT_ONLY_KEYS.indexOf(k) === -1);
+t("U-drift the app's REAL top-level fields are all classified in _scope.js (add any new field to SHARED_CONFIG or PRIVATE_KEYS)", unclassified.length === 0, unclassified.join());
 const teachers = base.users.filter((u) => u.role === "TEACHER");
 t("U0 fixture: the demo school has teachers, students and assignments to test with", teachers.length >= 3 && base.students.length > 5 && base.teacherAssignments.length > 0 && base.formTeacherAssignments.length > 0);
 teachers.forEach((u) => {
@@ -46,12 +49,12 @@ teachers.forEach((u) => {
 });
 const anyTeacherScoped = teachers.some((u) => SC.projectStateForUser(base, u).students.length < base.students.length);
 t("U1 at least one teacher really is narrowed (the smoke test is exercising scoping, not a no-op)", anyTeacherScoped);
-renderAll("Principal", byRole("PRINCIPAL"), VIEWS.filter((v) => ["settings", "audit"].indexOf(v) === -1));
-renderAll("Academic Supervisor", byRole("ACADEMIC_SUPERVISOR"), VIEWS.filter((v) => ["settings", "audit"].indexOf(v) === -1));
+renderAll("Principal", byRole("PRINCIPAL"), VIEWS.filter((v) => ["settings", "audit", "fees"].indexOf(v) === -1));
+renderAll("Academic Supervisor", byRole("ACADEMIC_SUPERVISOR"), VIEWS.filter((v) => ["settings", "audit", "fees"].indexOf(v) === -1));
 renderAll("Admin", byRole("ADMIN"), VIEWS);
 const prop = { id: "ow", name: "Owner", role: "PROPRIETOR", active: true }, acct = { id: "ac", name: "Bursar", role: "ACCOUNTANT", active: true };
 const b2 = JSON.parse(JSON.stringify(base)); b2.users.push(prop, acct);
 const keep = base.users; base.users = b2.users;
-renderAll("Proprietor", prop, ["dashboard", "students", "reports", "analytics"]);
-renderAll("Accountant", acct, ["dashboard", "students"]);
+renderAll("Proprietor", prop, ["dashboard", "students", "reports", "analytics", "fees"]);
+renderAll("Accountant", acct, ["dashboard", "students", "fees"]);
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

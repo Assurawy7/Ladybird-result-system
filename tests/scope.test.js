@@ -26,7 +26,7 @@ const SC = require(R + "/netlify/functions/_scope.js");
 
 const U = (id, role, name, extra) => Object.assign({ id, role, name, active: true, username: id + "-login", passwordHash: "SECRET-" + id, photo: "", signature: "" }, extra || {});
 const world = () => ({
-  school: { name: "Ladybird", motto: "M" }, rankingConfig: { basis: "average" }, isDemoData: false,
+  school: { name: "Ladybird", motto: "M" }, rankingConfig: { basis: "average" }, isDemoData: false, __app: "ladybird", __version: 3, currentSessionId: "s1", currentTermId: "t1",
   users: [U("sa", "SUPER_ADMIN", "Boss"), U("ad", "ADMIN", "Adm"), U("pr", "PRINCIPAL", "Prin"), U("su", "ACADEMIC_SUPERVISOR", "Sup"),
     U("t1", "TEACHER", "Eng Teacher"), U("t2", "TEACHER", "Form Teacher A"), U("t3", "TEACHER", "Idle Teacher"), U("t4", "TEACHER", "Form Teacher B"),
     U("ow", "PROPRIETOR", "Owner"), U("ac", "ACCOUNTANT", "Bursar")],
@@ -76,6 +76,8 @@ t("D1-17 an unknown role (e.g. a parent hitting this by mistake) gets the school
 t("D1-18 no password or hash is ever in any projection", ["sa", "ad", "t1", "t2", "t3", "ow", "ac"].every((r) => !/SECRET-|passwordHash/.test(JSON.stringify(P(r)))));
 t("D1-19 projection does not mutate the source record", (() => { const w = world(); const before = JSON.stringify(w); SC.projectStateForUser(w, user("t1")); return JSON.stringify(w) === before; })());
 
+t("D1-19b every role keeps the plain fields the app needs to start: current session/term, app marker, version", ["t1", "t2", "t3", "ac", "ow", "ad"].every((r) => { const x = P(r); return x.currentSessionId === "s1" && x.currentTermId === "t1" && x.__app === "ladybird" && x.__version === 3; }));
+t("D1-19c every top-level field is classified as shared or private (a new unclassified field would be silently dropped for scoped users)", Object.keys(world()).every((k) => SC.SHARED_CONFIG.indexOf(k) > -1 || SC.PRIVATE_KEYS.indexOf(k) > -1), Object.keys(world()).filter((k) => SC.SHARED_CONFIG.indexOf(k) === -1 && SC.PRIVATE_KEYS.indexOf(k) === -1).join());
 // ---- the flag
 delete process.env.SCOPED_READS;
 t("D1-20 flag OFF (default): a teacher still receives the old full record (nothing changes until switched on)", SC.stateForClient(world(), user("t1")).students.length === 3);

@@ -10,24 +10,25 @@ var NAV_ITEMS = [
   { id:"form-review", label:"Class Review", icon:"check", roles:"ALL" },
   { id:"approvals", label:"Approvals", icon:"stamp", roles:["SUPER_ADMIN","ADMIN","PRINCIPAL","ACADEMIC_SUPERVISOR"] },
   { id:"reports", label:"Report Cards", icon:"doc", roles:"ALL" },
+  { id:"fees", label:"Fees", icon:"wallet", roles:["SUPER_ADMIN","ADMIN","ACCOUNTANT","PROPRIETOR"] },
   { id:"analytics", label:"Analytics", icon:"chart", roles:["SUPER_ADMIN","ADMIN","PRINCIPAL","ACADEMIC_SUPERVISOR"] },
   { id:"settings", label:"Settings", icon:"gear", roles:["SUPER_ADMIN","ADMIN"] },
   { id:"audit", label:"Audit Log", icon:"clock", roles:["SUPER_ADMIN","ADMIN"] }
 ];
 
-var ADMIN_MOBILE_PRIORITY = ["dashboard","approvals","reports","teachers","students","settings","analytics","audit"];
+var ADMIN_MOBILE_PRIORITY = ["dashboard","approvals","reports","teachers","students","fees","settings","analytics","audit"];
 var TEACHER_MOBILE_PRIORITY = ["dashboard","students","score-entry","form-review","reports","settings"];
 
 function mobileNavIdsFor(user){
   var visible = navVisibleFor(user);
-  var priority = isWholeSchoolRole(user.role) ? ADMIN_MOBILE_PRIORITY : TEACHER_MOBILE_PRIORITY;
+  var priority = isWholeSchoolRole(user.role) ? ADMIN_MOBILE_PRIORITY : (OVERSIGHT_NAV[user.role] ? ["dashboard","fees","students","reports","analytics"] : TEACHER_MOBILE_PRIORITY);
   return priority.filter(function(id){ return visible.some(function(n){ return n.id===id; }); }).slice(0,5);
 }
 
 /* Oversight roles added by the upgrade: they see only these pages (the server also refuses their writes). */
 var OVERSIGHT_NAV = {
-  PROPRIETOR: ["dashboard","students","analytics","reports"],
-  ACCOUNTANT: ["dashboard","students"]
+  PROPRIETOR: ["dashboard","students","fees","analytics","reports"],
+  ACCOUNTANT: ["dashboard","students","fees"]
 };
 
 function navVisibleFor(user){
@@ -51,6 +52,7 @@ function ICONS(name){
     gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.9 2.9l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.6V21a2 2 0 11-4 0v-.2a1.7 1.7 0 00-1-1.6 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.9-2.9l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.6-1H3a2 2 0 110-4h.2a1.7 1.7 0 001.6-1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.9-2.9l.1.1a1.7 1.7 0 001.9.3H9a1.7 1.7 0 001-1.6V3a2 2 0 114 0v.2a1.7 1.7 0 001 1.6 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.9 2.9l-.1.1a1.7 1.7 0 00-.3 1.9V9a1.7 1.7 0 001.6 1H21a2 2 0 110 4h-.2a1.7 1.7 0 00-1.6 1z"/>',
     clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
     logout:'<path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/>',
+    wallet:'<path d="M3 8a2 2 0 012-2h12a2 2 0 012 2v1"/><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M16 14h2.5"/>',
     plus:'<path d="M12 5v14M5 12h14"/>',
     camera:'<path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="14" r="3.5"/>',
     trash:'<path d="M4 7h16M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2M6 7l1 13a1 1 0 001 1h8a1 1 0 001-1l1-13"/>',
@@ -140,6 +142,7 @@ function renderCurrentView(){
       case "form-review": return renderFormReviewView();
       case "approvals": return renderApprovalsView();
       case "reports": return renderReportsView();
+      case "fees": return renderFeesView();
       case "analytics": return renderAnalyticsView();
       case "settings": return renderSettingsView();
       case "audit": return renderAuditView();

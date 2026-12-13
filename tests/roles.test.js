@@ -13,9 +13,9 @@ run('__buildClass("Junior Secondary", 12, {})');
 
 const navFor = (role) => JSON.parse(run('JSON.stringify(navVisibleFor({role:"' + role + '"}).map(function(n){return n.id}))'));
 t("R1 labels exist for the new roles", run("ROLE_LABELS.PROPRIETOR") === "Proprietor" && run("ROLE_LABELS.ACCOUNTANT") === "Accountant / Bursar");
-t("R2 PROPRIETOR navigation = dashboard, students, reports, analytics only", navFor("PROPRIETOR").join() === "dashboard,students,reports,analytics");
-t("R3 ACCOUNTANT navigation = dashboard, students only (no scores, reviews, approvals, settings, audit)", navFor("ACCOUNTANT").join() === "dashboard,students");
-t("R4 legacy role navigation is UNCHANGED", navFor("ACADEMIC_SUPERVISOR").join() === "dashboard,students,teachers,score-entry,form-review,approvals,reports,analytics" && navFor("TEACHER").join() === "dashboard,students,score-entry,form-review,reports" && navFor("ADMIN").length === 10);
+t("R2 PROPRIETOR navigation = dashboard, students, reports, fees, analytics only", navFor("PROPRIETOR").join() === "dashboard,students,reports,fees,analytics");
+t("R3 ACCOUNTANT navigation = dashboard, students, fees only (no scores, reviews, approvals, settings, audit)", navFor("ACCOUNTANT").join() === "dashboard,students,fees");
+t("R4 legacy role navigation is UNCHANGED", navFor("ACADEMIC_SUPERVISOR").join() === "dashboard,students,teachers,score-entry,form-review,approvals,reports,analytics" && navFor("TEACHER").join() === "dashboard,students,score-entry,form-review,reports" && navFor("ADMIN").length === 11 && navFor("ADMIN").indexOf("fees") > -1 && navFor("PRINCIPAL").indexOf("fees") === -1 && navFor("TEACHER").indexOf("fees") === -1);
 t("R5 neither new role counts as a whole-school academic role", !run('isWholeSchoolRole("PROPRIETOR")') && !run('isWholeSchoolRole("ACCOUNTANT")') && run('isWholeSchoolRole("ACADEMIC_SUPERVISOR")'));
 for (const role of ["PROPRIETOR", "ACCOUNTANT"]) {
   run('state.currentUser = {id:"x", name:"Ola Test", role:"' + role + '", active:true}');

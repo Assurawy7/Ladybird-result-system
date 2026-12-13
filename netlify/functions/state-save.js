@@ -17,6 +17,7 @@ const { withTransaction } = require("./_db");
 const { getAuthedUser } = require("./_auth");
 const { stateForClient } = require("./_scope");   // UPGRADE D1
 const { findAdmissionConflicts } = require("./_admission");   // UPGRADE D7
+const { protectStudentsWithFees, noticeFor } = require("./_fees-guard");   // UPGRADE slice 3
 const { sanitizeStateForClient, hashIncomingPasswords, preserveExistingPasswordHashes, buildAuthorizedState } = require("./_state");
 const { applyPatch } = require("./_patch");
 const { respond } = require("./_http");
@@ -143,6 +144,10 @@ exports.handler = async (event) => {
         }
       }
 
+      // UPGRADE slice 3: students with fee records can never be deleted (they are put back, with a message).
+      let restoredStudents = [];
+      if (!isUnseeded) restoredStudents = await protectStudentsWithFees(client, serverState, finalState);
+
       await hashIncomingPasswords(finalState);
 
       const nextRevision = serverRevision + 1;
@@ -155,8 +160,9 @@ exports.handler = async (event) => {
       const newUpdatedAt = upd && upd.rows && upd.rows[0] ? upd.rows[0].updated_at : null;
 
       const baseRevision = Number(body.baseRevision);
-      const merged = !isUnseeded && Number.isFinite(baseRevision) && baseRevision < serverRevision;
-      return { revision: nextRevision, merged, state: finalState, stateJson, updatedAt: newUpdatedAt, actor: auth ? auth.user : null };
+      // a restored student means the browser's copy is wrong, so it must be handed the corrected record
+      const merged = !isUnseeded && ((Number.isFinite(baseRevision) && baseRevision < serverRevision) || restoredStudents.length > 0);
+      return { revision: nextRevision, merged, state: finalState, stateJson, updatedAt: newUpdatedAt, actor: auth ? auth.user : null, notice: restoredStudents.length ? noticeFor(restoredStudents) : undefined };
     });
 
     // Committed: remember this revision so the next poll/save needs no read from Neon.
@@ -166,6 +172,7 @@ exports.handler = async (event) => {
       ok: true,
       revision: result.revision,
       merged: result.merged,
+      notice: result.notice,
       // Only sent when other people's changes were merged in (the browser
       // ignores it otherwise) - saves a full download of the school record
       // on every single save.

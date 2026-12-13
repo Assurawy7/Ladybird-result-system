@@ -15,3 +15,4 @@ dist/
 public/
 backups/
 build-info.json
+.env.test
