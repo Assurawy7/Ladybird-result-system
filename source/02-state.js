@@ -747,6 +747,13 @@ function persistNow(){
       if (result && result.ok && queuedOperation && typeof ladybirdUpdateQueuedOperation === "function"){
         ladybirdUpdateQueuedOperation(queuedOperation.opId, { status:"synced", syncedAt:Date.now(), lastError:null }).catch(function(){});
       }
+      // A different user may have signed in and edited while the old request
+      // was still in flight. Resume that user's pending save after releasing
+      // the previous request lock; never apply the old response to their state.
+      if (state && state.currentUser && _pendingSave){
+        _pendingSave = false;
+        persistNow();
+      }
       return;
     }
     if (!result) return;
