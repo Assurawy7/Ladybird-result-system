@@ -985,3 +985,37 @@ th.sticky-col{background:linear-gradient(180deg,#F9FBFF 0%,#EDF2FA 100%);z-index
   .stat-card{padding:16px 13px 14px;}
   .stat-value{font-size:25px;}
 }
+
+
+/* Mobile academic period selectors */
+.mobile-term-bar{display:none;}
+@media (max-width:880px){
+  .mobile-term-bar{
+    display:flex;
+    flex-direction:column;
+    gap:6px;
+    padding:9px 14px 11px;
+    background:rgba(255,255,255,.96);
+    border-bottom:1px solid rgba(8,26,51,.08);
+  }
+  .mobile-term-label{
+    font-size:10px;
+    font-weight:800;
+    color:var(--text-muted);
+    letter-spacing:.08em;
+    text-transform:uppercase;
+  }
+  .mobile-term-controls{
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    gap:8px;
+    min-width:0;
+  }
+  .mobile-term-select{
+    width:100%;
+    min-width:0;
+    border-radius:12px;
+    padding:10px 28px 10px 11px;
+    font-size:13px;
+  }
+}
