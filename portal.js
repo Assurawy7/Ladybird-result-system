@@ -82,7 +82,7 @@
     Array.prototype.forEach.call(root.querySelectorAll("[data-kid]"), function (b) { b.onclick = function () { S.child = S.children.filter(function (c) { return c.id === b.getAttribute("data-kid"); })[0]; home(); }; });
     Array.prototype.forEach.call(root.querySelectorAll("[data-tab]"), function (b) { b.onclick = function () { S.tab = b.getAttribute("data-tab"); home(); }; });
     var body = document.getElementById("p-body");
-    ({ results: viewResults, fees: viewFees, attendance: viewAttendance, notices: viewNotices })[S.tab](body);
+    ({ results: viewResults, fees: viewFees, attendance: viewAttendance, timetable: viewTimetable, notices: viewNotices })[S.tab](body);
   }
   function loading(el) { el.innerHTML = '<div class="p-card"><div class="p-empty">Loading&hellip;</div></div>'; }
   function failed(el, r) { el.innerHTML = '<div class="p-card"><div class="p-empty">' + esc(r.error || "Could not load.") + '<br/><br/><button class="p-btn-sm" id="p-retry">Try again</button></div></div>'; document.getElementById("p-retry").onclick = home; }
@@ -131,6 +131,21 @@
       el.innerHTML = '<div class="p-card"><h2>Last ' + Math.round((new Date(r.to) - new Date(r.from)) / 86400000) + ' days</h2><div class="p-stats"><div class="p-stat"><b>' + (r.ratePercent == null ? "-" : r.ratePercent + "%") + '</b><span>Attendance</span></div><div class="p-stat"><b>' + r.counts.P + '</b><span>Present</span></div><div class="p-stat"><b>' + r.counts.A + '</b><span>Absent</span></div></div>' +
         '<div class="p-note">Late: ' + r.counts.L + ' &middot; Excused: ' + r.counts.E + '. Excused days are not counted against the rate.</div></div>' +
         '<div class="p-card"><h2>Recent days</h2>' + r.days.slice(0, 60).map(function (d) { return '<span class="p-day ' + esc(d.status) + '" title="' + esc(niceDate(d.date)) + '">' + esc(d.date.slice(8)) + '</span>'; }).join("") + '<div class="p-note">P present &middot; A absent &middot; L late &middot; E excused (number = day of month)</div></div>';
+    });
+  }
+  function viewTimetable(el) {
+    var kid = S.child;
+    cached("timetable", function () { return call("timetable", { studentId: kid.id }); }, el, function (r) {
+      var slots = (r.slots || []).slice().sort(function (a, b) { return a.dayOfWeek - b.dayOfWeek || a.periodNo - b.periodNo; });
+      if (!r.version || !slots.length) {
+        el.innerHTML = '<div class="p-card"><div class="p-empty"><b>No published timetable yet</b><br/>The class timetable will appear here when the school publishes it.</div></div>';
+        return;
+      }
+      var days = ["","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+      el.innerHTML = '<div class="p-card"><h2>Class timetable</h2><p class="p-note" style="margin-top:-4px">' + esc(kid.classLabel) + ' · ' + esc(r.version.title || "Published timetable") + '</p>' +
+        slots.map(function (s) {
+          return '<div class="p-row"><div><b>' + esc(days[s.dayOfWeek] || "") + ' · Period ' + esc(s.periodNo) + '</b><small>' + esc(s.startsAt) + '–' + esc(s.endsAt) + ' · ' + esc(s.subjectName || "Subject") + '</small><small>' + esc(s.teacherName || "Teacher") + (s.room ? ' · Room ' + esc(s.room) : '') + '</small></div></div>';
+        }).join("") + '</div>';
     });
   }
   function viewNotices(el) {
