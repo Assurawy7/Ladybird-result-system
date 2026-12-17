@@ -87,6 +87,9 @@ function ladybirdQueueOperation(operation){
   return ladybirdSyncTransaction(["ops"], "readwrite", function(tx){
     tx.objectStore("ops").add(op);
     return op;
+  }).then(function(saved){
+    if (typeof ladybirdRefreshSyncStatus === "function") ladybirdRefreshSyncStatus();
+    return saved;
   });
 }
 
