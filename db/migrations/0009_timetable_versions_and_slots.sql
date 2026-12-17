@@ -35,9 +35,10 @@ CREATE INDEX IF NOT EXISTS tt_versions_status_created
 
 CREATE OR REPLACE FUNCTION ladybird_guard_published_timetable() RETURNS trigger
 LANGUAGE plpgsql AS $$
-DECLARE v_status TEXT;
+DECLARE v_status TEXT; v_id TEXT;
 BEGIN
-  SELECT status INTO v_status FROM tt_versions WHERE id = COALESCE(NEW.version_id, OLD.version_id) FOR UPDATE;
+  IF TG_OP = 'DELETE' THEN v_id := OLD.version_id; ELSE v_id := NEW.version_id; END IF;
+  SELECT status INTO v_status FROM tt_versions WHERE id = v_id FOR UPDATE;
   IF v_status = 'PUBLISHED' THEN
     RAISE EXCEPTION 'Published timetable versions are immutable' USING ERRCODE = '55000';
   END IF;
@@ -52,18 +53,19 @@ CREATE TRIGGER tt_slots_immutable_published
   FOR EACH ROW EXECUTE FUNCTION ladybird_guard_published_timetable();
 
 CREATE OR REPLACE FUNCTION ladybird_guard_published_timetable_version() RETURNS trigger
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql AS $
 BEGIN
-  IF OLD.status = 'PUBLISHED' AND (NEW.status <> OLD.status OR NEW.title <> OLD.title OR NEW.created_by <> OLD.created_by) THEN
+  IF OLD.status = 'PUBLISHED' THEN
     RAISE EXCEPTION 'Published timetable versions are immutable' USING ERRCODE = '55000';
   END IF;
+  IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
   RETURN NEW;
 END;
-$$;
+$;
 
 DROP TRIGGER IF EXISTS tt_versions_immutable_published ON tt_versions;
 CREATE TRIGGER tt_versions_immutable_published
-  BEFORE UPDATE ON tt_versions
+  BEFORE UPDATE OR DELETE ON tt_versions
   FOR EACH ROW EXECUTE FUNCTION ladybird_guard_published_timetable_version();
 
 CREATE OR REPLACE FUNCTION ladybird_check_timetable_slot_overlap() RETURNS trigger
