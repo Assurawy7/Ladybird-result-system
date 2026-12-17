@@ -46,5 +46,12 @@ const healthy = { "build-info.json": { status: 200, body: { version: "2.0.0", co
   t("H15 the build stamps build-info.json with version, commit and cache id (git-ignored)", run.status === 0 && bi.commit === SHA && bi.app === "ladybird" && /^\d+\.\d+\.\d+/.test(bi.version) && /build-info\.json/.test(fs.readFileSync(R + "/.gitignore", "utf8")));
   const wf = fs.readFileSync(R + "/.github/workflows/deploy-health.yml", "utf8");
   t("H16 the workflow uses independent matrix jobs (fail-fast off) and needs no secrets", /fail-fast: false/.test(wf) && !/secrets\./.test(wf) && /permissions:\s*\n\s*contents: read/.test(wf));
+  // ---- identity uniqueness across school descriptors
+  l = D.loadSchools(tmp({
+    "one.json": good({ slug: "shared", url: "https://one.example.com" }),
+    "two.json": good({ slug: "shared", url: "https://two.example.com" }),
+    "three.json": good({ slug: "third", url: "https://one.example.com/" })
+  }));
+  t("H17 duplicate school slugs and deployment URLs are rejected before health checks", l.length === 3 && l.every(x => !!x.error) && l.some(x => /duplicate school slug/.test(x.error)) && l.some(x => /duplicate deployment URL/.test(x.error)));
   console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })();
