@@ -21,6 +21,8 @@ This slice is being developed on `feature/slice-5-persistent-offline-sync`, bran
 - Pending work is resumed after the same user has been authenticated on app load or interactive login.
 - A replayed response triggers an authoritative state refresh before the client advances its server baseline, preventing a lost-response retry from resubmitting an already-applied change.
 - The existing `_pendingSave` timer remains as the in-page scheduler, but IndexedDB now holds the durable pending operation.
+- Confirmed queue items have their large local patch/snapshot payloads cleared while retaining small sync metadata.
+- The service-worker install now checks the persistent queue and aborts an update while queued/retrying/sending operations exist; the current active worker/cache remains in place.
 - Offline session revalidation and safe offline boot are not implemented.
 - The service worker update flow does not yet wait for queued work.
 - Browser refresh/restart tests for queued edits have not yet been run.
@@ -39,6 +41,8 @@ This slice is being developed on `feature/slice-5-persistent-offline-sync`, bran
 ## Verification
 
 - Added `.github/workflows/slice5-tests.yml` to run `npm ci` and the full `npm test` regression suite on pushes and pull requests.
-- The first CI attempt exposed 27 stale `extraneous` package entries in `package-lock.json`, including Android-only Rollup binaries that caused `EBADPLATFORM` on Linux. Those stale entries were removed from the lockfile; the follow-up CI run is pending.
-- No application build, browser offline/restart test, or real PostgreSQL idempotency test has yet been confirmed successful.
-- Snapshot migration, service-worker update deferral, explicit queue status/retry UI, conflict recovery tests and disposable PostgreSQL verification remain outstanding. Do not deploy this branch until those are completed.
+- The first CI attempt exposed 27 stale `extraneous` package entries in `package-lock.json`, including Android-only Rollup binaries that caused `EBADPLATFORM` on Linux. Those stale entries were removed.
+- CI passed both dependency installation and the full build/regression suite on commit `29cd9af6d7754de4f8640d7e112edf99980854f5` (before the later service-worker guard and static contract test were added).
+- Added `tests/offline-sync-contract.test.js` to check the queue/server/service-worker integration and parse the generated JS artifacts; the newest CI run is still pending.
+- No real PostgreSQL idempotency test or browser offline/restart test has yet been confirmed successful.
+- IndexedDB snapshot migration, explicit pending-count/retry/recovery UI, conflict recovery tests and disposable PostgreSQL verification remain outstanding. The current queue covers authenticated `state-save` delta patches only; separate media uploads and dedicated fees/parent-portal API operations are not yet queued. Do not deploy this branch until those are completed.
