@@ -23,6 +23,12 @@ function stableStringify(value) {
 function isManager(auth) {
   return auth && auth.user && ["SUPER_ADMIN", "ADMIN"].includes(auth.user.role);
 }
+function crossSite(event) {
+  const h = event.headers || {};
+  if (!h.origin) return false;
+  try { return new URL(h.origin).host !== String(h.host || "").toLowerCase(); }
+  catch (_) { return true; }
+}
 function termStateSlice(state, sessionId, termId) {
   const result = {};
   ["scores", "teacherAssignments"].forEach((key) => {
@@ -103,6 +109,7 @@ exports.handler = async (event) => {
     }
 
     if (event.httpMethod !== "POST") return out(405, { ok: false, error: "Method not allowed." });
+    if (crossSite(event)) return out(403, { ok: false, error: "Cross-site request refused." });
     const body = JSON.parse(event.body || "{}");
     if (!body.sessionId || !body.termId) return out(400, { ok: false, error: "Choose the session and term to archive." });
 
