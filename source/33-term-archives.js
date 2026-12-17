@@ -42,7 +42,7 @@ function renderTermArchiveList(){
       var count = Number(c.scores||0)+Number(c.attendanceRegisters||0)+Number(c.invoices||0);
       return '<tr><td>'+escapeHtml(a.session_name)+'</td><td>'+escapeHtml(a.term_name)+'</td>'+
         '<td>'+escapeHtml(new Date(a.archived_at).toLocaleDateString())+'</td>'+
-        '<td>'+count+' key records</td><td><span class="status-badge status-active">Read-only</span> <button class="btn btn-sm btn-secondary" onclick="printArchivedClass(\\''+a.id+'\\')">Print PDF</button></td></tr>';
+        '<td>'+count+' key records</td><td><span class="status-badge status-active">Read-only</span> <button class="btn btn-sm btn-secondary" onclick="printArchivedClass(\''+a.id+'\')">Print PDF</button></td></tr>';
     }).join("")+'</tbody></table></div>';
 }
 function archiveSelectedTerm(){
