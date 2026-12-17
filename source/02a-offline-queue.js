@@ -1,7 +1,8 @@
 /* ==========================================================================
-   02a - PERSISTENT OFFLINE QUEUE (Slice 5 foundation)
-   Additive module. It deliberately does not replace the existing save path
-   until the server idempotency endpoint and conflict UI are integrated.
+   02a - PERSISTENT OFFLINE QUEUE (Slice 5)
+   Durable, user-scoped queue integrated with the state-save patch path.
+   Server operation IDs provide safe replay after a lost response. Failed
+   items remain recoverable; dedicated feature endpoints are not queued here.
    No credentials, session cookies or password material are stored here.
    ========================================================================== */
 "use strict";
