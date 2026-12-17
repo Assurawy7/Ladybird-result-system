@@ -205,3 +205,23 @@ function ladybirdRetryFailedOperations(){
     return persistNow();
   });
 }
+
+function ladybirdRefreshSyncStatus(){
+  var chip = document.getElementById("sync-status-chip");
+  if (!chip || !state || !state.currentUser || typeof ladybirdGetSyncStatus !== "function") return;
+  chip.style.display = "";
+  chip.textContent = "Checking sync…";
+  ladybirdGetSyncStatus().then(function(status){
+    var current = document.getElementById("sync-status-chip");
+    if (!current || !state || !state.currentUser) return;
+    var label = status.pending ? (status.pending + " pending") : "Synced";
+    if (status.failed) label += " · " + status.failed + " failed";
+    current.textContent = label;
+    current.classList.toggle("has-sync-issues", !!(status.pending || status.failed));
+    current.title = status.failed ? "Tap to review and retry failed offline saves." : (status.pending ? "Tap to retry pending synchronization." : "All saved changes are synchronized.");
+    current.setAttribute("aria-label", current.title);
+  }).catch(function(){
+    var current = document.getElementById("sync-status-chip");
+    if (current) current.textContent = "Sync status unavailable";
+  });
+}
