@@ -44,3 +44,6 @@ context.state.school={dashboardLayouts:{TEACHER:{workspace:false}}};
 assert.strictEqual(context.ladybirdDashboardWidgetVisible("TEACHER","workspace"),false);
 assert.strictEqual(context.ladybirdDashboardWidgetVisible("TEACHER","classes"),true);
 console.log("Design Studio tests: 15 passed.");
+
+assert.deepStrictEqual(JSON.parse(JSON.stringify(context.normalizeLadybirdReceiptDesign({accent:"url(javascript:alert(1))",density:"huge",showMotto:0,showContact:false}))),{accent:"#2150BE",density:"standard",showMotto:true,showContact:false});
+console.log("Receipt design normalization tests: 1 passed.");
