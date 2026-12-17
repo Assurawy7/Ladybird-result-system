@@ -232,7 +232,7 @@ exports.handler = async (event) => {
     });
 
     // A replay returns the original committed response and does not touch the cache.
-    if (result.replayedResponse) return respond(event, 200, result.replayedResponse);
+    if (result.replayedResponse) return respond(event, 200, Object.assign({}, result.replayedResponse, { replayed: true }));
 
     // Committed: remember this revision so the next poll/save needs no read from Neon.
     if (result.updatedAt) stateCache.setState(result.revision, result.updatedAt, result.stateJson);   // (no timestamp back = do not cache)
