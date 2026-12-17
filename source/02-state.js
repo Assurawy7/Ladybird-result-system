@@ -395,6 +395,16 @@ function loadState(callback){
         state.viewParams = {};
         cacheStateLocally();
         startLiveSync();
+        // Resume durable work after a refresh/restart, but only after the
+        // server has authenticated this same user and loaded the school scope.
+        if (typeof ladybirdNextQueuedOperation === "function" && navigator.onLine !== false){
+          ladybirdNextQueuedOperation().then(function(op){
+            if (op && state && state.currentUser && String(state.currentUser.id) === String(op.userId)){
+              _pendingSave = true;
+              persistNow();
+            }
+          }).catch(function(err){ console.warn("Offline queue could not be resumed yet.", err); });
+        }
       });
     });
   }).then(function(){
@@ -688,7 +698,7 @@ function persistNow(){
         _lastSaveFailToastAt = Date.now();
         toast("Could not save to the school server - your change is kept on this device for retry.", "error");
       }
-      setSaveIndicator("Not saved yet - retrying…");
+      setSaveIndicator(queuedOperation ? "Saved on this device — waiting to sync" : "Not saved yet — keep this page open");
       _pendingSave = true;
       scheduleRetry();
       return;
@@ -749,7 +759,7 @@ function persistNow(){
       _lastSaveFailToastAt = Date.now();
       toast("Could not save to the school server - your change is kept on this device for retry.", "error");
     }
-    setSaveIndicator("Not saved yet - retrying…");
+    setSaveIndicator(queuedOperation ? "Saved on this device — waiting to sync" : "Not saved yet — keep this page open");
     _pendingSave = true;
     scheduleRetry();
   });
