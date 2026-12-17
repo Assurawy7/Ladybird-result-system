@@ -1,7 +1,9 @@
 /* Slice 6 — scoped internal staff messaging. External channels remain
    unavailable until a provider adapter and credentials are configured. */
-var _staffMsgState={loaded:false,loading:false,messages:[],recipients:[],sent:[]};
+var _staffMsgState={loaded:false,loading:false,messages:[],recipients:[],sent:[],userId:null,requestId:0};
 function renderStaffMessagesView(){
+  var uid=state.currentUser&&state.currentUser.id;
+  if(_staffMsgState.userId!==uid){_staffMsgState={loaded:false,loading:false,messages:[],recipients:[],sent:[],userId:uid,requestId:_staffMsgState.requestId+1};}
   if(!_staffMsgState.loaded&&!_staffMsgState.loading)loadStaffMessages();
   var user=state.currentUser||{}, all=["SUPER_ADMIN","ADMIN","PRINCIPAL","ACADEMIC_SUPERVISOR"].indexOf(user.role)>-1;
   var options=_staffMsgState.recipients.map(function(r){return '<option value="'+escapeHtml(r.id)+'">'+escapeHtml(r.name)+' — '+escapeHtml(r.role.replace(/_/g," "))+'</option>';}).join("");
@@ -21,13 +23,14 @@ function renderStaffMessagesView(){
 }
 function toggleStaffMessageAudience(all){var select=document.getElementById("sm-recipients");if(select)select.disabled=!!all;}
 function loadStaffMessages(){
-  _staffMsgState.loading=true;
+  var uid=state.currentUser&&state.currentUser.id, requestId=++_staffMsgState.requestId;
+  _staffMsgState.userId=uid;_staffMsgState.loading=true;
   Promise.all([
     fetch("/.netlify/functions/staff-messages",{credentials:"same-origin"}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load inbox.");return j;});}),
     fetch("/.netlify/functions/staff-messages?action=recipients",{credentials:"same-origin"}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load staff recipients.");return j;});})
-  ]).then(function(results){_staffMsgState.messages=results[0].messages||[];_staffMsgState.recipients=results[1].recipients||[];_staffMsgState.loaded=true;})
-  .catch(function(e){toast(e.message||"Could not load staff messages.","error");})
-  .finally(function(){_staffMsgState.loading=false;if(state&&state.view==="staff-messages")renderApp();});
+  ]).then(function(results){if(requestId===_staffMsgState.requestId&&state.currentUser&&state.currentUser.id===uid){_staffMsgState.messages=results[0].messages||[];_staffMsgState.recipients=results[1].recipients||[];_staffMsgState.loaded=true;}})
+  .catch(function(e){if(requestId===_staffMsgState.requestId)toast(e.message||"Could not load staff messages.","error");})
+  .finally(function(){if(requestId===_staffMsgState.requestId){_staffMsgState.loading=false;if(state&&state.view==="staff-messages"&&state.currentUser&&state.currentUser.id===uid)renderApp();}});
 }
 function sendStaffMessage(){
   var subject=(document.getElementById("sm-subject")||{}).value||"", body=(document.getElementById("sm-body")||{}).value||"";
