@@ -19,7 +19,7 @@ Status: in progress. This branch is isolated on `feature/slice-8-operations-read
 - `verifyBackup` checks the checksum and asks `pg_restore --list` to parse the archive.
 - Connection credentials are passed to the child process through environment variables, not command-line arguments or logs.
 - The script does not automatically run, upload backups, restore databases, or touch school data.
-- `scripts/restore-school.js` adds an explicit isolated restore drill: requires `CONFIRM_ISOLATED_RESTORE=YES`, a target database name marked restore/disposable/drill/test, a different source identity, a valid checksum/archive, and a target with zero public tables. Restore uses one PostgreSQL transaction and never uses `--clean` or overwrites existing objects.
+- `scripts/restore-school.js` adds an explicit isolated restore drill: requires `CONFIRM_ISOLATED_RESTORE=YES`, a target database name marked restore/disposable/drill/test, a different source identity and a different database name (to guard against host aliases), a valid checksum/archive, and a target with zero public tables. Restore uses one PostgreSQL transaction and never uses `--clean` or overwrites existing objects.
 - `tests/restore-school.test.js` mocks all external commands and verifies refusal paths; no real database restore is performed.
 - Unit checks cover URL parsing, required SSL mode, and credential-safe metadata boundaries.
 
