@@ -42,6 +42,10 @@ Status: in progress. This branch is isolated on `feature/slice-8-operations-read
 - Keep School 1 untouched. Do not run migrations 0008–0010 or any future migration against production.
 - Do not merge or deploy until S5–S8, the consolidated migration review, backups and release acceptance are complete.
 
+## Release procedure
+
+- `docs/upgrade/12-RELEASE-READINESS-RUNBOOK.md` defines per-school release gates, backup and migration sequence, pilot deployment checks, stop conditions and recovery evidence. It is a procedure draft, not permission to execute production changes.
+
 ## Verification status
 
 The backup helper's unit tests are included in the regression command. A successful `pg_restore --list` check proves archive readability only; it does not prove a successful restore. The guarded restore script and mocked refusal tests are implemented, but a real PostgreSQL backup/restore acceptance remains unexecuted until an operator provisions and explicitly approves a disposable target.
