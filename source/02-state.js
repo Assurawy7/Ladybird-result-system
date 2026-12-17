@@ -77,9 +77,10 @@ function apiGetState(since){
 var _serverBase = null;
 function deltaClone(v){ return JSON.parse(JSON.stringify(v)); }
 
-function apiSaveState(payload, baseRevision, patch){
+function apiSaveState(payload, baseRevision, patch, opId){
   // patch = only what this person changed (source/02b-delta.js); the whole record is sent only for first-time setup
   var body = patch ? { patch: patch, baseRevision: baseRevision } : { state: payload, baseRevision: baseRevision };
+  if (opId) body.opId = opId;
   return apiCall("/state-save", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body) });
 }
 function apiGetMedia(key, etag){
@@ -597,40 +598,84 @@ function persistNow(){
   if (saveTimer){ clearTimeout(saveTimer); saveTimer = null; }
   if (_saveInFlight){ _pendingSave = true; _editedDuringFlight = true; return Promise.resolve(); }
   syncMediaFromState(state);
-  var payload;
-  try{ payload = JSON.parse(JSON.stringify(state)); }
+  var currentPayload;
+  try{ currentPayload = JSON.parse(JSON.stringify(state)); }
   catch(e){ console.error("Could not serialize state for saving", e); return Promise.resolve(); }
-  delete payload.currentUser; delete payload.view; delete payload.viewParams;
-  applyMediaMarkers(payload);
+  delete currentPayload.currentUser; delete currentPayload.view; delete currentPayload.viewParams;
+  applyMediaMarkers(currentPayload);
 
   // Send only what THIS device changed since it last heard from the server.
   // (No baseline yet = first-ever setup of an empty school: send everything.)
-  var patch = null;
+  var currentPatch = null;
   if (_serverBase){
-    patch = deltaBuild(_serverBase, payload);
-    if (!patch){
-      if (!saveTimer) setSaveIndicator("All changes saved");
-      return Promise.resolve();   // nothing changed compared with the server's copy
-    }
+    currentPatch = deltaBuild(_serverBase, currentPayload);
   }
 
   _saveInFlight = true;
-  _editedDuringFlight = false; // anything changed from now on is newer than this payload
+  _editedDuringFlight = false; // edits after this point are newer than the selected operation
 
-  return apiSaveState(payload, _lastKnownRev, patch).then(function(result){
+  var queuedOperation = null;
+  var sendPayload = currentPayload, sendPatch = currentPatch, sendRevision = _lastKnownRev, opId = null;
+  var preparation;
+  if (_serverBase && typeof ladybirdNextQueuedOperation === "function" && typeof ladybirdQueueOperation === "function"){
+    preparation = ladybirdNextQueuedOperation().then(function(existing){
+      if (existing){
+        queuedOperation = existing;
+        sendPayload = existing.snapshot;
+        sendPatch = existing.payload;
+        sendRevision = existing.baseRevision;
+        opId = existing.opId;
+        if (!sendPayload || !sendPatch){
+          throw new Error("A saved offline operation is incomplete and has been retained for recovery.");
+        }
+        // Preserve edits made after the queued snapshot; they will be saved as a
+        // separate delta only after this immutable operation is acknowledged.
+        if (deltaBuild(sendPayload, currentPayload)) _editedDuringFlight = true;
+        return true;
+      }
+      if (!currentPatch){
+        _saveInFlight = false;
+        if (!saveTimer) setSaveIndicator("All changes saved");
+        return false;
+      }
+      return ladybirdQueueOperation({
+        type:"school-state-patch",
+        recordId:"school-state",
+        payload:currentPatch,
+        snapshot:currentPayload,
+        baseRevision:_lastKnownRev
+      }).then(function(created){
+        queuedOperation = created;
+        opId = created.opId;
+        return true;
+      });
+    });
+  } else {
+    preparation = Promise.resolve(true);
+  }
+
+  return preparation.then(function(shouldSend){
+    if (!shouldSend) return null;
+    return apiSaveState(sendPayload, sendRevision, sendPatch, opId);
+  }).then(function(result){
+    if (!result) return;
     _saveInFlight = false;
     if (!result.ok){
       if (result._httpStatus === 401){ sessionExpired(); return; }
       if (result._httpStatus === 403 || result._httpStatus === 422){
-        // 403 = not allowed. 422 (upgrade) = the school server refused the content, e.g. a duplicate admission number:
-        // show its message and stop - retrying the same content would never succeed.
+        if (queuedOperation && typeof ladybirdUpdateQueuedOperation === "function"){
+          ladybirdUpdateQueuedOperation(queuedOperation.opId, { status:"failed", lastError:result.error || "Server rejected this change." }).catch(function(){});
+        }
         toast(result.error || "You don't have permission to save that change.", "error");
         setSaveIndicator(result._httpStatus === 422 ? "Not saved - please correct and try again" : "Not saved - no permission");
         return;
       }
+      if (queuedOperation && typeof ladybirdUpdateQueuedOperation === "function"){
+        ladybirdUpdateQueuedOperation(queuedOperation.opId, { status:"retry", attempts:(queuedOperation.attempts||0)+1, lastError:result.error || "Temporary save failure." }).catch(function(){});
+      }
       if (Date.now() - _lastSaveFailToastAt > 30000){
         _lastSaveFailToastAt = Date.now();
-        toast("Could not save to the school server - will keep retrying. Please keep this page open.", "error");
+        toast("Could not save to the school server - your change is kept on this device for retry.", "error");
       }
       setSaveIndicator("Not saved yet - retrying…");
       _pendingSave = true;
@@ -638,22 +683,27 @@ function persistNow(){
       return;
     }
 
+    // Acknowledge only after the server has confirmed the operation. If this
+    // local acknowledgement fails, replay is still safe because the server
+    // returns the stored response for this exact operation ID.
+    if (queuedOperation && typeof ladybirdUpdateQueuedOperation === "function"){
+      try {
+        await ladybirdUpdateQueuedOperation(queuedOperation.opId, { status:"synced", syncedAt:Date.now(), lastError:null });
+      } catch(ackError) {
+        console.error("Could not acknowledge local sync queue item; safe replay will recover it.", ackError);
+      }
+    }
+
     var newerLocalEdits = _editedDuringFlight || !!saveTimer;
-    if (result.notice) toast(result.notice, "warn");   // e.g. a student with fee records was not deleted
+    if (result.notice) toast(result.notice, "warn");
 
     if (!result.merged){
       _lastKnownRev = result.revision;
-      _serverBase = payload;   // the server now has exactly what we sent
+      _serverBase = deltaClone(sendPayload);   // exactly the snapshot represented by the acknowledged operation
     } else if (newerLocalEdits){
-      // Others changed things AND the person kept editing while this save was
-      // on its way. Replacing the screen now would erase those newer edits.
-      // Keep the old base revision (so the next save is merged again by the
-      // server) and save again right away; the merged result is applied once
-      // the person has stopped editing.
       _pendingSave = true;
     } else if (userIsBusy()){
-      // Person is typing/has a form open: don't touch the screen. The next
-      // poll applies the server's copy as soon as they finish.
+      // Person is typing/has a form open: don't replace the screen.
     } else {
       _lastKnownRev = result.revision;
       _serverBase = deltaClone(result.state);
@@ -673,9 +723,12 @@ function persistNow(){
   }).catch(function(err){
     _saveInFlight = false;
     console.error("Save failed", err);
+    if (queuedOperation && typeof ladybirdUpdateQueuedOperation === "function"){
+      ladybirdUpdateQueuedOperation(queuedOperation.opId, { status:"retry", attempts:(queuedOperation.attempts||0)+1, lastError:err.message || "Network or local storage failure." }).catch(function(){});
+    }
     if (Date.now() - _lastSaveFailToastAt > 30000){
       _lastSaveFailToastAt = Date.now();
-      toast("Could not save to the school server - will keep retrying. Please keep this page open.", "error");
+      toast("Could not save to the school server - your change is kept on this device for retry.", "error");
     }
     setSaveIndicator("Not saved yet - retrying…");
     _pendingSave = true;
