@@ -30,6 +30,7 @@ try{
  assert.strictEqual(restoreCall.options.env.PGPASSWORD,"secret");
  assert.throws(()=>restoreSchool({file,env:Object.assign({},env,{CONFIRM_ISOLATED_RESTORE:"NO"}),run}),/CONFIRM_ISOLATED_RESTORE/);
  assert.throws(()=>restoreSchool({file,env:Object.assign({},env,{RESTORE_TARGET_DATABASE_URL:"postgresql://u:p@source.example.test:5432/ladybird_school"}),run}),/source database/);
+ assert.throws(()=>restoreSchool({file,env:Object.assign({},env,{RESTORE_TARGET_DATABASE_URL:"postgresql://u:p@alias-of-source.example.test:5432/ladybird_school"}),run}),/matches the source database/);
  assert.throws(()=>restoreSchool({file,env:Object.assign({},env,{RESTORE_TARGET_DATABASE_URL:"postgresql://u:p@target.example.test:5432/live_school"}),run}),/clearly identify/);
  let restored=false;
  const occupied=(cmd,args,options)=>{if(cmd==="pg_restore"&&args[0]==="--list")return {status:0,stdout:"archive"};if(cmd==="psql")return {status:0,stdout:"2"};if(cmd==="pg_restore")restored=true;return {status:0,stdout:""};};
