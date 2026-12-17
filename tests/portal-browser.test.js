@@ -123,6 +123,8 @@ const server = http.createServer((req, res) => {
   await page.screenshot({ path: "/tmp/portal-receipt.png" }); await page.click("#p-close");
 
   await page.click('[data-tab="attendance"]'); await page.waitForSelector(".p-stats");
+  const attendanceDebug = await page.evaluate(async function (studentId) { const response = await fetch("/.netlify/functions/portal-api?action=attendance&studentId=" + encodeURIComponent(studentId)); return { status: response.status, body: await response.json() }; }, k1.id);
+  console.log("B14 attendance debug", JSON.stringify({ response: attendanceDebug, absentDayMarkers: (await page.$(".p-day.A")).length, pageText: await text() }));
   t("B14 Attendance: rate and counts for this child (today absent)", /Absent/.test(await text()) && /Present/.test(await text()) && (await page.$(".p-day.A")).length === 1);
   await page.click('[data-tab="timetable"]'); await page.waitForFunction(() => document.body.innerText.includes("No published timetable yet"));
   t("B14a the parent portal includes a class timetable tab with a safe empty state before publication", /No published timetable yet/.test(await text()));
