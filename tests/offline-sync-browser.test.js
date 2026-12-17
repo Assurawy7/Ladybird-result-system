@@ -1,15 +1,19 @@
 /* Real Chromium tests for the durable IndexedDB queue. No production API or DB. */
 const fs = require("fs");
 const path = require("path");
+const http = require("http");
 const assert = require("assert");
 const { chromium } = require("playwright");
 
 (async () => {
+  const server = http.createServer((req, res) => { res.writeHead(200, { "Content-Type": "text/html" }); res.end("<!doctype html><title>Ladybird offline queue test</title>"); });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const base = "http://127.0.0.1:" + server.address().port;
   const browser = await chromium.launch({ args: ["--no-sandbox"] });
   const context = await browser.newContext();
   const makePage = async (userId, tenantId) => {
     const page = await context.newPage();
-    await page.setContent("<!doctype html><title>Ladybird offline queue test</title>");
+    await page.goto(base);
     await page.evaluate(({ userId, tenantId }) => {
       window.state = { currentUser: { id: userId }, school: { id: tenantId } };
       window._pendingSave = false;
@@ -107,5 +111,6 @@ const { chromium } = require("playwright");
   } finally {
     await context.close();
     await browser.close();
+    await new Promise(resolve => server.close(resolve));
   }
 })().catch(error => { console.error(error); process.exit(1); });
