@@ -80,6 +80,19 @@ async function checkSchool(school, opts) {
     if (health.status === 0 || !health.body) { r.status = "unreachable"; r.detail = "health endpoint did not answer (HTTP " + health.status + ")"; return r; }
     r.dbOk = health.body.db === true;
     if (!r.version && health.body.version) r.version = health.body.version;
+    // The Netlify-compatible route is intentionally rewritten by Vercel, but
+    // the health payload still identifies the actual host provider. Catch a
+    // school descriptor accidentally pointing at another provider's project.
+    if (health.body.provider && health.body.provider !== school.provider) {
+      r.status = "unhealthy";
+      r.detail = "provider mismatch: descriptor says " + school.provider + " but live host reports " + health.body.provider;
+      return r;
+    }
+    if (health.body.app && health.body.app !== "ladybird") {
+      r.status = "unhealthy";
+      r.detail = "unexpected application identity: " + String(health.body.app);
+      return r;
+    }
     if (health.status !== 200 || health.body.ok !== true) { r.status = "unhealthy"; r.detail = r.dbOk === false ? "database check failed" : "health returned HTTP " + health.status; return r; }
     if (expect && r.commit !== expect) { r.status = "stale"; r.detail = "live commit " + (r.commit || "unknown") + " is not the pushed commit " + expect; return r; }
     r.status = "ok"; r.detail = expect ? "up to date" : "healthy";
