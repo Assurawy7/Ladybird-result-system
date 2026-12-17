@@ -20,8 +20,8 @@ var NAV_ITEMS = [
   { id:"audit", label:"Audit Log", icon:"clock", roles:["SUPER_ADMIN","ADMIN"] }
 ];
 
-var ADMIN_MOBILE_PRIORITY = ["dashboard","approvals","reports","teachers","students","staff-messages","attendance","parents","fees","settings","analytics","audit"];
-var TEACHER_MOBILE_PRIORITY = ["dashboard","students","score-entry","form-review","timetable","staff-messages","reports","settings"];
+var ADMIN_MOBILE_PRIORITY = ["dashboard","approvals","reports","teachers","staff-messages","students","attendance","parents","fees","settings","analytics","audit"];
+var TEACHER_MOBILE_PRIORITY = ["dashboard","score-entry","form-review","timetable","staff-messages","students","reports","settings"];
 
 function mobileNavIdsFor(user){
   var visible = navVisibleFor(user);
