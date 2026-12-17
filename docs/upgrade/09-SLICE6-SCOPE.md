@@ -1,6 +1,6 @@
 # Slice 6 — timetable, teaching-staff portal and communications
 
-Status: design baseline only. Implementation begins after Slice 5 is release-ready.
+Status: in progress. Timetable schema, authenticated endpoint, manager draft creation/editing/publishing, role-scoped published views, and initial PostgreSQL/browser regression coverage are implemented on the Slice 6 feature branch. Staff landing area and communications work remain outstanding. Slice 5 and Slice 6 are not release-ready; migrations remain unapplied.
 
 ## Non-negotiable constraints
 
