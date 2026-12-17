@@ -3,6 +3,7 @@
 const crypto = require("crypto");
 const { withTransaction, query } = require("./_db");
 const { getAuthedUserLight } = require("./_auth");
+const { putArchive, getArchive, deleteArchive } = require("./_r2");
 
 const out = (statusCode, body) => ({
   statusCode,
@@ -46,6 +47,45 @@ function termStateSlice(state, sessionId, termId) {
     });
   });
   return result;
+}
+
+
+function archiveClassSummary(snapshot) {
+  const refs = snapshot.referenceData || {};
+  const scores = (snapshot.academic && snapshot.academic.scores) || [];
+  return (refs.classArms || []).map((ca) => ({
+    id: ca.id, name: ca.name,
+    students: Array.from(new Set(scores.filter((x) => x.classArmId === ca.id).map((x) => x.studentId))).length
+  })).filter((ca) => ca.students > 0);
+}
+function sliceSnapshotForClass(snapshot, classArmId) {
+  const copy = JSON.parse(JSON.stringify(snapshot));
+  const academic = copy.academic || {}, refs = copy.referenceData || {};
+  const scores = (academic.scores || []).filter((x) => x.classArmId === classArmId);
+  const studentIds = new Set(scores.map((x) => x.studentId));
+  refs.students = (refs.students || []).filter((x) => x.classArmId === classArmId || studentIds.has(x.id));
+  refs.classArms = (refs.classArms || []).filter((x) => x.id === classArmId);
+  academic.scores = scores;
+  academic.teacherAssignments = (academic.teacherAssignments || []).filter((x) => x.classArmId === classArmId);
+  ["subjectProgress", "classSubjectStatus", "classApproval"].forEach((key) => {
+    academic[key] = Object.fromEntries(Object.entries(academic[key] || {}).filter(([k]) => k.includes(classArmId)));
+  });
+  ["studentComments", "domainScores", "attendance"].forEach((key) => {
+    academic[key] = Object.fromEntries(Object.entries(academic[key] || {}).filter(([k]) =>
+      Array.from(studentIds).some((id) => k.startsWith(id + "_"))
+    ));
+  });
+  delete copy.relational;
+  copy.academic = academic;
+  copy.referenceData = refs;
+  return copy;
+}
+async function readVerifiedArchive(row) {
+  if (!row.storage_key) throw fail(503, "This archive has no R2 snapshot pointer. Contact the system administrator.");
+  const snapshot = await getArchive(row.storage_key);
+  const checksum = crypto.createHash("sha256").update(stableStringify(snapshot)).digest("hex");
+  if (checksum !== row.checksum) throw fail(500, "Archive integrity verification failed. The original has not been changed.");
+  return snapshot;
 }
 
 async function loadRelationalHistory(client, sessionId, termId) {
@@ -102,60 +142,29 @@ exports.handler = async (event) => {
       const id = (event.queryStringParameters || {}).id;
       if (id) {
         const q = event.queryStringParameters || {};
-        const metaCols = "id, session_id, term_id, session_name, term_name, source_revision, archived_by_name, archived_at, record_counts, checksum";
-        if (q.summary === "1") {
-          const summarySql = "SELECT " + metaCols + ", " +
-            "(SELECT COALESCE(jsonb_agg(jsonb_build_object(" +
-            "'id', ca->>'id', 'name', ca->>'name', 'students', " +
-            "(SELECT COUNT(DISTINCT sc->>'studentId') FROM jsonb_array_elements(a.snapshot->'academic'->'scores') sc WHERE sc->>'classArmId'=ca->>'id')" +
-            ") ORDER BY ca->>'name'), '[]'::jsonb) FROM jsonb_array_elements(snapshot->'referenceData'->'classArms') ca " +
-            "WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(snapshot->'academic'->'scores') sc WHERE sc->>'classArmId'=ca->>'id')) AS classes " +
-            "FROM term_archives a WHERE id=$1 AND status='COMPLETE'";
-          const r = await query(summarySql, [id]);
-          if (!r.rows.length) return out(404, { ok: false, error: "Archive not found." });
-          const row = r.rows[0];
-          return out(200, { ok: true, archive: {
-            id: row.id, session_id: row.session_id, term_id: row.term_id,
-            session_name: row.session_name, term_name: row.term_name,
-            source_revision: row.source_revision, archived_by_name: row.archived_by_name,
-            archived_at: row.archived_at, record_counts: row.record_counts, checksum: row.checksum
-          }, classes: row.classes || [] });
-        }
-        if (q.classArmId) {
-          const classSql = "SELECT " + metaCols + ", jsonb_build_object(" +
-            "'formatVersion', snapshot->'formatVersion', 'capturedAt', snapshot->'capturedAt', " +
-            "'session', snapshot->'session', 'term', snapshot->'term', " +
-            "'referenceData', jsonb_set(jsonb_set(snapshot->'referenceData', '{students}', " +
-              "COALESCE((SELECT jsonb_agg(stu) FROM jsonb_array_elements(snapshot->'referenceData'->'students') stu " +
-              "WHERE stu->>'classArmId'=$2 OR EXISTS (SELECT 1 FROM jsonb_array_elements(snapshot->'academic'->'scores') sc WHERE sc->>'studentId'=stu->>'id' AND sc->>'classArmId'=$2)), '[]'::jsonb)), " +
-              "'{classArms}', COALESCE((SELECT jsonb_agg(ca) FROM jsonb_array_elements(snapshot->'referenceData'->'classArms') ca WHERE ca->>'id'=$2), '[]'::jsonb)), " +
-            "'academic', jsonb_build_object(" +
-              "'scores', COALESCE((SELECT jsonb_agg(sc) FROM jsonb_array_elements(snapshot->'academic'->'scores') sc WHERE sc->>'classArmId'=$2), '[]'::jsonb), " +
-              "'teacherAssignments', COALESCE((SELECT jsonb_agg(x) FROM jsonb_array_elements(snapshot->'academic'->'teacherAssignments') x WHERE x->>'classArmId'=$2), '[]'::jsonb), " +
-              "'subjectProgress', COALESCE((SELECT jsonb_object_agg(k,v) FROM jsonb_each(snapshot->'academic'->'subjectProgress') e(k,v) WHERE position($2 in k)>0), '{}'::jsonb), " +
-              "'classSubjectStatus', COALESCE((SELECT jsonb_object_agg(k,v) FROM jsonb_each(snapshot->'academic'->'classSubjectStatus') e(k,v) WHERE position($2 in k)>0), '{}'::jsonb), " +
-              "'classApproval', COALESCE((SELECT jsonb_object_agg(k,v) FROM jsonb_each(snapshot->'academic'->'classApproval') e(k,v) WHERE position($2 in k)>0), '{}'::jsonb), " +
-              "'studentComments', COALESCE((SELECT jsonb_object_agg(k,v) FROM jsonb_each(snapshot->'academic'->'studentComments') e(k,v) WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(snapshot->'referenceData'->'students') stu WHERE (stu->>'classArmId'=$2 OR EXISTS (SELECT 1 FROM jsonb_array_elements(snapshot->'academic'->'scores') sc WHERE sc->>'studentId'=stu->>'id' AND sc->>'classArmId'=$2)) AND left(k,length(stu->>'id')+1)=(stu->>'id')||'_' )), '{}'::jsonb), " +
-              "'domainScores', COALESCE((SELECT jsonb_object_agg(k,v) FROM jsonb_each(snapshot->'academic'->'domainScores') e(k,v) WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(snapshot->'referenceData'->'students') stu WHERE (stu->>'classArmId'=$2 OR EXISTS (SELECT 1 FROM jsonb_array_elements(snapshot->'academic'->'scores') sc WHERE sc->>'studentId'=stu->>'id' AND sc->>'classArmId'=$2)) AND left(k,length(stu->>'id')+1)=(stu->>'id')||'_')), '{}'::jsonb), " +
-              "'attendance', COALESCE((SELECT jsonb_object_agg(k,v) FROM jsonb_each(snapshot->'academic'->'attendance') e(k,v) WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(snapshot->'referenceData'->'students') stu WHERE (stu->>'classArmId'=$2 OR EXISTS (SELECT 1 FROM jsonb_array_elements(snapshot->'academic'->'scores') sc WHERE sc->>'studentId'=stu->>'id' AND sc->>'classArmId'=$2)) AND left(k,length(stu->>'id')+1)=(stu->>'id')||'_')), '{}'::jsonb)" +
-            ")) AS class_snapshot FROM term_archives WHERE id=$1 AND status='COMPLETE'";
-          const r = await query(classSql, [id, q.classArmId]);
-          if (!r.rows.length || !r.rows[0].class_snapshot ||
-              !(r.rows[0].class_snapshot.referenceData.classArms || []).length) {
-            return out(404, { ok: false, error: "Archive or class not found." });
-          }
-          const row = r.rows[0];
-          return out(200, { ok: true, archive: {
-            id: row.id, session_id: row.session_id, term_id: row.term_id,
-            session_name: row.session_name, term_name: row.term_name,
-            source_revision: row.source_revision, archived_by_name: row.archived_by_name,
-            archived_at: row.archived_at, record_counts: row.record_counts, checksum: row.checksum
-          }, snapshot: row.class_snapshot });
-        }
-        const r = await query("SELECT " + metaCols + " FROM term_archives WHERE id=$1 AND status='COMPLETE'", [id]);
+        const r = await query(
+          "SELECT id, session_id, term_id, session_name, term_name, source_revision, archived_by_name, archived_at, record_counts, checksum, storage_key " +
+          "FROM term_archives WHERE id=$1 AND status='COMPLETE'",
+          [id]
+        );
         if (!r.rows.length) return out(404, { ok: false, error: "Archive not found." });
-        return out(200, { ok: true, archive: r.rows[0], message: "Request summary=1 or a classArmId to load only the required archive data." });
-      }      const r = await query("SELECT id, session_id, term_id, session_name, term_name, source_revision, archived_by_name, archived_at, record_counts, checksum, status FROM term_archives ORDER BY archived_at DESC");
+        const row = r.rows[0];
+        const meta = {
+          id: row.id, session_id: row.session_id, term_id: row.term_id,
+          session_name: row.session_name, term_name: row.term_name,
+          source_revision: row.source_revision, archived_by_name: row.archived_by_name,
+          archived_at: row.archived_at, record_counts: row.record_counts, checksum: row.checksum
+        };
+        if (q.summary === "1" || q.classArmId) {
+          const snapshot = await readVerifiedArchive(row);
+          if (q.summary === "1") return out(200, { ok: true, archive: meta, classes: archiveClassSummary(snapshot) });
+          const found = (snapshot.referenceData.classArms || []).some((x) => x.id === q.classArmId);
+          if (!found) return out(404, { ok: false, error: "Class not found in this archive." });
+          return out(200, { ok: true, archive: meta, snapshot: sliceSnapshotForClass(snapshot, q.classArmId) });
+        }
+        return out(200, { ok: true, archive: meta });
+      }
+      const r = await query("SELECT id, session_id, term_id, session_name, term_name, source_revision, archived_by_name, archived_at, record_counts, checksum, status FROM term_archives ORDER BY archived_at DESC");
       return out(200, { ok: true, archives: r.rows });
     }
 
@@ -226,10 +235,19 @@ exports.handler = async (event) => {
       const serialized = JSON.stringify(normalizedSnapshot);
       const checksum = crypto.createHash("sha256").update(stableStringify(normalizedSnapshot)).digest("hex");
       const id = "archive_" + crypto.randomBytes(12).toString("hex");
+      const storageKey = "term-archives/" + id + ".json";
+      // Upload the immutable payload to the school's private R2 bucket. Neon
+      // receives only a small pointer and metadata, avoiding archive egress.
+      uploadedArchiveKey = storageKey;
+      await putArchive(storageKey, serialized);
+      const r2Copy = await getArchive(storageKey);
+      const r2Checksum = crypto.createHash("sha256").update(stableStringify(r2Copy)).digest("hex");
+      if (r2Checksum !== checksum) throw fail(500, "Archive verification failed in private storage. No active data was removed.");
+      const pointer = JSON.stringify({ formatVersion: 1, storage: "R2" });
       await client.query(
-        "INSERT INTO term_archives (id, session_id, term_id, session_name, term_name, source_revision, archived_by, archived_by_name, record_counts, checksum, snapshot, status) " +
-        "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11::jsonb,'COMPLETE')",
-        [id, session.id, term.id, session.name, term.name, Number(locked.rows[0].revision), auth.user.id, auth.user.name || auth.user.username || "", JSON.stringify(counts), checksum, serialized]
+        "INSERT INTO term_archives (id, session_id, term_id, session_name, term_name, source_revision, archived_by, archived_by_name, record_counts, checksum, snapshot, storage_key, status) " +
+        "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11::jsonb,$12,'COMPLETE')",
+        [id, session.id, term.id, session.name, term.name, Number(locked.rows[0].revision), auth.user.id, auth.user.name || auth.user.username || "", JSON.stringify(counts), checksum, pointer, storageKey]
       );
       // Remove this term's historical data from the frequently-polled document only
       // after the immutable snapshot and relational history have been captured.
@@ -245,18 +263,15 @@ exports.handler = async (event) => {
       });
       const nextRevision = Number(locked.rows[0].revision) + 1;
       const verified = await client.query(
-        "SELECT checksum, snapshot, jsonb_typeof(snapshot) AS snapshot_type, " +
-        "jsonb_array_length(snapshot->'relational'->'attendance'->'registers') AS saved_registers, " +
-        "jsonb_array_length(snapshot->'relational'->'finance'->'invoices') AS saved_invoices " +
-        "FROM term_archives WHERE id=$1",
+        "SELECT checksum, storage_key, snapshot FROM term_archives WHERE id=$1",
         [id]
       );
       if (!verified.rows.length || verified.rows[0].checksum !== checksum ||
-          crypto.createHash("sha256").update(stableStringify(verified.rows[0].snapshot)).digest("hex") !== checksum ||
-          verified.rows[0].snapshot_type !== "object" ||
-          Number(verified.rows[0].saved_registers) !== relational.counts.attendanceRegisters ||
-          Number(verified.rows[0].saved_invoices) !== relational.counts.invoices) {
-        throw fail(500, "Archive verification failed. No active data was removed.");
+          verified.rows[0].storage_key !== storageKey ||
+          verified.rows[0].snapshot.storage !== "R2" ||
+          counts.attendanceRegisters !== relational.counts.attendanceRegisters ||
+          counts.invoices !== relational.counts.invoices) {
+        throw fail(500, "Archive index verification failed. No active data was removed.");
       }
       await client.query(
         "UPDATE school_state SET state=$1::jsonb, revision=$2, updated_at=NOW(), updated_by=$3 WHERE id=1",
@@ -270,6 +285,10 @@ exports.handler = async (event) => {
     });
     return out(201, { ok: true, archive: created });
   } catch (err) {
+    if (uploadedArchiveKey) {
+      try { await deleteArchive(uploadedArchiveKey); }
+      catch (cleanupError) { console.error("term archive R2 cleanup failed", cleanupError); }
+    }
     if (err && err.status) return out(err.status, { ok: false, error: err.message });
     if (err && err.code === "42P01") return out(503, { ok: false, error: "Term archives are not installed yet. The database migrations must be applied by the administrator." });
     if (err && err.code === "55000") return out(409, { ok: false, error: "This academic term is archived and read-only." });
@@ -279,4 +298,4 @@ exports.handler = async (event) => {
   }
 };
 
-exports._internals = { termStateSlice, loadRelationalHistory };
+exports._internals = { termStateSlice, loadRelationalHistory, archiveClassSummary, sliceSnapshotForClass, stableStringify };
