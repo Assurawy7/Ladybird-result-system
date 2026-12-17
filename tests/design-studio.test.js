@@ -1,0 +1,40 @@
+"use strict";
+const fs=require("fs");
+const vm=require("vm");
+const assert=require("assert");
+const values={};
+const rootStyle={setProperty:(k,v)=>{values[k]=v;}};
+const elements={};
+const context={
+  document:{documentElement:{style:rootStyle}},
+  state:{school:{},currentUser:{role:"SUPER_ADMIN"}},
+  el:(id)=>elements[id]||null,
+  addAudit:()=>{},
+  scheduleSave:()=>{context.saved=true;},
+  toast:(m)=>{context.lastToast=m;},
+  assertPermission:(ok,msg)=>{if(!ok)throw new Error("PERMISSION_DENIED");},
+  saved:false
+};
+vm.createContext(context);
+vm.runInContext(fs.readFileSync("source/36-design-studio.js","utf8"),context);
+assert.strictEqual(context.normalizeLadybirdDesign({primary:"red"}).primary,"#2150BE","rejects non-hex colour");
+assert.strictEqual(context.normalizeLadybirdDesign({primary:"#12abef",radius:"999px",font:"url(x)"}).primary,"#12ABEF");
+assert.strictEqual(context.normalizeLadybirdDesign({radius:"999px"}).radius,"14px","radius is allow-listed");
+assert.strictEqual(context.normalizeLadybirdDesign({font:"url(x)"}).font,"system","font is allow-listed");
+context.applyLadybirdDesign({primary:"#123456",accent:"#654321",page:"#EEEEEE",surface:"#FFFFFF",text:"#111111",radius:"18px",font:"serif"});
+assert.strictEqual(values["--royal-600"],"#123456");
+assert.strictEqual(values["--radius"],"18px");
+assert.ok(values["font-family"].includes("Georgia"));
+elements["design-primary"]={value:"#176B52"};
+elements["design-accent"]={value:"#C9A24B"};
+elements["design-page"]={value:"#F3F7F4"};
+elements["design-surface"]={value:"#FFFFFF"};
+elements["design-text"]={value:"#18342B"};
+elements["design-radius"]={value:"14px"};
+elements["design-font"]={value:"system"};
+context.saveLadybirdDesign();
+assert.strictEqual(context.state.school.designTokens.primary,"#176B52");
+assert.strictEqual(context.saved,true);
+context.state.currentUser={role:"TEACHER"};
+assert.throws(()=>context.saveLadybirdDesign(),/PERMISSION_DENIED/);
+console.log("Design Studio tests: 10 passed.");
