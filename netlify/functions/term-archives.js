@@ -290,7 +290,8 @@ exports.handler = async (event) => {
       catch (cleanupError) { console.error("term archive R2 cleanup failed", cleanupError); }
     }
     if (err && err.status) return out(err.status, { ok: false, error: err.message });
-    if (err && err.code === "42P01") return out(503, { ok: false, error: "Term archives are not installed yet. The database migrations must be applied by the administrator." });
+    if (err && (err.code === "42P01" || err.code === "42703")) return out(503, { ok: false, error: "Term archive database migrations are not installed yet. The administrator must apply the pending migrations." });
+    if (err && /R2_ACCOUNT_ID|R2_ACCESS_KEY_ID|R2_SECRET_ACCESS_KEY|R2_BUCKET_NAME/.test(err.message || "")) return out(503, { ok: false, error: "Private archive storage is not configured. Check the school's existing R2 connection." });
     if (err && err.code === "55000") return out(409, { ok: false, error: "This academic term is archived and read-only." });
     if (err && err.code === "23505") return out(409, { ok: false, error: "This term already has an archive." });
     console.error("term-archives error", err);
