@@ -1035,3 +1035,20 @@ th.sticky-col{background:linear-gradient(180deg,#F9FBFF 0%,#EDF2FA 100%);z-index
 @media(max-width:640px){
   .sync-status-chip{min-height:30px;padding:0 8px;font-size:10px;max-width:112px;overflow:hidden;text-overflow:ellipsis}
 }
+
+
+/* ---------- Slice 7: safe school design studio ---------- */
+.design-studio-card{max-width:1040px}
+.design-preset-row{display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin:14px 0}
+.design-preset-row .field-label{display:block;min-width:150px}
+.design-preset-row select{flex:1;min-width:190px}
+.design-token-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px;margin:16px 0}
+.design-token-field{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface)}
+.design-token-field span{font-size:12px;font-weight:700;color:var(--text-soft)}
+.design-token-field input[type=color]{width:42px;height:34px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--surface);cursor:pointer}
+.design-live-preview{display:flex;flex-direction:column;gap:8px;padding:18px;margin:18px 0;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface);color:var(--text)}
+.design-live-preview strong{font-size:16px}
+.design-live-preview span{font-size:13px;opacity:.8}
+.design-live-preview button{align-self:flex-start;background:var(--royal-600);color:#fff;border:0;border-radius:var(--radius-sm);padding:8px 14px}
+.design-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+@media(max-width:560px){.design-preset-row{align-items:stretch;flex-direction:column}.design-preset-row select{width:100%}.design-actions>*{flex:1}}
