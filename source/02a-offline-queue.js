@@ -112,6 +112,12 @@ function ladybirdUpdateQueuedOperation(opId, changes){
     req.onsuccess = function(){
       if (!req.result) return;
       var next = Object.assign({}, req.result, changes || {});
+      // Once the server confirms an operation, retain only its small audit
+      // metadata locally; large patches/snapshots are no longer needed.
+      if (next.status === "synced"){
+        delete next.payload;
+        delete next.snapshot;
+      }
       store.put(next);
     };
     return true;
