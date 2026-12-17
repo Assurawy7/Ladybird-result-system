@@ -48,6 +48,13 @@ BEGIN
       WHERE p.id = COALESCE(NEW.payment_id, OLD.payment_id);
   END IF;
 
+  -- Serialize writes against archive creation for this exact term. The archive
+  -- endpoint takes the same transaction-scoped lock before capturing records.
+  PERFORM pg_advisory_xact_lock(
+    hashtext('ladybird-term-archive'),
+    hashtext(COALESCE(v_session_id, '') || ':' || COALESCE(v_term_id, ''))
+  );
+
   IF ladybird_term_is_archived(v_session_id, v_term_id) THEN
     RAISE EXCEPTION 'This academic term is archived and read-only'
       USING ERRCODE = '55000';
