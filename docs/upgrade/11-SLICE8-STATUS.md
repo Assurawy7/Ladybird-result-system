@@ -14,6 +14,7 @@ Status: in progress. This branch is isolated on `feature/slice-8-operations-read
 
 - `scripts/backup-school.js`: explicit operator-run PostgreSQL custom-format backup using `pg_dump`.
 - Backup output is stored in a private directory with restrictive file permissions.
+- Database names are sanitized before becoming filenames; the backup path cannot be escaped through a crafted database name.
 - A manifest records only non-secret host/database metadata, timestamp, file size and SHA-256 checksum.
 - `verifyBackup` checks the checksum and asks `pg_restore --list` to parse the archive.
 - Connection credentials are passed to the child process through environment variables, not command-line arguments or logs.
