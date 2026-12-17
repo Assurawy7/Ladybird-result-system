@@ -1,0 +1,155 @@
+"use strict";
+
+const crypto = require("crypto");
+const { withTransaction, query } = require("./_db");
+const { getAuthedUserLight } = require("./_auth");
+
+const out = (statusCode, body) => ({
+  statusCode,
+  headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+  body: JSON.stringify(body),
+});
+const fail = (status, message) => Object.assign(new Error(message), { status });
+
+function isManager(auth) {
+  return auth && auth.user && ["SUPER_ADMIN", "ADMIN"].includes(auth.user.role);
+}
+function termStateSlice(state, sessionId, termId) {
+  const result = {};
+  const arrays = ["scores", "teacherAssignments", "studentComments", "domainScores", "attendance"];
+  arrays.forEach((key) => {
+    const rows = Array.isArray(state[key]) ? state[key] : [];
+    result[key] = rows.filter((row) =>
+      row && row.termId === termId &&
+      (!row.sessionId || row.sessionId === sessionId)
+    );
+  });
+  ["subjectProgress", "classSubjectStatus", "classApproval"].forEach((key) => {
+    const source = state[key] && typeof state[key] === "object" ? state[key] : {};
+    result[key] = {};
+    Object.keys(source).forEach((k) => {
+      const value = source[k];
+      if (k.includes(termId) || (value && value.termId === termId &&
+          (!value.sessionId || value.sessionId === sessionId))) result[key][k] = value;
+    });
+  });
+  return result;
+}
+async function loadRelationalHistory(client, sessionId, termId) {
+  const registers = await client.query(
+    "SELECT id, class_arm_id, att_date::text AS date, session_id, term_id, taken_by, taken_by_name, taken_at " +
+    "FROM attendance_registers WHERE session_id=$1 AND term_id=$2 ORDER BY att_date, id",
+    [sessionId, termId]
+  );
+  const ids = registers.rows.map((r) => r.id);
+  let marks = [], corrections = [];
+  if (ids.length) {
+    marks = (await client.query(
+      "SELECT register_id, student_id, status, note FROM attendance_marks WHERE register_id=ANY($1::text[]) ORDER BY register_id, student_id",
+      [ids]
+    )).rows;
+    corrections = (await client.query(
+      "SELECT id, register_id, student_id, old_status, new_status, reason, corrected_by, corrected_by_name, corrected_at " +
+      "FROM attendance_corrections WHERE register_id=ANY($1::text[]) ORDER BY id",
+      [ids]
+    )).rows;
+  }
+  const invoices = (await client.query(
+    "SELECT i.*, b.items_kobo, b.adjustments_kobo, b.paid_kobo FROM invoices i " +
+    "JOIN invoice_balances b ON b.invoice_id=i.id WHERE i.session_id=$1 AND i.term_id=$2 ORDER BY i.created_at, i.id",
+    [sessionId, termId]
+  )).rows;
+  const invoiceIds = invoices.map((r) => r.id);
+  let items = [], adjustments = [], payments = [], reversals = [];
+  if (invoiceIds.length) {
+    items = (await client.query("SELECT * FROM invoice_items WHERE invoice_id=ANY($1::text[]) ORDER BY invoice_id,id", [invoiceIds])).rows;
+    adjustments = (await client.query("SELECT * FROM adjustments WHERE invoice_id=ANY($1::text[]) ORDER BY invoice_id,requested_at,id", [invoiceIds])).rows;
+    payments = (await client.query("SELECT * FROM payments WHERE invoice_id=ANY($1::text[]) ORDER BY invoice_id,receipt_no", [invoiceIds])).rows;
+    const paymentIds = payments.map((r) => r.id);
+    if (paymentIds.length) reversals = (await client.query("SELECT * FROM payment_reversals WHERE payment_id=ANY($1::text[]) ORDER BY payment_id", [paymentIds])).rows;
+  }
+  return {
+    attendance: { registers: registers.rows, marks, corrections },
+    finance: { invoices, items, adjustments, payments, reversals, preservedInOriginalTables: true },
+    counts: {
+      attendanceRegisters: registers.rowCount, attendanceMarks: marks.length, attendanceCorrections: corrections.length,
+      invoices: invoices.length, invoiceItems: items.length, adjustments: adjustments.length,
+      payments: payments.length, reversals: reversals.length,
+    },
+  };
+}
+
+exports.handler = async (event) => {
+  try {
+    const auth = await getAuthedUserLight(event);
+    if (!auth) return out(401, { ok: false, error: "Not signed in." });
+    if (!isManager(auth)) return out(403, { ok: false, error: "Only an Administrator or Super Admin can manage term archives." });
+
+    if (event.httpMethod === "GET") {
+      const id = (event.queryStringParameters || {}).id;
+      if (id) {
+        const r = await query("SELECT id, session_id, term_id, session_name, term_name, source_revision, archived_by_name, archived_at, record_counts, checksum, snapshot FROM term_archives WHERE id=$1 AND status='COMPLETE'", [id]);
+        if (!r.rows.length) return out(404, { ok: false, error: "Archive not found." });
+        return out(200, { ok: true, archive: r.rows[0] });
+      }
+      const r = await query("SELECT id, session_id, term_id, session_name, term_name, source_revision, archived_by_name, archived_at, record_counts, checksum, status FROM term_archives ORDER BY archived_at DESC");
+      return out(200, { ok: true, archives: r.rows });
+    }
+
+    if (event.httpMethod !== "POST") return out(405, { ok: false, error: "Method not allowed." });
+    const body = JSON.parse(event.body || "{}");
+    if (!body.sessionId || !body.termId) return out(400, { ok: false, error: "Choose the session and term to archive." });
+
+    const created = await withTransaction(async (client) => {
+      const locked = await client.query("SELECT state, revision FROM school_state WHERE id=1 FOR UPDATE");
+      if (!locked.rows.length) throw fail(500, "School data is not available.");
+      const state = locked.rows[0].state || {};
+      const session = (state.sessions || []).find((x) => x.id === body.sessionId);
+      const term = (state.terms || []).find((x) => x.id === body.termId && x.sessionId === body.sessionId);
+      if (!session || !term) throw fail(404, "The selected session or term was not found.");
+      if (state.currentSessionId === body.sessionId && state.currentTermId === body.termId) {
+        throw fail(409, "The active term cannot be archived. Switch to the next term first.");
+      }
+      const existing = await client.query("SELECT id FROM term_archives WHERE session_id=$1 AND term_id=$2", [body.sessionId, body.termId]);
+      if (existing.rows.length) throw fail(409, "This term has already been archived.");
+      const academic = termStateSlice(state, body.sessionId, body.termId);
+      const relational = await loadRelationalHistory(client, body.sessionId, body.termId);
+      const snapshot = {
+        formatVersion: 1,
+        session: { id: session.id, name: session.name },
+        term: { id: term.id, name: term.name, order: term.order, nextTermStartDate: term.nextTermStartDate || "" },
+        sourceRevision: Number(locked.rows[0].revision),
+        capturedAt: new Date().toISOString(),
+        academic,
+        relational: { attendance: relational.attendance, finance: relational.finance },
+      };
+      const counts = Object.assign({}, relational.counts, {
+        scores: academic.scores.length,
+        teacherAssignments: academic.teacherAssignments.length,
+        studentComments: academic.studentComments.length,
+        domainScores: academic.domainScores.length,
+      });
+      const serialized = JSON.stringify(snapshot);
+      const checksum = crypto.createHash("sha256").update(serialized).digest("hex");
+      const id = "archive_" + crypto.randomBytes(12).toString("hex");
+      await client.query(
+        "INSERT INTO term_archives (id, session_id, term_id, session_name, term_name, source_revision, archived_by, archived_by_name, record_counts, checksum, snapshot, status) " +
+        "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11::jsonb,'COMPLETE')",
+        [id, session.id, term.id, session.name, term.name, Number(locked.rows[0].revision), auth.user.id, auth.user.name || auth.user.username || "", JSON.stringify(counts), checksum, serialized]
+      );
+      await client.query(
+        "INSERT INTO audit_events (actor_id, actor_role, category, action, subject, details) VALUES ($1,$2,'ACADEMIC','TERM_ARCHIVED',$3,$4::jsonb)",
+        [auth.user.id, auth.user.role, id, JSON.stringify({ sessionId: session.id, termId: term.id, counts, checksum })]
+      );
+      return { id, sessionName: session.name, termName: term.name, counts, checksum, sourceRevision: Number(locked.rows[0].revision) };
+    });
+    return out(201, { ok: true, archive: created });
+  } catch (err) {
+    if (err && err.status) return out(err.status, { ok: false, error: err.message });
+    if (err && err.code === "42P01") return out(503, { ok: false, error: "Term archives are not installed yet. The database migrations must be applied by the administrator." });
+    if (err && err.code === "55000") return out(409, { ok: false, error: "This academic term is archived and read-only." });
+    if (err && err.code === "23505") return out(409, { ok: false, error: "This term already has an archive." });
+    console.error("term-archives error", err);
+    return out(500, { ok: false, error: "Could not complete the archive request." });
+  }
+};
