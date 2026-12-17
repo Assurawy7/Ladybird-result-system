@@ -1,0 +1,43 @@
+# Slice 8 — Operations, onboarding, backups and multi-school readiness
+
+Status: in progress. This branch is isolated on `feature/slice-8-operations-readiness`, stacked on the Slice 7 foundation. It does not change `main`, merge any earlier slice, run a migration, or deploy a school.
+
+## Existing capabilities verified in the repository
+
+- `scripts/check-deployments.js` checks each school descriptor independently, waits for expected commit metadata, calls that school's deep health endpoint, and emits a combined status table.
+- `.github/workflows/deploy-health.yml` runs on main pushes, manual dispatch and a six-hour schedule. It monitors; it does not deploy.
+- `scripts/new-school.js` creates a clean school only in an empty database, creates a single Super Admin with a generated one-time password, and refuses populated school databases.
+- `scripts/migrate.js` has ordered/checksummed migrations, advisory locking, dry-run/status, destructive-operation safeguards, and a pre-migration state snapshot.
+- The Settings UI currently offers manual JSON export/import. The migration runner snapshot is not a full PostgreSQL backup.
+
+## Added in this branch
+
+- `scripts/backup-school.js`: explicit operator-run PostgreSQL custom-format backup using `pg_dump`.
+- Backup output is stored in a private directory with restrictive file permissions.
+- A manifest records only non-secret host/database metadata, timestamp, file size and SHA-256 checksum.
+- `verifyBackup` checks the checksum and asks `pg_restore --list` to parse the archive.
+- Connection credentials are passed to the child process through environment variables, not command-line arguments or logs.
+- The script does not automatically run, upload backups, restore databases, or touch school data.
+- Unit checks cover URL parsing, required SSL mode, and credential-safe metadata boundaries.
+
+## Remaining acceptance work
+
+1. Add a scheduled backup execution strategy with encrypted off-host retention, without putting production DB credentials into unreviewed workflows.
+2. Implement a restore drill to a separately provisioned, empty, isolated database; verify row counts, checksums and application health without using School 1 as a test target.
+3. Define backup retention, encryption-at-rest, access control, alerting and recovery-point/recovery-time objectives.
+4. Extend multi-school isolation tests across independent DB connections, parent links, branding, role scopes and deployment descriptors.
+5. Verify onboarding against a disposable database and add a guided readiness checklist / handover report.
+6. Verify deploy-health reporting for every configured school; CI test descriptors must remain non-secret.
+7. Complete release runbook, school-owner sign-off and production backup verification.
+
+## Non-negotiable safety
+
+- Never run a backup or restore against a production database as part of CI.
+- Never store database URLs, passwords or provider secrets in school descriptors, source, artifacts, or logs.
+- Never restore over an existing school database. Restore drills must use a separately provisioned empty database and explicit operator action.
+- Keep School 1 untouched. Do not run migrations 0008–0010 or any future migration against production.
+- Do not merge or deploy until S5–S8, the consolidated migration review, backups and release acceptance are complete.
+
+## Verification status
+
+The backup helper's unit tests are included in the regression command. A successful `pg_restore --list` check proves archive readability only; it does not prove a successful restore. Real PostgreSQL backup and isolated restore acceptance remain not executed until an operator provisions a disposable target.
