@@ -10,6 +10,15 @@ const out = (statusCode, body) => ({
   body: JSON.stringify(body),
 });
 const fail = (status, message) => Object.assign(new Error(message), { status });
+function stableStringify(value) {
+  if (Array.isArray(value)) return "[" + value.map(stableStringify).join(",") + "]";
+  if (value && typeof value === "object") {
+    return "{" + Object.keys(value).sort().map((key) =>
+      JSON.stringify(key) + ":" + stableStringify(value[key])
+    ).join(",") + "}";
+  }
+  return JSON.stringify(value);
+}
 
 function isManager(auth) {
   return auth && auth.user && ["SUPER_ADMIN", "ADMIN"].includes(auth.user.role);
