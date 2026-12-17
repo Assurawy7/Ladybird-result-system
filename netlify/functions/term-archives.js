@@ -104,8 +104,12 @@ exports.handler = async (event) => {
       const session = (state.sessions || []).find((x) => x.id === body.sessionId);
       const term = (state.terms || []).find((x) => x.id === body.termId && x.sessionId === body.sessionId);
       if (!session || !term) throw fail(404, "The selected session or term was not found.");
-      if (state.currentSessionId === body.sessionId && state.currentTermId === body.termId) {
-        throw fail(409, "The active term cannot be archived. Switch to the next term first.");
+      const currentSessionIndex = (state.sessions || []).findIndex((x) => x.id === state.currentSessionId);
+      const targetSessionIndex = (state.sessions || []).findIndex((x) => x.id === body.sessionId);
+      const currentTerm = (state.terms || []).find((x) => x.id === state.currentTermId && x.sessionId === state.currentSessionId);
+      if (targetSessionIndex > currentSessionIndex ||
+          (body.sessionId === state.currentSessionId && currentTerm && term.order >= currentTerm.order)) {
+        throw fail(409, "Only a completed term before the current term can be archived.");
       }
       const existing = await client.query("SELECT id FROM term_archives WHERE session_id=$1 AND term_id=$2", [body.sessionId, body.termId]);
       if (existing.rows.length) throw fail(409, "This term has already been archived.");
@@ -165,6 +169,19 @@ exports.handler = async (event) => {
         active[key] = map;
       });
       const nextRevision = Number(locked.rows[0].revision) + 1;
+      const verified = await client.query(
+        "SELECT checksum, jsonb_typeof(snapshot) AS snapshot_type, " +
+        "jsonb_array_length(snapshot->'relational'->'attendance'->'registers') AS saved_registers, " +
+        "jsonb_array_length(snapshot->'relational'->'finance'->'invoices') AS saved_invoices " +
+        "FROM term_archives WHERE id=$1",
+        [id]
+      );
+      if (!verified.rows.length || verified.rows[0].checksum !== checksum ||
+          verified.rows[0].snapshot_type !== "object" ||
+          Number(verified.rows[0].saved_registers) !== relational.counts.attendanceRegisters ||
+          Number(verified.rows[0].saved_invoices) !== relational.counts.invoices) {
+        throw fail(500, "Archive verification failed. No active data was removed.");
+      }
       await client.query(
         "UPDATE school_state SET state=$1::jsonb, revision=$2, updated_at=NOW(), updated_by=$3 WHERE id=1",
         [JSON.stringify(active), nextRevision, auth.user.username || auth.user.id]
