@@ -952,3 +952,19 @@ th.sticky-col{background:linear-gradient(180deg,#F9FBFF 0%,#EDF2FA 100%);z-index
 .par-secret code{font-size:24px;font-weight:800;letter-spacing:.08em;word-break:break-all;user-select:all;}
 .par-child{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);}
 @media (max-width:480px){.att-btn{width:54px;} .att-btns{width:100%;justify-content:space-between;} .att-btn{flex:1;}}
+
+
+/* ---------- Lightweight term archive panel ---------- */
+.archive-panel{border-color:rgba(201,162,75,.24);background:linear-gradient(145deg,#fff 0%,#f8fafd 100%);}
+.archive-panel .card-header{align-items:flex-start;}
+.archive-panel .inline-add{align-items:center;}
+.archive-panel .btn:disabled{opacity:.65;cursor:wait;}
+@media (max-width:600px){
+  .archive-panel{padding:16px;}
+  .archive-panel .inline-add{display:grid;grid-template-columns:1fr;}
+  .archive-panel .inline-add .btn{width:100%;}
+}
+@media (prefers-reduced-motion:reduce){
+  .login-card,.stat-card,.card{animation:none!important;transition:none!important;}
+  .stat-card:hover,.card:hover{transform:none!important;}
+}
