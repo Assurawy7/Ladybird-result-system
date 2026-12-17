@@ -22,7 +22,7 @@ var LADYBIRD_DESIGN_PRESETS = [
   {id:"teal",name:"Modern Teal",tokens:{primary:"#087E83",accent:"#D0A84C",page:"#F0F7F7",surface:"#FFFFFF",text:"#173638",radius:"18px",font:"system"}}
 ];
 
-var LADYBIRD_DASHBOARD_WIDGETS={ADMIN:[{id:"summary"},{id:"completion"},{id:"grades"}],PROPRIETOR:[{id:"summary"}],ACCOUNTANT:[{id:"summary"}],TEACHER:[{id:"workspace"},{id:"classes"},{id:"workload"}]};
+var LADYBIRD_DASHBOARD_WIDGETS={TEACHER:[{id:"workspace"},{id:"classes"},{id:"workload"}]};
 function normalizeLadybirdDashboardLayouts(input){
  input=input&&typeof input==="object"?input:{};
  var out={};Object.keys(LADYBIRD_DASHBOARD_WIDGETS).forEach(function(role){
