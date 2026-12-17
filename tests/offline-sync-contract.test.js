@@ -49,6 +49,9 @@ assert.match(server, /replayed:\s*true/, "server must identify replayed response
 assert.match(migration, /CREATE TABLE IF NOT EXISTS sync_ops_applied/, "migration must create the operation ledger");
 assert.match(worker, /ladybirdWorkerHasPendingSync/, "service worker must inspect the persistent queue");
 assert.match(worker, /Service-worker update deferred/, "service worker must defer updates while work is pending");
+assert.match(worker, /Service-worker activation deferred/, "activation must re-check for offline work after installation");
+assert.match(worker, /return ladybirdWorkerHasPendingSync\(\);/, "install must check the queue again after caching assets");
+assert.match(worker, /return self\.clients\.claim\(\);/, "clients are claimed only after the activation queue check succeeds");
 assert.match(worker, /op\.status === "failed"/, "service worker must preserve failed operations until recovery");
 assert.doesNotThrow(() => new vm.Script(app), "generated application bundle must parse");
 assert.doesNotThrow(() => new vm.Script(sw), "generated service worker must parse");
