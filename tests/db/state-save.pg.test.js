@@ -60,7 +60,13 @@ async function invoke(userId,patch,opId,baseRevision){const r=await handler(even
   await pool.query("DROP TABLE IF EXISTS school_state CASCADE");
   await pool.query("CREATE TABLE school_state(id integer PRIMARY KEY,state jsonb NOT NULL,revision integer NOT NULL,updated_at timestamptz NOT NULL DEFAULT NOW(),updated_by text)");
   await pool.query("CREATE TABLE term_archives(session_id text,term_id text,status text)");
+  // Reproduce the legacy table created by 0001_foundation.sql before applying 0008.
+  await pool.query("CREATE TABLE sync_ops_applied(op_id text PRIMARY KEY,user_id text NOT NULL,op_type text NOT NULL,applied_rev bigint,status text NOT NULL,result jsonb,applied_at timestamptz NOT NULL DEFAULT NOW())");
+  await pool.query("INSERT INTO sync_ops_applied(op_id,user_id,op_type,status) VALUES('legacy-operation','admin-1','SAVE','APPLIED')");
   await pool.query(fsReadMigration());
+  const compatibility = await pool.query("SELECT user_id,request_hash,response,created_at,op_type,status FROM sync_ops_applied WHERE op_id='legacy-operation'");
+  assert(compatibility.rows.length===1 && compatibility.rows[0].user_id==="admin-1" && compatibility.rows[0].op_type==="SAVE" && compatibility.rows[0].status==="APPLIED", "legacy ledger row was not preserved");
+  assert(Object.prototype.hasOwnProperty.call(compatibility.rows[0],"request_hash") && Object.prototype.hasOwnProperty.call(compatibility.rows[0],"response") && compatibility.rows[0].created_at, "new idempotency columns were not added");
   const initial={users,school:{name:"Test school",motto:"before"}};
   await pool.query("INSERT INTO school_state(id,state,revision) VALUES(1,$1::jsonb,1)",[JSON.stringify(initial)]);
   await test("first operation commits state and ledger together",async()=>{
