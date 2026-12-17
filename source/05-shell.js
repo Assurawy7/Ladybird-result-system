@@ -78,6 +78,7 @@ function renderApp(){
   content.innerHTML = renderCurrentView();
   bindGlobalEvents();
   if (typeof afterRenderHook === "function") afterRenderHook();
+  if (typeof ladybirdRefreshSyncStatus === "function") ladybirdRefreshSyncStatus();
 }
 
 function renderShell(){
@@ -112,6 +113,7 @@ function renderShell(){
       '</div>'+
     '</div>'+
     '<div class="topbar-right">'+
+      '<button class="sync-status-chip" id="sync-status-chip" data-action="sync-retry" type="button" aria-live="polite" title="Offline synchronization status" style="display:none">Sync status</button>'+
       '<select class="pill-select hide-mobile" data-action="change-session">'+sessionOptions+'</select>'+
       '<select class="pill-select hide-mobile" data-action="change-term">'+termOptions+'</select>'+
       '<div class="user-menu">'+
@@ -200,6 +202,17 @@ var GLOBAL_ACTIONS = {
     d.style.display = d.style.display==="none" ? "block" : "none";
   },
   "logout": function(){ logout(); },
+  "sync-retry": function(){
+    if (typeof ladybirdGetSyncStatus !== "function") return;
+    ladybirdGetSyncStatus().then(function(status){
+      if (status.failed){
+        if (!window.confirm("Retry " + status.failed + " failed offline save(s)? The original saved changes and operation IDs will be preserved.")) return;
+        return ladybirdRetryFailedOperations().then(function(){ toast("Retry started. Checking the school server…"); ladybirdRefreshSyncStatus(); });
+      }
+      if (status.pending){ _pendingSave = true; persistNow(); toast("Pending changes are being synchronized."); }
+      else toast("There are no pending offline changes.");
+    }).catch(function(err){ toast(err.message || "Could not read offline sync status.", "error"); });
+  },
   "change-session": function(t){
     state.currentSessionId = t.value;
     var firstTerm = state.terms.filter(function(x){return x.sessionId===t.value;})[0];
