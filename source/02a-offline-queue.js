@@ -124,11 +124,31 @@ function ladybirdUpdateQueuedOperation(opId, changes){
           resolve(false);
           return;
         }
-        var next = Object.assign({}, current, changes || {});
-        // Ownership fields and operation identity are immutable.
-        next.opId = current.opId;
-        next.userId = current.userId;
-        next.tenantId = current.tenantId;
+        // Only lifecycle metadata may change. The operation itself is
+        // immutable: its ID, scope, patch, snapshot, target and base revision
+        // must remain byte-for-byte equivalent across every retry.
+        var allowed = changes || {};
+        var next = Object.assign({}, current);
+        if (Object.prototype.hasOwnProperty.call(allowed, "status")){
+          if (["queued","retry","sending","failed","synced"].indexOf(allowed.status) < 0){
+            resolve(false);
+            return;
+          }
+          next.status = allowed.status;
+        }
+        if (Object.prototype.hasOwnProperty.call(allowed, "attempts")){
+          var attempts = Number(allowed.attempts);
+          if (!Number.isInteger(attempts) || attempts < 0){ resolve(false); return; }
+          next.attempts = attempts;
+        }
+        if (Object.prototype.hasOwnProperty.call(allowed, "lastError")){
+          next.lastError = allowed.lastError == null ? null : String(allowed.lastError);
+        }
+        if (Object.prototype.hasOwnProperty.call(allowed, "syncedAt")){
+          var syncedAt = Number(allowed.syncedAt);
+          if (!Number.isFinite(syncedAt) || syncedAt < 0){ resolve(false); return; }
+          next.syncedAt = syncedAt;
+        }
         // Once the server confirms an operation, retain only its small audit
         // metadata locally; large patches/snapshots are no longer needed.
         if (next.status === "synced"){

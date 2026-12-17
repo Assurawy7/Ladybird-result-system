@@ -43,6 +43,18 @@ const { chromium } = require("playwright");
     await a.evaluate(() => ladybirdSaveOfflineSnapshot(8, { marker: "private snapshot" }));
     check("queue persists operation identity, immutable payload and revision",
       first.opId === "offline-op-1" && first.baseRevision === 8 && first.payload.score === 15);
+    await a.evaluate(() => ladybirdUpdateQueuedOperation("offline-op-1", {
+      opId:"tampered-op-id", userId:"attacker", tenantId:"other-school",
+      type:"different-type", recordId:"different-record", payload:{score:999},
+      snapshot:{marker:"tampered"}, baseRevision:999, createdAt:1, status:"retry"
+    }));
+    const protectedItem = await a.evaluate(() => ladybirdListQueuedOperations().then(items => items[0]));
+    check("queue updates cannot alter operation ID, ownership, patch, snapshot or revision",
+      protectedItem.opId === "offline-op-1" && protectedItem.userId === "teacher-1" &&
+      protectedItem.tenantId === "school-a" && protectedItem.type === "score-patch" &&
+      protectedItem.recordId === "student-1" && protectedItem.payload.score === 15 &&
+      protectedItem.snapshot.marker === "snapshot-a" && protectedItem.baseRevision === 8 &&
+      protectedItem.createdAt > 1);
 
     // A new document in the same browser profile simulates a reload.
     const reloaded = await makePage("teacher-1", "school-a");
