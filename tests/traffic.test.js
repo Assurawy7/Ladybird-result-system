@@ -25,6 +25,7 @@ const R2 = { etags: { k1: '"e1"' }, calls: [] };
         return fn({ query: async (sql, p) => {
           if (/SELECT revision, updated_at/.test(sql)) return { rows: [{ revision: snap.r, updated_at: TS() }] };
           if (/SELECT state FROM/.test(sql)) { DB.readBytes += snap.j.length; DB.reads++; return { rows: [{ state: JSON.parse(snap.j) }] }; }
+          if (/FROM term_archives/.test(sql)) return { rows: [] }; // no archived terms in this traffic simulation
           if (/UPDATE school_state/.test(sql)) { DB.state = JSON.parse(p[0]); DB.revision = p[1]; DB.stamp++; return { rows: [{ updated_at: TS() }] }; }
           throw new Error("sql"); } }); } };
     if (rq === "./_auth") { const who = (h) => { const m = /uid=([^;]+)/.exec((h && h.cookie) || ""); return m ? m[1] : null; };
