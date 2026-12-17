@@ -77,6 +77,7 @@ function ladybirdQueueOperation(operation){
     type:String(operation.type),
     recordId:String(operation.recordId),
     payload:operation.payload,
+    snapshot:operation.snapshot || null,
     baseRevision:Number.isFinite(Number(operation.baseRevision)) ? Number(operation.baseRevision) : null,
     createdAt:Date.now(),
     status:"queued",
@@ -96,7 +97,7 @@ function ladybirdListQueuedOperations(){
     return new Promise(function(resolve,reject){
       var req = tx.objectStore("ops").index("by_user_tenant").getAll([identity.userId,identity.tenantId]);
       req.onsuccess = function(){
-        resolve((req.result || []).filter(function(op){ return op.status !== "synced"; })
+        resolve((req.result || []).filter(function(op){ return op.status === "queued" || op.status === "retry" || op.status === "sending"; })
           .sort(function(a,b){ return a.createdAt-b.createdAt; }));
       };
       req.onerror = function(){ reject(req.error || new Error("Could not read offline queue.")); };
@@ -142,4 +143,12 @@ function ladybirdLoadOfflineSnapshot(){
       req.onerror = function(){ reject(req.error || new Error("Could not load offline snapshot.")); };
     });
   });
+}
+
+
+/* Return the oldest recoverable operation for this signed-in user/school.
+   A queued operation is immutable: retries must send its original patch,
+   revision and operation ID, never a newly calculated replacement. */
+function ladybirdNextQueuedOperation(){
+  return ladybirdListQueuedOperations().then(function(items){ return items.length ? items[0] : null; });
 }
