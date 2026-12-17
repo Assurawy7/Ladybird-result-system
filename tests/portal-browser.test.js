@@ -124,7 +124,7 @@ const server = http.createServer((req, res) => {
 
   await page.click('[data-tab="attendance"]'); await page.waitForSelector(".p-stats");
   t("B14 Attendance: rate and counts for this child (today absent)", /Absent/.test(await text()) && /Present/.test(await text()) && (await page.$(".p-day.A")).length === 1);
-  await page.click('[data-tab="timetable"]'); await page.waitForSelector(".p-card");
+  await page.click('[data-tab="timetable"]'); await page.waitForFunction(() => document.body.innerText.includes("No published timetable yet"));
   t("B14a the parent portal includes a class timetable tab with a safe empty state before publication", /No published timetable yet/.test(await text()));
   await page.click('[data-tab="notices"]'); await page.waitForSelector(".p-card h2");
   t("B15 Notices: the absence alert and the school announcement are shown", /was marked absent/.test(await text()) && /Resumption date/.test(await text()) && /resumes on 8 January/.test(await text()));
