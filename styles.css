@@ -1019,3 +1019,19 @@ th.sticky-col{background:linear-gradient(180deg,#F9FBFF 0%,#EDF2FA 100%);z-index
     font-size:13px;
   }
 }
+
+
+/* Slice 5: persistent offline synchronization status */
+.sync-status-chip{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-height:34px;padding:0 11px;border:1px solid var(--line-strong);
+  border-radius:999px;background:var(--surface-2);color:var(--text-soft);
+  font:700 11px/1.2 inherit;white-space:nowrap;cursor:pointer;
+}
+.sync-status-chip.has-sync-issues{
+  border-color:#E4C27B;background:#FFF8E8;color:#805A12;
+}
+.sync-status-chip:focus-visible{outline:3px solid rgba(47,99,221,.25);outline-offset:2px}
+@media(max-width:640px){
+  .sync-status-chip{min-height:30px;padding:0 8px;font-size:10px;max-width:112px;overflow:hidden;text-overflow:ellipsis}
+}
