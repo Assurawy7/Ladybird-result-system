@@ -2,7 +2,7 @@
 
 Status: in progress. The timetable schema, authenticated endpoint, manager draft creation/editing/publishing, role-scoped published staff views, and PostgreSQL clash/immutability tests are implemented. The teacher dashboard now includes a staff workspace with today's timetable and quick links. Internal staff messaging has an additive schema, authenticated role-scoped API, in-app inbox/compose UI, read/archive actions, audit records, a delivery ledger, assignment-scope tests, handler authorization tests, and disposable-PostgreSQL tests.
 
-External SMS/email/WhatsApp delivery is not enabled. Provider adapters, a verified staff contact-channel store, parent/student timetable portal integration, broader staff landing-area work, and full end-to-end browser permission tests remain outstanding. Slice 5 and Slice 6 are not release-ready; migrations remain unapplied.
+External SMS/email/WhatsApp delivery is not enabled. Provider adapters, a verified staff contact-channel store, A4/print acceptance, broader staff landing-area work, and full end-to-end browser permission tests remain outstanding. Parent portal class timetable access is now implemented and tested; a separate student portal is not part of the current portal surface. Slice 5 and Slice 6 are not release-ready; migrations remain unapplied.
 
 ## Non-negotiable constraints
 
@@ -22,7 +22,7 @@ External SMS/email/WhatsApp delivery is not enabled. Provider adapters, a verifi
 4. Published versions and slots are immutable; editing is restricted to drafts.
 5. Staff views are role-scoped: administrators and academic leadership see whole-school published schedules; teachers see their own assigned slots and their form class.
 6. The teacher dashboard shows today's timetable and quick links to timetable, attendance (for form teachers), reports, and staff messages.
-7. Parent/student portal timetable integration and print/A4 acceptance remain outstanding.
+7. Parent portal timetable access now resolves the class from the authenticated parent-child link and shows only that class's published slots. A4/print acceptance remains outstanding.
 
 ## Workstream B — teaching-staff portal
 
@@ -62,10 +62,11 @@ Student, teacher, class-arm, and subject IDs remain soft references to the exist
 
 ## Verification
 
-- Latest Slice 6 CI run [50141067783](https://github.com/Assurawy7/Ladybird-result-system/actions/runs/50141067783): all five jobs passed (regression, browser concurrency, PostgreSQL offline-sync, PostgreSQL timetable, PostgreSQL staff communications).
-- Staff messaging handler tests: 10 passed; staff messaging scope tests: 7 passed.
+- Latest Slice 6 CI run [50143829355](https://github.com/Assurawy7/Ladybird-result-system/actions/runs/50143829355): all five jobs passed (regression, browser concurrency, PostgreSQL offline-sync, PostgreSQL timetable, PostgreSQL staff communications).
+- Staff messaging handler tests: 10 passed; staff messaging scope tests: 7 passed; parent timetable scope tests: 4 passed.
 - Staff communications PostgreSQL tests: 5 passed; timetable PostgreSQL tests: 8 passed.
-- These checks use disposable databases and test browsers only. They do not verify production migrations, external provider delivery, parent portal timetable access, or production acceptance.
+- Parent portal Chromium suite: 26 passed, including the timetable tab and cross-family access rejection. Offline IndexedDB browser suite: 13 passed.
+- These checks use disposable databases and test browsers only. They do not verify production migrations, external provider delivery, A4/print acceptance, or production acceptance.
 
 ## Delivery order
 
