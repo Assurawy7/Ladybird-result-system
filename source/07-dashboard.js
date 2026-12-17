@@ -179,13 +179,13 @@ function renderTeacherDashboard(){
 
   return ''+
   '<div class="page-header"><h2>Welcome back, '+escapeHtml(user.name.split(" ")[0])+'</h2><p>'+escapeHtml(sessionName(sessionId))+' &middot; '+escapeHtml(termName(termId))+'</p></div>'+
-  renderStaffWorkspace()+
-  (formCards ? formCards : '')+
-  '<div class="card">'+
-    '<div class="card-header"><h3>My Teaching Workload</h3></div>'+
+  (ladybirdDashboardWidgetVisible("TEACHER","workspace")?renderStaffWorkspace():"")+
+  (ladybirdDashboardWidgetVisible("TEACHER","classes") ? formCards : '')+
+  (ladybirdDashboardWidgetVisible("TEACHER","workload")?'<div class="card">'+
+    '<div class="card-header"><h3>My Teaching Workload</h3></div'>
     (subjectRows ? '<div class="table-wrap"><table class="data-table"><thead><tr><th>Subject</th><th>Class</th><th>Entered</th><th>Status</th><th></th></tr></thead><tbody>'+subjectRows+'</tbody></table></div>'
       : '<div class="empty-state"><h3>No subject assignments yet</h3><p>Ask your Admin to assign you to a subject and class for this session/term.</p></div>')+
-  '</div>';
+  '</div>':"");
 }
 
 function statusLabel(s){
