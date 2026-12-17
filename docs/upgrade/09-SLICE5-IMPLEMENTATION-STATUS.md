@@ -2,50 +2,55 @@
 
 ## Safety boundary
 
-This work is isolated on `feature/slice-5-persistent-offline-sync` and its draft PR. It has not been merged into `main`. The client save path on this branch is integrated with a durable IndexedDB queue for authenticated `state-save` delta patches. Do not deploy this branch until the migration and remaining recovery/testing work are complete.
+This work is isolated on `feature/slice-5-persistent-offline-sync` and PR #8. No production database migration has been applied, and no live school records have been changed by this work.
 
-No production database migration has been applied, and no live school records have been changed by this work.
+**Do not enable the client/server idempotency path in a deployment until migration `0008_sync_operation_idempotency.sql` has been applied to that deployment's database and verified.** The authenticated state-save path queries `sync_ops_applied` when an operation ID is supplied. The migration is additive, but it is still a required schema dependency.
+
+Do not apply migration 0008 to a production database without an explicit approval and a verified backup. The automated tests below use isolated browser mocks and do not establish production database readiness.
 
 ## Implemented
 
-- Added `source/02a-offline-queue.js`, an additive IndexedDB database named `ladybird-sync`, version 1, with `ops`, `snapshots`, `drafts`, and `meta` stores.
+- Added `source/02a-offline-queue.js`, an additive IndexedDB database named `ladybird-sync`, version 1, with `ops`, `snapshots`, `drafts`, and `meta` stores. The existing media IndexedDB remains separate.
 - Queue records are scoped to the authenticated user and school. No password, session cookie, access token, or other authentication credential is stored.
-- The existing `persistNow()` workflow persists an immutable delta patch, base revision, operation ID, and matching snapshot locally before sending the authenticated patch save.
+- The `persistNow()` workflow persists an immutable delta patch, base revision, operation ID, and matching snapshot locally before sending the authenticated patch save.
 - Retries reuse the same operation ID and exact patch. An operation is marked synced only after a server-confirmed response; transient failures remain queued.
 - Pending operations resume after the same user is authenticated on app load or interactive login.
 - A replayed server response triggers an authoritative state refresh before the client advances its server baseline.
 - The top bar exposes a live sync-status control showing pending and failed operation counts; users can request a controlled oldest-first retry without replacing queued operation IDs or payloads.
-- Queue creation and status transitions refresh the indicator, and manual recovery moves the oldest failed item back into the normal ordered retry flow.
+- Queue updates permit lifecycle metadata only. Operation identity, user/school scope, patch, snapshot, target record, base revision, and creation time cannot be altered through the update API.
 - Confirmed queue items have large patch/snapshot payloads cleared while small sync metadata is retained.
 - The service-worker install checks for queued/retrying/sending operations and defers an update if pending work exists.
-- Added migration `0008_sync_operation_idempotency.sql` and transactional idempotency handling in `state-save.js`. The migration has NOT been applied to any live database.
-- Added `tests/offline-sync-contract.test.js` to check integration contracts and parse generated JS artifacts.
+- Added migration `0008_sync_operation_idempotency.sql` and transactional server idempotency handling in `state-save.js`. The migration has NOT been applied to any live database.
+- Added static contract tests and real Chromium IndexedDB tests. The browser tests cover persistence across page reload, user/school isolation, failed-operation recovery, retry ordering, signed-out callback protection, and immutable queued payloads.
+- Added a Chromium concurrency/rendering suite for concurrent teacher/admin saves, data preservation, and photo-loading redraws.
+- Added CI workflow `.github/workflows/slice5-tests.yml` for dependency installation, the full regression suite, and both browser suites.
 - Removed 27 stale `extraneous` entries from `package-lock.json` that caused Linux `npm ci` to fail due to Android-only platform packages.
-- Added CI workflow `.github/workflows/slice5-tests.yml` for `npm ci` and the full `npm test` suite.
 
-## Not yet complete — do not deploy or merge as production-ready
+## Remaining blockers before production release
 
-1. Offline session revalidation and safe offline boot after a browser restart are not implemented. A user may still need an online session check before editing after reload.
-2. The recovery control retries one failed operation per manual recovery action; a richer guided recovery experience and clearer conflict resolution remain future work.
-3. The existing user-scoped localStorage snapshot has not been migrated to IndexedDB; retention and cleanup policy still needs design and tests.
-4. Browser-level tests for offline edits, refresh/restart, reconnection, conflict handling, logout/user switching, and older-client compatibility have not been completed.
-5. Real PostgreSQL tests for migration 0008, duplicate operation replay, request-hash mismatch, and transaction rollback have not been completed on a disposable database.
-6. Only authenticated `state-save` delta patches are queued. Dedicated fees/parent-portal endpoints and separate media uploads are not covered.
-7. The service-worker update guard is an install-time check; a narrow race remains if new queued work is created after that check.
+1. **Database migration verification:** real PostgreSQL tests for migration 0008, duplicate operation replay, request-hash mismatch, and transaction rollback have not been run against a disposable PostgreSQL database. No test database credentials were available in this workflow.
+2. **Migration sequencing:** each deployment must receive migration 0008 before the client begins sending operation IDs. Do not assume a successful frontend preview proves the database schema is ready.
+3. **Offline session lifecycle:** offline session revalidation and safe cached-state boot after a browser restart are not implemented. A user may still need an online session check before editing after reload. The queue itself does not authenticate a user.
+4. **Existing local cache:** the user-scoped localStorage snapshot has not been migrated to IndexedDB; retention and cleanup policy still needs design and tests.
+5. **Broader recovery scenarios:** browser tests cover IndexedDB persistence and queue ownership, but full end-to-end offline edits, network reconnection, server conflict handling, logout during an in-flight request, switching accounts during an in-flight request, and older-client compatibility still need dedicated coverage.
+6. **Endpoint coverage:** only authenticated `state-save` delta patches are queued. Dedicated fees/parent-portal endpoints and separate media uploads are not covered.
+7. **Service-worker race:** the update guard is an install-time check; a narrow race remains if new queued work is created after that check.
+8. **Manual production acceptance:** no production deployment, live database, or real school data was used for this verification. A school-owner acceptance test and backup/recovery rehearsal remain required.
 
 ## Verification
 
-- CI run for latest branch commit `79a5d634edfec244a294d7c91763ec0fe36f865e` (run `50075113886`) completed successfully: dependency installation and the full regression workflow passed.
-- This workflow runs `npm ci` and `npm test`; it does not perform browser-driven IndexedDB tests or connect to PostgreSQL.
-- Static contract tests do not replace real IndexedDB/browser tests or PostgreSQL integration tests.
+- Latest CI run: [50099348247](https://github.com/Assurawy7/Ladybird-result-system/actions/runs/50099348247), commit `705f93516eb514bab7bb002d59921919d78409d1`.
+- Regression job: passed — `npm ci` and the full `npm test` suite.
+- Browser job: passed — Chromium concurrency/rendering tests and `tests/offline-sync-browser.test.js` (real IndexedDB in Chromium; no production API or database).
+- The PR preview comments report successful Netlify previews for the configured school sites. Vercel reported a free-tier deployment-rate limit for one project; that is a deployment quota issue, not a successful Vercel production verification.
+- These checks do not include a real PostgreSQL connection, migration 0008 execution, production data, or production acceptance testing.
 
-## Next steps
+## Safe next steps
 
-1. Implement safe offline session revalidation and cached-state boot without treating an expired session as authenticated.
-2. Define and test IndexedDB snapshot migration/retention without deleting existing local data.
-3. Add browser restart/reconnect/conflict/logout/user-switch tests using isolated test data.
-4. Run PostgreSQL idempotency tests against a disposable database with migration 0008.
-5. Close the service-worker install/activate race and verify older-client compatibility.
-6. Re-run all CI checks and review the complete diff before considering merge.
+1. Provision a fresh, disposable PostgreSQL test branch that is demonstrably separate from every production `DATABASE_URL`.
+2. Add/run isolated integration tests for migration 0008, first application, identical replay, same-ID/different-hash rejection, different-user rejection, and rollback atomicity.
+3. Finish the offline session/cache lifecycle and the in-flight logout/account-switch/reconnect browser tests.
+4. Verify the migration on a disposable database, then schedule a separately backed-up migration for each deployment before enabling idempotent offline saves.
+5. Re-run CI, review the complete diff, and perform a controlled school-owner acceptance test before production release.
 
-Keep this PR in draft. Do not apply migration 0008 to a production database without an explicit approval and a verified backup.
+PR #8 should not be treated as production-ready until these blockers are closed. Keep all database and deployment changes isolated from live school records until the required backup and migration checks are verified.
