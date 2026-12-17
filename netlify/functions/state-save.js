@@ -128,6 +128,32 @@ exports.handler = async (event) => {
         }
       }
 
+      // A device may still hold an old cached copy when an administrator
+      // archives a term. Never allow that stale client to re-introduce rows
+      // into the active document after the immutable archive has been made.
+      if (!isUnseeded) {
+        let archivedTerms = [];
+        try {
+          const ar = await client.query("SELECT session_id, term_id FROM term_archives WHERE status='COMPLETE'");
+          archivedTerms = ar.rows;
+        } catch (archiveLookupError) {
+          if (archiveLookupError.code !== "42P01") throw archiveLookupError;
+        }
+        if (archivedTerms.length) {
+          archivedTerms.forEach((arch) => {
+            ["scores", "teacherAssignments"].forEach((key) => {
+              finalState[key] = (finalState[key] || []).filter((row) =>
+                !(row && row.termId === arch.term_id && (!row.sessionId || row.sessionId === arch.session_id)));
+            });
+            ["subjectProgress", "classSubjectStatus", "classApproval", "studentComments", "domainScores", "attendance"].forEach((key) => {
+              const map = finalState[key] && typeof finalState[key] === "object" ? finalState[key] : {};
+              Object.keys(map).forEach((k) => { if (k.includes(arch.term_id)) delete map[k]; });
+              finalState[key] = map;
+            });
+          });
+        }
+      }
+
       // A save that came from a browser which only ever had the sanitized
       // (hash-stripped) state must never be allowed to erase real password
       // hashes already in the database - see preserveExistingPasswordHashes().
