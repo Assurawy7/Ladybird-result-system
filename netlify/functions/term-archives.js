@@ -136,26 +136,58 @@ exports.handler = async (event) => {
     if (event.httpMethod === "GET") {
       const id = (event.queryStringParameters || {}).id;
       if (id) {
-        const r = await query("SELECT id, session_id, term_id, session_name, term_name, source_revision, archived_by_name, archived_at, record_counts, checksum, snapshot FROM term_archives WHERE id=$1 AND status='COMPLETE'", [id]);
-        if (!r.rows.length) return out(404, { ok: false, error: "Archive not found." });
-        const row = r.rows[0];
-        const meta = {
-          id: row.id, session_id: row.session_id, term_id: row.term_id,
-          session_name: row.session_name, term_name: row.term_name,
-          source_revision: row.source_revision, archived_by_name: row.archived_by_name,
-          archived_at: row.archived_at, record_counts: row.record_counts,
-          checksum: row.checksum
-        };
         const q = event.queryStringParameters || {};
-        if (q.summary === "1") return out(200, { ok: true, archive: meta, classes: archiveClassSummary(row.snapshot) });
-        if (q.classArmId) {
-          const selected = (row.snapshot.referenceData.classArms || []).some((x) => x.id === q.classArmId);
-          if (!selected) return out(404, { ok: false, error: "Class not found in this archive." });
-          return out(200, { ok: true, archive: meta, snapshot: sliceSnapshotForClass(row.snapshot, q.classArmId) });
+        const metaCols = "id, session_id, term_id, session_name, term_name, source_revision, archived_by_name, archived_at, record_counts, checksum";
+        if (q.summary === "1") {
+          const summarySql = "SELECT " + metaCols + ", " +
+            "(SELECT COALESCE(jsonb_agg(jsonb_build_object(" +
+            "'id', ca->>'id', 'name', ca->>'name', 'students', " +
+            "(SELECT COUNT(DISTINCT sc->>'studentId') FROM jsonb_array_elements(a.snapshot->'academic'->'scores') sc WHERE sc->>'classArmId'=ca->>'id')" +
+            ") ORDER BY ca->>'name'), '[]'::jsonb) FROM jsonb_array_elements(snapshot->'referenceData'->'classArms') ca " +
+            "WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(snapshot->'academic'->'scores') sc WHERE sc->>'classArmId'=ca->>'id')) AS classes " +
+            "FROM term_archives a WHERE id=$1 AND status='COMPLETE'";
+          const r = await query(summarySql, [id]);
+          if (!r.rows.length) return out(404, { ok: false, error: "Archive not found." });
+          const row = r.rows[0];
+          return out(200, { ok: true, archive: {
+            id: row.id, session_id: row.session_id, term_id: row.term_id,
+            session_name: row.session_name, term_name: row.term_name,
+            source_revision: row.source_revision, archived_by_name: row.archived_by_name,
+            archived_at: row.archived_at, record_counts: row.record_counts, checksum: row.checksum
+          }, classes: row.classes || [] });
         }
-        return out(200, { ok: true, archive: meta, message: "Request summary=1 or a classArmId to load only the required archive data." });
-      }
-      const r = await query("SELECT id, session_id, term_id, session_name, term_name, source_revision, archived_by_name, archived_at, record_counts, checksum, status FROM term_archives ORDER BY archived_at DESC");
+        if (q.classArmId) {
+          const classSql = "SELECT " + metaCols + ", jsonb_build_object(" +
+            "'formatVersion', snapshot->'formatVersion', 'capturedAt', snapshot->'capturedAt', " +
+            "'session', snapshot->'session', 'term', snapshot->'term', " +
+            "'referenceData', jsonb_set(jsonb_set(snapshot->'referenceData', '{students}', " +
+              "COALESCE((SELECT jsonb_agg(stu) FROM jsonb_array_elements(snapshot->'referenceData'->'students') stu " +
+              "WHERE stu->>'classArmId'=$2 OR EXISTS (SELECT 1 FROM jsonb_array_elements(snapshot->'academic'->'scores') sc WHERE sc->>'studentId'=stu->>'id' AND sc->>'classArmId'=$2)), '[]'::jsonb)), " +
+              "'{classArms}', COALESCE((SELECT jsonb_agg(ca) FROM jsonb_array_elements(snapshot->'referenceData'->'classArms') ca WHERE ca->>'id'=$2), '[]'::jsonb)), " +
+            "'academic', jsonb_build_object(" +
+              "'scores', COALESCE((SELECT jsonb_agg(sc) FROM jsonb_array_elements(snapshot->'academic'->'scores') sc WHERE sc->>'classArmId'=$2), '[]'::jsonb), " +
+              "'teacherAssignments', COALESCE((SELECT jsonb_agg(x) FROM jsonb_array_elements(snapshot->'academic'->'teacherAssignments') x WHERE x->>'classArmId'=$2), '[]'::jsonb), " +
+              "'subjectProgress', COALESCE((SELECT jsonb_object_agg(k,v) FROM jsonb_each(snapshot->'academic'->'subjectProgress') e(k,v) WHERE k LIKE '%'||$2||'%'), '{}'::jsonb), " +
+              "'classSubjectStatus', COALESCE((SELECT jsonb_object_agg(k,v) FROM jsonb_each(snapshot->'academic'->'classSubjectStatus') e(k,v) WHERE k LIKE '%'||$2||'%'), '{}'::jsonb), " +
+              "'classApproval', COALESCE((SELECT jsonb_object_agg(k,v) FROM jsonb_each(snapshot->'academic'->'classApproval') e(k,v) WHERE k LIKE '%'||$2||'%'), '{}'::jsonb), " +
+              "'studentComments', COALESCE((SELECT jsonb_object_agg(k,v) FROM jsonb_each(snapshot->'academic'->'studentComments') e(k,v) WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(snapshot->'referenceData'->'students') stu WHERE stu->>'classArmId'=$2 AND left(k,length(stu->>'id')+1)=(stu->>'id')||'_')), '{}'::jsonb), " +
+              "'domainScores', COALESCE((SELECT jsonb_object_agg(k,v) FROM jsonb_each(snapshot->'academic'->'domainScores') e(k,v) WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(snapshot->'referenceData'->'students') stu WHERE stu->>'classArmId'=$2 AND left(k,length(stu->>'id')+1)=(stu->>'id')||'_')), '{}'::jsonb), " +
+              "'attendance', COALESCE((SELECT jsonb_object_agg(k,v) FROM jsonb_each(snapshot->'academic'->'attendance') e(k,v) WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(snapshot->'referenceData'->'students') stu WHERE stu->>'classArmId'=$2 AND left(k,length(stu->>'id')+1)=(stu->>'id')||'_')), '{}'::jsonb)" +
+            ")) AS class_snapshot FROM term_archives WHERE id=$1 AND status='COMPLETE'";
+          const r = await query(classSql, [id, q.classArmId]);
+          if (!r.rows.length) return out(404, { ok: false, error: "Archive or class not found." });
+          const row = r.rows[0];
+          return out(200, { ok: true, archive: {
+            id: row.id, session_id: row.session_id, term_id: row.term_id,
+            session_name: row.session_name, term_name: row.term_name,
+            source_revision: row.source_revision, archived_by_name: row.archived_by_name,
+            archived_at: row.archived_at, record_counts: row.record_counts, checksum: row.checksum
+          }, snapshot: row.class_snapshot });
+        }
+        const r = await query("SELECT " + metaCols + " FROM term_archives WHERE id=$1 AND status='COMPLETE'", [id]);
+        if (!r.rows.length) return out(404, { ok: false, error: "Archive not found." });
+        return out(200, { ok: true, archive: r.rows[0], message: "Request summary=1 or a classArmId to load only the required archive data." });
+      }      const r = await query("SELECT id, session_id, term_id, session_name, term_name, source_revision, archived_by_name, archived_at, record_counts, checksum, status FROM term_archives ORDER BY archived_at DESC");
       return out(200, { ok: true, archives: r.rows });
     }
 
