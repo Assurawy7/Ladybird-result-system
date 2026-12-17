@@ -53,3 +53,10 @@ assert.doesNotThrow(() => new vm.Script(sw), "generated service worker must pars
 const lock = JSON.parse(read("package-lock.json"));
 assert(!Object.values(lock.packages || {}).some((p) => p && p.extraneous), "lockfile must not contain stale extraneous install entries");
 console.log("Slice 5 offline-sync integration contract passed.");
+
+// Logout and expiry clear private in-memory records without deleting the durable sync queue.
+const authSource = read("source/03-auth.js");
+assert.match(client, /function clearPrivateStateAfterAuthLoss\\(\\)/);
+assert.match(client, /saveAuthGeneration !== _authGeneration/);
+assert.match(client, /auditLog:\\[\\]/);
+assert.match(authSource, /function logout\\(\\)[\\s\\S]*?clearPrivateStateAfterAuthLoss\\(\\)/);

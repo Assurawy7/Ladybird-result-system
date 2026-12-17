@@ -75,6 +75,7 @@ function apiGetState(since){
    (photos as "@media" markers). Saves send only the difference from it - see 02b-delta.js.
    null = unknown yet (first-ever setup of an empty school / offline). */
 var _serverBase = null;
+var _authGeneration = 0;
 function deltaClone(v){ return JSON.parse(JSON.stringify(v)); }
 
 function apiSaveState(payload, baseRevision, patch, opId){
@@ -609,12 +610,37 @@ function pollOnce(){
     .then(function(){ _pollInFlight = false; });
 }
 
-function sessionExpired(){
-  stopLiveSync();
+function clearPrivateStateAfterAuthLoss(){
+  // Retain only public school branding. The separate IndexedDB sync queue is
+  // intentionally untouched so pending changes and their audit patches can
+  // be recovered only after the same user authenticates again.
+  if (saveTimer){ clearTimeout(saveTimer); saveTimer = null; }
+  if (_retryTimer){ clearTimeout(_retryTimer); _retryTimer = null; }
+  _pendingSave = false;
+  _editedDuringFlight = false;
   _serverBase = null;
-  if (state) { state.currentUser = null; state.view = "login"; state.viewParams = {}; }
+  var school = state && state.school || {};
+  state = {
+    school:{ name:String(school.name || ""), motto:String(school.motto || "") },
+    publicInfo:{ demo:false },
+    students:[], scores:[], users:[], subjects:[], classArms:[], sections:[],
+    departments:[], sessions:[], terms:[], teacherAssignments:[],
+    formTeacherAssignments:[], commentTemplates:[], signatures:[],
+    affectiveDomains:[], psychomotorDomains:[], customFieldDefs:[],
+    reportTemplates:[], auditLog:[], notifications:[],
+    classSubjectStatus:{}, subjectProgress:{}, classApproval:{}, studentComments:{},
+    domainScores:{}, attendance:{}, fees:[], parents:[],
+    currentUser:null, view:"login", viewParams:{}, offlineMode:navigator.onLine === false
+  };
   clearLocalSession();
-  toast("Your session has expired - please sign in again.", "warn");
+  if (typeof mediaCacheClear === "function") mediaCacheClear();
+}
+
+function sessionExpired(){
+  _authGeneration++;
+  stopLiveSync();
+  clearPrivateStateAfterAuthLoss();
+  toast("Your session has expired - please sign in again. Saved offline changes remain protected for recovery after sign-in.", "warn");
   renderApp();
 }
 
@@ -639,6 +665,7 @@ function setSaveIndicator(text){
 
 function persistNow(){
   if (!state) return Promise.resolve();
+  var saveAuthGeneration = _authGeneration;
   if (saveTimer){ clearTimeout(saveTimer); saveTimer = null; }
   if (_saveInFlight){ _pendingSave = true; _editedDuringFlight = true; return Promise.resolve(); }
   syncMediaFromState(state);
@@ -713,6 +740,15 @@ function persistNow(){
       return result;
     });
   }).then(function(result){
+    if (saveAuthGeneration !== _authGeneration){
+      _saveInFlight = false;
+      // A request may have committed just before logout/expiry. Acknowledge
+      // its exact queued operation, but never restore private state from its response.
+      if (result && result.ok && queuedOperation && typeof ladybirdUpdateQueuedOperation === "function"){
+        ladybirdUpdateQueuedOperation(queuedOperation.opId, { status:"synced", syncedAt:Date.now(), lastError:null }).catch(function(){});
+      }
+      return;
+    }
     if (!result) return;
     _saveInFlight = false;
     if (!result.ok){
