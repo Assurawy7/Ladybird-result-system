@@ -6,7 +6,7 @@ This work is isolated on `feature/slice-5-persistent-offline-sync` and PR #8. No
 
 **Do not enable the client/server idempotency path in a deployment until migration `0008_sync_operation_idempotency.sql` has been applied to that deployment's database and verified.** The authenticated state-save path queries `sync_ops_applied` when an operation ID is supplied. The migration is additive, but it is still a required schema dependency.
 
-Do not apply migration 0008 to a production database without an explicit approval and a verified backup. The automated tests below use isolated browser mocks and do not establish production database readiness.
+Do not apply migration 0008 to a production database without explicit approval and a verified backup. CI uses a disposable localhost PostgreSQL service only; it never connects to Neon or school databases.
 
 ## Implemented
 
@@ -23,12 +23,12 @@ Do not apply migration 0008 to a production database without an explicit approva
 - Added migration `0008_sync_operation_idempotency.sql` and transactional server idempotency handling in `state-save.js`. The migration has NOT been applied to any live database.
 - Added static contract tests and real Chromium IndexedDB tests. The browser tests cover persistence across page reload, user/school isolation, failed-operation recovery, retry ordering, signed-out callback protection, and immutable queued payloads.
 - Added a Chromium concurrency/rendering suite for concurrent teacher/admin saves, data preservation, and photo-loading redraws.
-- Added CI workflow `.github/workflows/slice5-tests.yml` for dependency installation, the full regression suite, and both browser suites.
+- Added CI workflow `.github/workflows/slice5-tests.yml` for dependency installation, the full regression suite, Chromium browser suites, and isolated PostgreSQL verification.
 - Removed 27 stale `extraneous` entries from `package-lock.json` that caused Linux `npm ci` to fail due to Android-only platform packages.
 
 ## Remaining blockers before production release
 
-1. **Database migration verification:** real PostgreSQL tests for migration 0008, duplicate operation replay, request-hash mismatch, and transaction rollback have not been run against a disposable PostgreSQL database. No test database credentials were available in this workflow.
+1. **Endpoint integration verification:** the migration contract suite has passed on disposable PostgreSQL. The new actual-handler integration suite now exercises identical replay, request-hash mismatch, cross-user replay rejection, and transaction rollback against the same disposable service; its CI result is pending.
 2. **Migration sequencing:** each deployment must receive migration 0008 before the client begins sending operation IDs. Do not assume a successful frontend preview proves the database schema is ready.
 3. **Offline session lifecycle:** offline session revalidation and safe cached-state boot after a browser restart are not implemented. A user may still need an online session check before editing after reload. The queue itself does not authenticate a user.
 4. **Existing local cache:** the user-scoped localStorage snapshot has not been migrated to IndexedDB; retention and cleanup policy still needs design and tests.
