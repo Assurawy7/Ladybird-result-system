@@ -1,5 +1,5 @@
 /* Slice 6 — timetable staff view. Server is authoritative for all access and validation. */
-var _ttData = null, _ttLoading = false;
+var _ttData = null, _ttLoading = false, _ttEditingId = null;
 function renderTimetableView(){
   if (!_ttData && !_ttLoading) loadTimetable();
   if (_ttLoading) return '<div class="page-header"><h2>Timetable</h2><p>Loading the published school timetable…</p></div>';
@@ -39,7 +39,7 @@ function publishTimetableDraft(id){
    class, subject, teacher assignment and clash before storing the draft. */
 function renderTimetableManager(){
   setTimeout(function(){var root=document.getElementById("tt-editor-rows");if(root&&!root.children.length)addTimetableEditorRow();},0);
-  return '<div class="card"><div class="card-header"><h3>Create timetable draft</h3><span class="muted">Drafts are private until published</span></div>'+
+  return '<div class="card"><div class="card-header"><h3 id="tt-editor-heading">Create timetable draft</h3><span class="muted">Drafts are private until published</span></div>'+
     '<label>Timetable title<input id="tt-title" class="form-control" maxlength="100" value="School timetable"></label>'+
     '<div id="tt-editor-rows"></div>'+
     '<div class="form-actions"><button class="btn btn-secondary" onclick="addTimetableEditorRow()">Add period</button> <button class="btn btn-primary" onclick="saveTimetableDraft()">Save draft</button></div></div>'+
@@ -49,7 +49,7 @@ function renderTimetableManager(){
 function timetableOptions(items, label){
   return (items||[]).map(function(x){return '<option value="'+escapeHtml(x.id)+'">'+escapeHtml(x.name||x.fullName||x.username||x.id)+'</option>';}).join('');
 }
-function addTimetableEditorRow(){
+function addTimetableEditorRow(initial){
   var root=document.getElementById("tt-editor-rows");if(!root)return;
   var row=document.createElement("div");row.className="tt-editor-row card";
   row.innerHTML='<div class="form-grid">'+
@@ -63,6 +63,24 @@ function addTimetableEditorRow(){
     '<label>Room<input data-tt="room" maxlength="40" placeholder="Optional"></label></div>'+
     '<button type="button" class="btn btn-ghost btn-sm" onclick="this.parentNode.remove()">Remove period</button>';
   root.appendChild(row);
+  if(initial){
+    var values={day:initial.dayOfWeek,period:initial.periodNo,start:initial.startsAt,end:initial.endsAt,class:initial.classArmId,subject:initial.subjectId,teacher:initial.teacherId,room:initial.room||""};
+    Object.keys(values).forEach(function(k){var field=row.querySelector('[data-tt="'+k+'"]');if(field)field.value=values[k];});
+  }
+}
+function editTimetableDraft(id){
+  fetch("/.netlify/functions/timetable?action=draft&id="+encodeURIComponent(id),{credentials:"same-origin"})
+    .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load draft.");return j;});})
+    .then(function(j){
+      _ttEditingId=id;
+      var root=document.getElementById("tt-editor-rows");if(!root)return;
+      root.innerHTML="";
+      var title=document.getElementById("tt-title");if(title)title.value=j.draft.title||"School timetable";
+      (j.slots||[]).forEach(function(slot){addTimetableEditorRow(slot);});
+      if(!j.slots||!j.slots.length)addTimetableEditorRow();
+      var heading=document.getElementById("tt-editor-heading");if(heading)heading.textContent="Edit timetable draft";
+      toast("Draft loaded for editing.");
+    }).catch(function(e){toast(e.message||"Could not load draft.","error");});
 }
 function saveTimetableDraft(){
   var root=document.getElementById("tt-editor-rows"), rows=root?Array.prototype.slice.call(root.querySelectorAll(".tt-editor-row")):[];
@@ -70,8 +88,8 @@ function saveTimetableDraft(){
   var slots=rows.map(function(row){function val(k){var x=row.querySelector('[data-tt="'+k+'"]');return x?x.value:"";}
     return {dayOfWeek:Number(val("day")),periodNo:Number(val("period")),startsAt:val("start"),endsAt:val("end"),classArmId:val("class"),subjectId:val("subject"),teacherId:val("teacher"),room:val("room")};
   });
-  fetch("/.netlify/functions/timetable",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"save-draft",title:(document.getElementById("tt-title")||{}).value||"School timetable",slots:slots})})
+  fetch("/.netlify/functions/timetable",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"save-draft",versionId:_ttEditingId||undefined,title:(document.getElementById("tt-title")||{}).value||"School timetable",slots:slots})})
   .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not save timetable draft.");return j;});})
-  .then(function(j){toast("Draft saved with "+j.slots+" periods.");root.innerHTML="";addTimetableEditorRow();loadTimetableDrafts();})
+  .then(function(j){toast("Draft saved with "+j.slots+" periods.");_ttEditingId=null;root.innerHTML="";addTimetableEditorRow();var heading=document.getElementById("tt-editor-heading");if(heading)heading.textContent="Create timetable draft";loadTimetableDrafts();})
   .catch(function(e){toast(e.message||"Could not save timetable draft.","error");});
 }
