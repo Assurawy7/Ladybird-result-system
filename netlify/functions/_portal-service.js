@@ -16,6 +16,7 @@
 const crypto = require("crypto");
 const { FeesError: HttpError, buildReceipt, withTotals } = require("./_fees-service");
 const { collect, warningFor, emptyCounts, rate } = require("./_attendance-service");
+const Timetable = require("./_timetable-service");
 
 const MANAGERS = ["SUPER_ADMIN", "ADMIN"];
 const ANNOUNCERS = ["SUPER_ADMIN", "ADMIN", "PRINCIPAL"];
@@ -51,6 +52,7 @@ function passwordProblem(pw, account) {
 function createPortalService(store, deps) {
   deps = deps || {};
   const now = deps.now || (() => new Date());
+  const getClassTimetable = deps.getClassTimetable || Timetable.getClassTimetable;
   const newId = deps.newId || ((p) => p + "_" + crypto.randomBytes(8).toString("hex"));
   const hash = deps.hash || (async () => { throw new Error("hash not configured"); });
   const compare = deps.compare || (async () => false);
@@ -260,6 +262,24 @@ function createPortalService(store, deps) {
       return { studentId, from, to, counts: e.counts, ratePercent: rate(e.counts), days: e.days.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 200) };
     });
   }
+  async function timetable(auth, studentId) {
+    linkedOnly(auth, studentId);
+    const child = await store.read(async (t) => {
+      const refs = await t.refs();
+      const student = (refs.students || []).find((s) => s.id === studentId);
+      if (!student) throw notFound("Child not found.");
+      return { classArmId: student.classArmId || "" };
+    });
+    if (!child.classArmId) return { version: null, slots: [] };
+    try {
+      const result = await getClassTimetable(child.classArmId);
+      return { version: result && result.version || null, slots: result && Array.isArray(result.slots) ? result.slots : [] };
+    } catch (err) {
+      // Timetable is an optional feature until migration 0009 is applied.
+      if (err && err.code === "42P01") return { version: null, slots: [] };
+      throw err;
+    }
+  }
   async function announcements(auth) {
     return store.read(async (t) => {
       const refs = await t.refs();
@@ -276,7 +296,7 @@ function createPortalService(store, deps) {
   }
 
   return { publicInfo, createParent, linkStudent, unlinkStudent, setAccountActive, issueResetCode, listParents, postAnnouncement,
-           login, authenticate, logout, changePassword, resetWithCode, children, results, reportCard, fees, receipt, attendance, announcements, notifications, markRead };
+           login, authenticate, logout, changePassword, resetWithCode, children, results, reportCard, fees, receipt, attendance, timetable, announcements, notifications, markRead };
 }
 
 module.exports = { createPortalService, passwordProblem, SESSION_DAYS };
