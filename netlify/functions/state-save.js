@@ -13,6 +13,7 @@
    ========================================================================== */
 "use strict";
 
+const crypto = require("crypto");
 const { withTransaction } = require("./_db");
 const { getAuthedUser } = require("./_auth");
 const { stateForClient } = require("./_scope");   // UPGRADE D1
@@ -44,6 +45,12 @@ exports.handler = async (event) => {
   if (!patch && (!payload || typeof payload !== "object")) {
     return { statusCode: 400, body: JSON.stringify({ ok: false, error: "Missing state." }) };
   }
+  const opId = body.opId == null ? null : String(body.opId);
+  if (opId && (!/^[A-Za-z0-9._:-]{8,128}$/.test(opId))) {
+    return { statusCode: 400, body: JSON.stringify({ ok: false, error: "Invalid operation identifier." }) };
+  }
+  const requestHash = opId ? crypto.createHash("sha256").update(JSON.stringify({ patch: patch || null, state: patch ? null : payload, baseRevision: body.baseRevision == null ? null : body.baseRevision })).digest("hex") : null;
+
   if (payload) {
     // Device-local fields never belong in the shared document (see
     // applyIncomingCoreDoc() in the old code, which kept these out too).
@@ -111,6 +118,21 @@ exports.handler = async (event) => {
           const err = new Error("Not signed in.");
           err.status = 401;
           throw err;
+        }
+        // An operation ID is checked while the school row is locked. The
+        // same request can therefore be replayed after a lost response without
+        // applying the patch or incrementing the revision a second time.
+        if (opId) {
+          const prior = await client.query("SELECT user_id, request_hash, response FROM sync_ops_applied WHERE op_id = $1", [opId]);
+          if (prior.rows.length) {
+            const saved = prior.rows[0];
+            if (saved.user_id !== auth.userId || saved.request_hash !== requestHash) {
+              const err = new Error("This operation identifier was already used for a different request.");
+              err.status = 409;
+              throw err;
+            }
+            return { replayedResponse: saved.response };
+          }
         }
         const baseRevision = Number(body.baseRevision);
         const wasStale = Number.isFinite(baseRevision) && baseRevision < serverRevision;
@@ -190,20 +212,33 @@ exports.handler = async (event) => {
       const baseRevision = Number(body.baseRevision);
       // a restored student means the browser's copy is wrong, so it must be handed the corrected record
       const merged = !isUnseeded && ((Number.isFinite(baseRevision) && baseRevision < serverRevision) || restoredStudents.length > 0);
-      return { revision: nextRevision, merged, state: finalState, stateJson, updatedAt: newUpdatedAt, actor: auth ? auth.user : null, notice: restoredStudents.length ? noticeFor(restoredStudents) : undefined };
+      const responseBody = {
+        ok: true,
+        revision: nextRevision,
+        merged,
+        notice: restoredStudents.length ? noticeFor(restoredStudents) : undefined,
+        state: merged ? (auth ? stateForClient(finalState, auth.user) : sanitizeStateForClient(finalState)) : undefined,
+      };
+      // Store the exact response in the same transaction as the school-state
+      // write. A crash before COMMIT rolls both back; a lost HTTP response can
+      // safely be replayed with the same operation ID.
+      if (opId && auth) {
+        await client.query(
+          "INSERT INTO sync_ops_applied (op_id, user_id, request_hash, response) VALUES ($1, $2, $3, $4::jsonb)",
+          [opId, auth.userId, requestHash, JSON.stringify(responseBody)]
+        );
+      }
+      return { revision: nextRevision, merged, state: finalState, stateJson, updatedAt: newUpdatedAt, actor: auth ? auth.user : null, notice: responseBody.notice, responseBody };
     });
+
+    // A replay returns the original committed response and does not touch the cache.
+    if (result.replayedResponse) return respond(event, 200, Object.assign({}, result.replayedResponse, { replayed: true }));
 
     // Committed: remember this revision so the next poll/save needs no read from Neon.
     if (result.updatedAt) stateCache.setState(result.revision, result.updatedAt, result.stateJson);   // (no timestamp back = do not cache)
 
-    return respond(event, 200, {
-      ok: true,
-      revision: result.revision,
-      merged: result.merged,
-      notice: result.notice,
-      // Only sent when other people's changes were merged in (the browser
-      // ignores it otherwise) - saves a full download of the school record
-      // on every single save.
+    return respond(event, 200, result.responseBody || {
+      ok: true, revision: result.revision, merged: result.merged, notice: result.notice,
       state: result.merged ? (result.actor ? stateForClient(result.state, result.actor) : sanitizeStateForClient(result.state)) : undefined,
     });
   } catch (err) {

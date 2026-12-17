@@ -578,9 +578,21 @@ function applyMediaMarkers(payload){
 /* ---------- local offline cache (best-effort, see master prompt #21) ---------- */
 function cacheStateLocally(){
   try{
-    var copy = Object.assign({}, state, { currentUser:null, view:"login", viewParams:{} });
-    localStorage.setItem(LOCAL_STATE_CACHE_KEY, JSON.stringify({ rev:_lastKnownRev, state:copy }));
-  }catch(e){ /* storage full/unavailable - offline fallback just won't be as fresh */ }
+    // This cache is only for rendering the public sign-in screen offline.
+    // Never persist student, score, parent, attendance, user, fee or other
+    // school records in localStorage. Pending edits live separately in the
+    // user/school-scoped IndexedDB queue and are replayed only after the
+    // server verifies the matching session.
+    var school = state && state.school ? state.school : {};
+    var publicState = {
+      school: {
+        name: String(school.name || ""),
+        motto: String(school.motto || "")
+      },
+      publicInfo: { demo:false }
+    };
+    localStorage.setItem(LOCAL_STATE_CACHE_KEY, JSON.stringify({ rev:_lastKnownRev, state:publicState }));
+  }catch(e){ /* storage full/unavailable - offline sign-in branding is optional */ }
 }
 function loadCachedStateLocally(){
   try{
@@ -652,10 +664,24 @@ function loadState(callback){
     console.error("Could not load state", err);
     var cached = loadCachedStateLocally();
     if (cached){
-      state = cached;
-      state.currentUser = null; state.view = "login"; state.viewParams = {};
+      // A failed network check is NOT proof of authentication. Use only the
+      // cached public school branding; keep all school records out of the
+      // in-memory state until a fresh server session and state read succeed.
+      state = {
+        school: cached.school || {},
+        publicInfo: { demo:false },
+        students:[], scores:[], users:[], subjects:[], classArms:[], sections:[],
+        departments:[], sessions:[], terms:[], teacherAssignments:[],
+        formTeacherAssignments:[], commentTemplates:[], signatures:[],
+        affectiveDomains:[], psychomotorDomains:[], customFieldDefs:[],
+        reportTemplates:[], auditLog:[], notifications:[],
+        classSubjectStatus:{}, subjectProgress:{}, classApproval:{}, studentComments:{},
+        domainScores:{}, attendance:{}, fees:[], parents:[], currentUser:null,
+        view:"login", viewParams:{}, offlineMode:true
+      };
+      _serverBase = null;
       if (callback) callback();
-      setTimeout(function(){ toast("You're offline - showing the last data saved on this device.", "warn"); }, 300);
+      setTimeout(function(){ toast("Offline sign-in only. School records stay locked until the server verifies your session.", "warn"); }, 300);
     } else {
       alert("Could not connect to the school server. Check your internet connection, then reload this page.");
     }
@@ -1980,7 +2006,7 @@ function renderLoginView(){
       '<div class="demo-accounts">'+demoRows+'</div>' : '')+
       '<button class="btn btn-secondary btn-block install-app-btn" style="display:'+(installPromptAvailable?'':'none')+';margin-top:14px" onclick="triggerInstall()">'+ICONS("plus")+' Install App</button>'+
     '</div>'+
-    '<div class="login-footer">Live shared database — changes sync across every device in real time.</div>'+
+    '<div class="login-footer">'+(state.offlineMode ? 'Offline sign-in screen. Connect to the internet and sign in to unlock school records.' : 'Live shared database — changes sync across every device in real time.')+'</div>'+
   '</div>';
 }
 
