@@ -158,3 +158,50 @@ function ladybirdLoadOfflineSnapshot(){
 function ladybirdNextQueuedOperation(){
   return ladybirdListQueuedOperations().then(function(items){ return items.length ? items[0] : null; });
 }
+
+
+/* Read queue metadata for the currently authenticated user/school. Failed
+   entries are included here for visibility but are never auto-replayed. */
+function ladybirdGetSyncStatus(){
+  var identity = ladybirdSyncIdentity();
+  if (!identity) return Promise.resolve({ pending:0, failed:0, sending:0, items:[] });
+  return ladybirdSyncTransaction(["ops"], "readonly", function(tx){
+    return new Promise(function(resolve,reject){
+      var req = tx.objectStore("ops").index("by_user_tenant").getAll([identity.userId,identity.tenantId]);
+      req.onsuccess = function(){
+        var items = req.result || [];
+        var active = items.filter(function(op){ return op.status==="queued" || op.status==="retry" || op.status==="sending"; });
+        resolve({
+          pending:active.length,
+          failed:items.filter(function(op){ return op.status==="failed"; }).length,
+          sending:items.filter(function(op){ return op.status==="sending"; }).length,
+          items:items.filter(function(op){ return op.status!=="synced"; }).sort(function(a,b){ return a.createdAt-b.createdAt; })
+        });
+      };
+      req.onerror = function(){ reject(req.error || new Error("Could not read offline sync status.")); };
+    });
+  });
+}
+
+/* Manual recovery is explicit: failed operations remain untouched until the
+   signed-in user chooses retry. The immutable payload and operation ID stay
+   intact, preserving server-side idempotency. */
+function ladybirdRetryFailedOperations(){
+  return ladybirdSyncTransaction(["ops"], "readwrite", function(tx){
+    var identity = ladybirdSyncIdentity();
+    if (!identity) throw new Error("Sign in before retrying saved work.");
+    var store = tx.objectStore("ops");
+    var req = store.index("by_user_tenant").getAll([identity.userId,identity.tenantId]);
+    req.onsuccess = function(){
+      (req.result || []).filter(function(op){ return op.status==="failed"; }).forEach(function(op){
+        op.status="retry";
+        op.lastError=null;
+        store.put(op);
+      });
+    };
+    return true;
+  }).then(function(){
+    _pendingSave = true;
+    return persistNow();
+  });
+}
