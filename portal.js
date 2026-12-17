@@ -73,7 +73,7 @@
   }
 
   function home() {
-    var kid = S.child, tabs = [["results", "\uD83C\uDF93", "Results"], ["fees", "\u20A6", "Fees"], ["attendance", "\uD83D\uDCC5", "Attendance"], ["notices", "\uD83D\uDD14", "Notices"]];
+    var kid = S.child, tabs = [["results", "\uD83C\uDF93", "Results"], ["fees", "\u20A6", "Fees"], ["attendance", "\uD83D\uDCC5", "Attendance"], ["timetable", "\uD83D\uDDD3", "Timetable"], ["notices", "\uD83D\uDD14", "Notices"]];
     var unread = (S.notes && S.notes.notifications ? S.notes.notifications.filter(function (n) { return !n.readAt; }).length : 0);
     var kids = S.children.length > 1 ? '<div class="p-kids">' + S.children.map(function (c) { return '<button class="p-kid' + (c.id === kid.id ? " on" : "") + '" data-kid="' + esc(c.id) + '"><b>' + esc(c.name) + '</b><span>' + esc(c.classLabel) + '</span></button>'; }).join("") + '</div>' : "";
     shell('<div class="p-top"><h1>' + esc(S.school.name || "Parents' Portal") + '<small>' + esc(S.account.name) + (S.children.length === 1 ? " \u00B7 " + esc(kid.name) + " (" + esc(kid.classLabel) + ")" : "") + '</small></h1><button id="p-out">Sign out</button></div>' + kids +
