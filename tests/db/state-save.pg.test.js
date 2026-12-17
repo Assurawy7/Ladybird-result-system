@@ -51,6 +51,10 @@ const handler=require(path.join(root,"state-save.js")).handler;
 function assert(ok,message){if(!ok)throw new Error(message);}
 function event(userId,patch,opId,baseRevision=1){return {httpMethod:"POST",headers:{cookie:"user="+userId},body:JSON.stringify({patch,opId,baseRevision})};}
 async function invoke(userId,patch,opId,baseRevision){const r=await handler(event(userId,patch,opId,baseRevision));return {status:r.statusCode,body:JSON.parse(r.body)};}
+async function invokeLegacy(userId,legacyState,baseRevision){
+ const r=await handler({httpMethod:"POST",headers:{cookie:"user="+userId},body:JSON.stringify({state:legacyState,baseRevision})});
+ return {status:r.statusCode,body:JSON.parse(r.body)};
+}
 (async()=>{
  let passed=0;
  const test=async(name,fn)=>{await fn();passed++;console.log("PASS "+name);};
@@ -105,6 +109,15 @@ async function invoke(userId,patch,opId,baseRevision){const r=await handler(even
    const ledger=await pool.query("SELECT count(*)::int AS n FROM sync_ops_applied WHERE op_id='operation-rollback'");
    assert(r.status===500,"expected controlled 500 on injected DB failure, got "+r.status);
    assert(db.rows[0].revision===2&&db.rows[0].motto==="after"&&ledger.rows[0].n===0,"partial write survived rollback");
+  });
+  await test("older cached clients can still submit whole-record saves without an operation ID",async()=>{
+   const legacyState={users,school:{name:"Test school",motto:"saved by an older client"}};
+   const r=await invokeLegacy("admin-1",legacyState,2);
+   const db=await pool.query("SELECT revision,state->'school'->>'motto' AS motto FROM school_state WHERE id=1");
+   const ledger=await pool.query("SELECT count(*)::int AS n FROM sync_ops_applied WHERE op_id IS NULL");
+   assert(r.status===200&&r.body.ok===true,"legacy whole-record save was rejected");
+   assert(db.rows[0].revision===3&&db.rows[0].motto==="saved by an older client","legacy whole-record save was not persisted");
+   assert(ledger.rows[0].n===0,"legacy save unexpectedly wrote an idempotency row without an operation ID");
   });
   console.log("\nstate-save PostgreSQL endpoint tests: "+passed+" passed, 0 failed.");
  }catch(e){console.error("FAIL",e.stack||e);process.exitCode=1;}
