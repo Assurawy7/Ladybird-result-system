@@ -71,50 +71,46 @@ function archiveSelectedTerm(){
 
 
 function printArchivedClass(archiveId){
-  toast("Loading archived report data…");
-  apiCall("/term-archives?id="+encodeURIComponent(archiveId), {method:"GET"}).then(function(r){
-    if (!r.ok || !r.archive || !r.archive.snapshot){ toast(r.error || "Could not open this archive.", "error"); return; }
-    var snap = r.archive.snapshot;
-    var refs = snap.referenceData || {};
-    var academic = snap.academic || {};
-    var classes = (refs.classArms || []).filter(function(c){
-      return (academic.scores || []).some(function(score){return score.classArmId===c.id;});
-    });
+  apiCall("/term-archives?id="+encodeURIComponent(archiveId)+"&summary=1", {method:"GET"}).then(function(summary){
+    if (!summary.ok){ toast(summary.error || "Could not open this archive.", "error"); return; }
+    var classes = summary.classes || [];
     if (!classes.length){ toast("No scored classes were found in this archive.", "error"); return; }
-    var names = classes.map(function(c){return c.name;});
-    var picked = window.prompt("Enter the exact class name to print:\n"+names.join("\n"), names[0]);
+    var picked = window.prompt("Enter the exact class name to print:\\n"+classes.map(function(c){return c.name;}).join("\\n"), classes[0].name);
     if (!picked) return;
     var ca = classes.find(function(c){return c.name.toLowerCase()===picked.trim().toLowerCase();});
     if (!ca){ toast("Class name not found in this archive.", "error"); return; }
-    var oldState = state;
-    var merged = Object.assign({}, oldState, refs, academic, {
-      sessions: (oldState.sessions || []).concat([snap.session]).filter(function(x,i,a){return a.findIndex(function(y){return y.id===x.id;})===i;}),
-      terms: (oldState.terms || []).concat([snap.term]).filter(function(x,i,a){return a.findIndex(function(y){return y.id===x.id;})===i;}),
-      currentSessionId: snap.session.id,
-      currentTermId: snap.term.id
-    });
-    try {
-      state = merged;
-      var classStudents = (refs.students || []).filter(function(stu){
-        return stu.classArmId===ca.id || (academic.scores || []).some(function(sc){return sc.studentId===stu.id && sc.classArmId===ca.id;});
+    toast("Loading only "+ca.name+" archive records…");
+    return apiCall("/term-archives?id="+encodeURIComponent(archiveId)+"&classArmId="+encodeURIComponent(ca.id), {method:"GET"}).then(function(r){
+      if (!r.ok || !r.snapshot){ toast(r.error || "Could not load this class archive.", "error"); return; }
+      var snap = r.snapshot;
+      var refs = snap.referenceData || {};
+      var academic = snap.academic || {};
+      var oldState = state;
+      var merged = Object.assign({}, oldState, refs, academic, {
+        sessions: (oldState.sessions || []).concat([snap.session]).filter(function(x,i,a){return a.findIndex(function(y){return y.id===x.id;})===i;}),
+        terms: (oldState.terms || []).concat([snap.term]).filter(function(x,i,a){return a.findIndex(function(y){return y.id===x.id;})===i;}),
+        currentSessionId: snap.session.id,
+        currentTermId: snap.term.id
       });
-      if (!classStudents.length){ toast("No students were found for this class.", "error"); return; }
-      var studentName = window.prompt("Enter a student name for one report card, or leave blank to print the whole class:", "");
-      if (studentName === null) return;
-      if (studentName.trim()) classStudents = classStudents.filter(function(stu){return String(stu.name||"").toLowerCase()===studentName.trim().toLowerCase();});
-      if (!classStudents.length){ toast("No matching student was found in this class.", "error"); return; }
-      var ids = classStudents.map(function(stu){return stu.id;});
-      var html = ids.map(function(id){return generateReportCardHtml(id, ca.id, snap.session.id, snap.term.id);}).join("");
-      var printArea = el("print-area");
-      printArea.innerHTML = html;
-      fitInPrintArea(printArea);
-      toast("Use your browser's Print menu and choose Save as PDF.");
-      setTimeout(function(){ window.print(); }, 250);
-    } catch(e) {
-      console.error("archive report rendering failed", e);
-      toast("Could not prepare the archived report cards.", "error");
-    } finally {
-      state = oldState;
-    }
+      try {
+        state = merged;
+        var students = refs.students || [];
+        var studentName = window.prompt("Enter a student name for one report card, or leave blank to print the whole class:", "");
+        if (studentName === null) return;
+        if (studentName.trim()) students = students.filter(function(stu){return String(stu.name||"").toLowerCase()===studentName.trim().toLowerCase();});
+        if (!students.length){ toast("No matching student was found in this class.", "error"); return; }
+        var html = students.map(function(stu){return generateReportCardHtml(stu.id, ca.id, snap.session.id, snap.term.id);}).join("");
+        var printArea = el("print-area");
+        printArea.innerHTML = html;
+        fitInPrintArea(printArea);
+        toast("Use Print and choose Save as PDF.");
+        setTimeout(function(){ window.print(); }, 250);
+      } catch(e) {
+        console.error("archive report rendering failed", e);
+        toast("Could not prepare the archived report cards.", "error");
+      } finally {
+        state = oldState;
+      }
+    });
   });
 }
