@@ -36,6 +36,7 @@ function parseDatabaseUrl(value){
   };
   return {host:u.hostname,database:db,env};
 }
+function safeFilePart(value){ return String(value||"school").replace(/[^A-Za-z0-9_-]/g,"_").slice(0,60)||"school"; }
 function sha256File(file){
   const h=crypto.createHash("sha256");
   h.update(fs.readFileSync(file));
@@ -49,7 +50,7 @@ function backupSchool(opts){
   fs.mkdirSync(dir,{recursive:true,mode:0o700});
   try{fs.chmodSync(dir,0o700);}catch(e){}
   const stamp=new Date(opts.now||Date.now()).toISOString().replace(/[:.]/g,"-");
-  const file=path.join(dir,"ladybird-"+parsed.database+"-"+stamp+".dump");
+  const file=path.join(dir,"ladybird-"+safeFilePart(parsed.database)+"-"+stamp+".dump");
   const run=opts.run||spawnSync;
   const args=["--no-owner","--no-privileges","--format=custom","--file",file,"--dbname="+parsed.database];
   const result=run(opts.pgDump||"pg_dump",args,{env:Object.assign({},process.env,parsed.env),encoding:"utf8",maxBuffer:16*1024*1024});
@@ -97,4 +98,4 @@ if(require.main===module){
     console.log("Note: archive verification is not a substitute for an isolated restore drill.");
   }catch(e){console.error(e.message);process.exit(1);}
 }
-module.exports={parseDatabaseUrl,sha256File,backupSchool,verifyBackup};
+module.exports={parseDatabaseUrl,safeFilePart,sha256File,backupSchool,verifyBackup};
