@@ -117,6 +117,23 @@ exports.handler = async (event) => {
         term: { id: term.id, name: term.name, order: term.order, nextTermStartDate: term.nextTermStartDate || "" },
         sourceRevision: Number(locked.rows[0].revision),
         capturedAt: new Date().toISOString(),
+        // Preserve reference data required to render old report cards after
+        // students, classes, subjects or templates change in later terms.
+        referenceData: {
+          school: state.school || {},
+          students: state.students || [],
+          sections: state.sections || [],
+          classArms: state.classArms || [],
+          subjects: state.subjects || [],
+          assessmentSchemes: state.assessmentSchemes || [],
+          gradingSchemes: state.gradingSchemes || [],
+          rankingConfig: state.rankingConfig || {},
+          reportTemplates: state.reportTemplates || [],
+          signatures: state.signatures || [],
+          affectiveDomains: state.affectiveDomains || [],
+          psychomotorDomains: state.psychomotorDomains || [],
+          ratingLevels: state.ratingLevels || []
+        },
         academic,
         relational: { attendance: relational.attendance, finance: relational.finance },
       };
