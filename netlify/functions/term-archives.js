@@ -202,3 +202,5 @@ exports.handler = async (event) => {
     return out(500, { ok: false, error: "Could not complete the archive request." });
   }
 };
+
+exports._internals = { termStateSlice, loadRelationalHistory };
