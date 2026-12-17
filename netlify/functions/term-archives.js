@@ -48,41 +48,6 @@ function termStateSlice(state, sessionId, termId) {
   return result;
 }
 
-function archiveClassSummary(snapshot) {
-  const refs = snapshot.referenceData || {};
-  const scores = (snapshot.academic && snapshot.academic.scores) || [];
-  return (refs.classArms || []).map((ca) => ({
-    id: ca.id,
-    name: ca.name,
-    students: Array.from(new Set(scores.filter((x) => x.classArmId === ca.id).map((x) => x.studentId))).length
-  })).filter((ca) => ca.students > 0);
-}
-function sliceSnapshotForClass(snapshot, classArmId) {
-  const copy = JSON.parse(JSON.stringify(snapshot));
-  const academic = copy.academic || {};
-  const refs = copy.referenceData || {};
-  const scores = (academic.scores || []).filter((x) => x.classArmId === classArmId);
-  const studentIds = new Set(scores.map((x) => x.studentId));
-  refs.students = (refs.students || []).filter((x) => x.classArmId === classArmId || studentIds.has(x.id));
-  refs.classArms = (refs.classArms || []).filter((x) => x.id === classArmId);
-  academic.scores = scores;
-  academic.teacherAssignments = (academic.teacherAssignments || []).filter((x) => x.classArmId === classArmId);
-  academic.subjectProgress = Object.fromEntries(Object.entries(academic.subjectProgress || {}).filter(([k]) => k.includes(classArmId)));
-  academic.classSubjectStatus = Object.fromEntries(Object.entries(academic.classSubjectStatus || {}).filter(([k]) => k.includes(classArmId)));
-  academic.classApproval = Object.fromEntries(Object.entries(academic.classApproval || {}).filter(([k]) => k.includes(classArmId)));
-  ["studentComments", "domainScores", "attendance"].forEach((key) => {
-    academic[key] = Object.fromEntries(Object.entries(academic[key] || {}).filter(([k]) =>
-      Array.from(studentIds).some((id) => k.startsWith(id + "_"))
-    ));
-  });
-  // Financial ledgers and raw attendance remain available in the original
-  // tables; report-card printing only needs the compact academic snapshot.
-  delete copy.relational;
-  copy.academic = academic;
-  copy.referenceData = refs;
-  return copy;
-}
-
 async function loadRelationalHistory(client, sessionId, termId) {
   const registers = await client.query(
     "SELECT id, class_arm_id, att_date::text AS date, session_id, term_id, taken_by, taken_by_name, taken_at " +
