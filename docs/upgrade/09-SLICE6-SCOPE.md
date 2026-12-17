@@ -1,6 +1,6 @@
 # Slice 6 — timetable, teaching-staff portal and communications
 
-Status: in progress. Timetable schema, authenticated endpoint, manager draft creation/editing/publishing, role-scoped published views, and initial PostgreSQL/browser regression coverage are implemented on the Slice 6 feature branch. Staff landing area and communications work remain outstanding. Slice 5 and Slice 6 are not release-ready; migrations remain unapplied.
+Status: in progress. Timetable schema, authenticated endpoint, manager draft creation/editing/publishing, role-scoped published views, and initial PostgreSQL/browser regression coverage are implemented. Staff messaging now has an additive schema, authenticated role-scoped API, in-app inbox/compose UI, delivery ledger and disposable-PostgreSQL tests. The broader staff landing-area integration, provider adapters and end-to-end permission/browser tests remain outstanding. Slice 5 and Slice 6 are not release-ready; migrations remain unapplied.
 
 ## Non-negotiable constraints
 
