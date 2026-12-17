@@ -93,4 +93,4 @@ async function recipients(actor) {
   const scope=await loadScope();
   return { recipients:scope.users.filter(u=>u.id!==actor.id && canMessage(actor,u,scope)).map(u=>({id:u.id,name:clean(u.name||u.username||"Staff member",120),role:u.role})) };
 }
-module.exports={send,inbox,sent,updateRecipient,recipients};
+module.exports={send,inbox,sent,updateRecipient,recipients,canMessage,sharedClassIds,STAFF_ROLES};
