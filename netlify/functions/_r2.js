@@ -98,6 +98,26 @@ async function getMedia(key, ifNoneMatch) {
   }
 }
 
+
+/* Private JSON snapshots for completed academic terms. These stay in the
+   school's private R2 bucket, not in Neon; only a small pointer/checksum is
+   stored in term_archives. */
+async function putArchive(key, jsonText) {
+  const put = await getClient().send(new PutObjectCommand({
+    Bucket: bucketName(), Key: key, Body: Buffer.from(String(jsonText), "utf8"),
+    ContentType: "application/json", CacheControl: "private, no-store"
+  }));
+  return { etag: put && put.ETag ? String(put.ETag) : "" };
+}
+async function getArchive(key) {
+  const result = await getClient().send(new GetObjectCommand({ Bucket: bucketName(), Key: key }));
+  const buffer = await streamToBuffer(result.Body);
+  return JSON.parse(buffer.toString("utf8"));
+}
+async function deleteArchive(key) {
+  await getClient().send(new DeleteObjectCommand({ Bucket: bucketName(), Key: key }));
+}
+
 async function deleteMedia(key) {
   await getClient().send(new DeleteObjectCommand({ Bucket: bucketName(), Key: key }));
 }
@@ -114,4 +134,4 @@ async function listKeys() {
   return keys;
 }
 
-module.exports = { putMedia, getMedia, deleteMedia, listKeys };
+module.exports = { putMedia, getMedia, deleteMedia, listKeys, putArchive, getArchive, deleteArchive };
