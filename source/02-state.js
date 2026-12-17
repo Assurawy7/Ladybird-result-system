@@ -442,6 +442,14 @@ function refreshFullStateAfterLogin(authedUser){
       _lastKnownRev = res.revision;
       cacheStateLocally();
       startLiveSync();
+      if (typeof ladybirdNextQueuedOperation === "function" && navigator.onLine !== false){
+        ladybirdNextQueuedOperation().then(function(op){
+          if (op && state && state.currentUser && String(state.currentUser.id) === String(op.userId)){
+            _pendingSave = true;
+            persistNow();
+          }
+        }).catch(function(err){ console.warn("Offline queue could not be resumed after login.", err); });
+      }
     });
   });
 }
