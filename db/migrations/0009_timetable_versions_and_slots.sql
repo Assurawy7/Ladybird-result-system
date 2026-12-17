@@ -41,9 +41,10 @@ BEGIN
   IF v_status = 'PUBLISHED' THEN
     RAISE EXCEPTION 'Published timetable versions are immutable' USING ERRCODE = '55000';
   END IF;
-  RETURN COALESCE(NEW, OLD);
+  IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+  RETURN NEW;
 END;
-$$;
+$;
 
 DROP TRIGGER IF EXISTS tt_slots_immutable_published ON tt_slots;
 CREATE TRIGGER tt_slots_immutable_published
@@ -64,3 +65,31 @@ DROP TRIGGER IF EXISTS tt_versions_immutable_published ON tt_versions;
 CREATE TRIGGER tt_versions_immutable_published
   BEFORE UPDATE ON tt_versions
   FOR EACH ROW EXECUTE FUNCTION ladybird_guard_published_timetable_version();
+
+CREATE OR REPLACE FUNCTION ladybird_check_timetable_slot_overlap() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM tt_slots s
+    WHERE s.version_id = NEW.version_id
+      AND s.day_of_week = NEW.day_of_week
+      AND s.id <> NEW.id
+      AND s.starts_at < NEW.ends_at
+      AND s.ends_at > NEW.starts_at
+      AND (
+        s.class_arm_id = NEW.class_arm_id OR
+        s.teacher_id = NEW.teacher_id OR
+        (NEW.room IS NOT NULL AND length(trim(NEW.room)) > 0 AND lower(trim(s.room)) = lower(trim(NEW.room)))
+      )
+  ) THEN
+    RAISE EXCEPTION 'Timetable slot overlaps an existing class, teacher or room booking'
+      USING ERRCODE = '23505', CONSTRAINT = 'tt_slot_time_overlap';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS tt_slots_no_time_overlap ON tt_slots;
+CREATE TRIGGER tt_slots_no_time_overlap
+  BEFORE INSERT OR UPDATE ON tt_slots
+  FOR EACH ROW EXECUTE FUNCTION ladybird_check_timetable_slot_overlap();
