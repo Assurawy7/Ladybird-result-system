@@ -72,8 +72,8 @@ function ladybirdWorkerHasPendingSync(){
 }
 
 self.addEventListener("install", function(e){
-  // Do not install a new app shell while unsynced edits exist. Failing this
-  // install leaves the currently active worker and cached app in place.
+  // Check before downloading and again after caching. The second check closes
+  // the common race where an offline save is queued while assets are downloading.
   e.waitUntil(ladybirdWorkerHasPendingSync().then(function(pending){
     if (pending) throw new Error("Service-worker update deferred until offline school changes sync.");
     // cache:"reload" makes every file come fresh from the server, never from the
@@ -86,16 +86,28 @@ self.addEventListener("install", function(e){
         });
       }));
     });
-  }).then(function(){ return self.skipWaiting(); }));
+  }).then(function(){
+    return ladybirdWorkerHasPendingSync();
+  }).then(function(pending){
+    if (pending) return caches.delete(CACHE_NAME).then(function(){
+      throw new Error("Service-worker update deferred until offline school changes sync.");
+    });
+    return self.skipWaiting();
+  }));
 });
 
 self.addEventListener("activate", function(e){
-  e.waitUntil(
-    caches.keys().then(function(keys){
+  // Re-check at activation: a save can be queued after install's final check
+  // but before this worker takes control. If so, fail activation and preserve
+  // the previous active worker and its cache.
+  e.waitUntil(ladybirdWorkerHasPendingSync().then(function(pending){
+    if (pending) return caches.delete(CACHE_NAME).then(function(){
+      throw new Error("Service-worker activation deferred until offline school changes sync.");
+    });
+    return caches.keys().then(function(keys){
       return Promise.all(keys.filter(function(k){ return k!==CACHE_NAME; }).map(function(k){ return caches.delete(k); }));
-    })
-  );
-  self.clients.claim();
+    }).then(function(){ return self.clients.claim(); });
+  }));
 });
 
 self.addEventListener("fetch", function(e){
