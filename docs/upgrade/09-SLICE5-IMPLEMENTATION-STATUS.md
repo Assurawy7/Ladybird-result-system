@@ -38,9 +38,10 @@ Do not apply migration 0008 to a production database without explicit approval a
 ## Verification
 
 - PR #8 CI run [50141034167](https://github.com/Assurawy7/Ladybird-result-system/actions/runs/50141034167): regression, Chromium browser, and PostgreSQL sync jobs passed.
-- PR #9 CI run [50141067783](https://github.com/Assurawy7/Ladybird-result-system/actions/runs/50141067783): full regression, Chromium browser, offline-sync PostgreSQL, timetable PostgreSQL, and staff-communications PostgreSQL jobs passed.
-- The state-save PostgreSQL endpoint suite includes 6 passing checks, including the older whole-record client compatibility test.
+- PR #9 CI run [50143829355](https://github.com/Assurawy7/Ladybird-result-system/actions/runs/50143829355): full regression, Chromium browser, offline-sync PostgreSQL, timetable PostgreSQL, and staff-communications PostgreSQL jobs passed.
+- The state-save PostgreSQL endpoint suite includes 6 passing checks, including older whole-record client compatibility.
 - The service-worker offline queue race suite includes 4 passing checks.
+- The parent portal Chromium suite includes 26 passing checks, and the offline IndexedDB browser suite includes 13 passing checks.
 - These checks use disposable PostgreSQL and test browsers only. They do not include migration 0008 execution on a live database, production data, or production acceptance testing.
 
 ## Safe next steps
