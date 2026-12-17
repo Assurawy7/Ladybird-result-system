@@ -121,6 +121,9 @@ function ladybirdUpdateQueuedOperation(opId, changes){
       store.put(next);
     };
     return true;
+  }).then(function(result){
+    if (typeof ladybirdRefreshSyncStatus === "function") ladybirdRefreshSyncStatus();
+    return result;
   });
 }
 
