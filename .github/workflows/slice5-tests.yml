@@ -6,6 +6,10 @@ on:
   push:
     branches: [feature/slice-5-persistent-offline-sync]
 
+concurrency:
+  group: slice5-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   regression:
     runs-on: ubuntu-latest
