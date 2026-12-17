@@ -13,7 +13,7 @@ function renderTimetableView(){
   return '<div class="page-header"><h2>Timetable</h2><p>Published teaching schedule. Your access is limited to your authorized teaching assignments.</p></div>'+
     '<div class="card"><div class="card-header"><h3>'+(v?escapeHtml(v.title||"Published timetable"):"Published timetable")+'</h3><span class="status-badge '+(v?'status-active':'status-inactive')+'">'+(v?'Published':'Not published')+'</span></div>'+
     (rows?'<div class="table-wrap"><table class="data-table"><thead><tr><th>Day</th><th>Period</th><th>Time</th><th>Class</th><th>Subject</th><th>Teacher</th><th>Room</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="empty-state"><h3>No published timetable yet</h3><p>Your school timetable will appear here after an administrator publishes it.</p></div>')+'</div>'+
-    (manager?'<div class="card"><div class="card-header"><h3>Timetable drafts</h3><button class="btn btn-ghost btn-sm" onclick="loadTimetableDrafts()">Refresh drafts</button></div><div id="tt-drafts"><p class="muted">Load drafts to manage timetable versions.</p></div></div>':'');
+    (manager?renderTimetableManager():'');
 }
 function loadTimetable(){
   _ttLoading=true;
@@ -32,4 +32,45 @@ function publishTimetableDraft(id){
   .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Publish failed.");return j;});})
   .then(function(){toast("Timetable published.");_ttData=null;loadTimetable();})
   .catch(function(e){toast(e.message||"Could not publish timetable.","error");});
+}
+
+
+/* Manager-only timetable draft editor. The server revalidates every selected
+   class, subject, teacher assignment and clash before storing the draft. */
+function renderTimetableManager(){
+  return '<div class="card"><div class="card-header"><h3>Create timetable draft</h3><span class="muted">Drafts are private until published</span></div>'+
+    '<label>Timetable title<input id="tt-title" class="form-control" maxlength="100" value="School timetable"></label>'+
+    '<div id="tt-editor-rows"></div>'+
+    '<div class="form-actions"><button class="btn btn-secondary" onclick="addTimetableEditorRow()">Add period</button> <button class="btn btn-primary" onclick="saveTimetableDraft()">Save draft</button></div></div>'+
+    '<div class="card"><div class="card-header"><h3>Timetable drafts</h3><button class="btn btn-ghost btn-sm" onclick="loadTimetableDrafts()">Refresh drafts</button></div><div id="tt-drafts"><p class="muted">Load drafts to manage timetable versions.</p></div></div>'+
+    '<script>/* rows are initialized after the page render */</script>';
+}
+function timetableOptions(items, label){
+  return (items||[]).map(function(x){return '<option value="'+escapeHtml(x.id)+'">'+escapeHtml(x.name||x.fullName||x.username||x.id)+'</option>';}).join('');
+}
+function addTimetableEditorRow(){
+  var root=document.getElementById("tt-editor-rows");if(!root)return;
+  var row=document.createElement("div");row.className="tt-editor-row card";
+  row.innerHTML='<div class="form-grid">'+
+    '<label>Day<select data-tt="day"><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="7">Sunday</option></select></label>'+
+    '<label>Period<input data-tt="period" type="number" min="1" max="20" value="1"></label>'+
+    '<label>Start<input data-tt="start" type="time" value="08:00"></label>'+
+    '<label>End<input data-tt="end" type="time" value="08:40"></label>'+
+    '<label>Class<select data-tt="class"><option value="">Select class</option>'+timetableOptions(state.classArms)+'</select></label>'+
+    '<label>Subject<select data-tt="subject"><option value="">Select subject</option>'+timetableOptions(state.subjects)+'</select></label>'+
+    '<label>Teacher<select data-tt="teacher"><option value="">Select teacher</option>'+timetableOptions((state.users||[]).filter(function(u){return u.active&&u.role==="TEACHER";}))+'</select></label>'+
+    '<label>Room<input data-tt="room" maxlength="40" placeholder="Optional"></label></div>'+
+    '<button type="button" class="btn btn-ghost btn-sm" onclick="this.parentNode.remove()">Remove period</button>';
+  root.appendChild(row);
+}
+function saveTimetableDraft(){
+  var root=document.getElementById("tt-editor-rows"), rows=root?Array.prototype.slice.call(root.querySelectorAll(".tt-editor-row")):[];
+  if(!rows.length){toast("Add at least one timetable period.","warn");return;}
+  var slots=rows.map(function(row){function val(k){var x=row.querySelector('[data-tt="'+k+'"]');return x?x.value:"";}
+    return {dayOfWeek:Number(val("day")),periodNo:Number(val("period")),startsAt:val("start"),endsAt:val("end"),classArmId:val("class"),subjectId:val("subject"),teacherId:val("teacher"),room:val("room")};
+  });
+  fetch("/.netlify/functions/timetable",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"save-draft",title:(document.getElementById("tt-title")||{}).value||"School timetable",slots:slots})})
+  .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not save timetable draft.");return j;});})
+  .then(function(j){toast("Draft saved with "+j.slots+" periods.");root.innerHTML="";addTimetableEditorRow();loadTimetableDrafts();})
+  .catch(function(e){toast(e.message||"Could not save timetable draft.","error");});
 }
