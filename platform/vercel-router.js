@@ -21,20 +21,30 @@ const ROUTES = Object.freeze({
   "state-save": "../netlify/functions/state-save.js"
 });
 
-function resolveRoute(url) {
+function resolveRoute(url, routeParam) {
   let pathname;
   try { pathname = new URL(url || "/", "http://local").pathname; }
   catch (_) { return null; }
-  const match = pathname.match(/^\/api\/([^/]+)$/);
-  if (!match) return null;
+
+  // Support Vercel's catch-all route shape and the existing public Netlify URL.
+  // Only a single segment under a known prefix (or a captured single segment)
+  // can select an endpoint.
+  const match = pathname.match(/^(?:\/api|\/.netlify\/functions)\/([^/]+)$/) ||
+    pathname.match(/^\/([^/]+)$/);
+  let raw = match ? match[1] : null;
+  if (raw === null && routeParam !== undefined) {
+    raw = Array.isArray(routeParam) ? (routeParam.length === 1 ? routeParam[0] : null) : routeParam;
+  }
+  if (typeof raw !== "string" || !raw || raw.includes("/")) return null;
+
   let name;
-  try { name = decodeURIComponent(match[1]); }
+  try { name = decodeURIComponent(raw); }
   catch (_) { return null; }
   return Object.prototype.hasOwnProperty.call(ROUTES, name) ? name : null;
 }
 
 async function handler(req, res) {
-  const name = resolveRoute(req.url);
+  const name = resolveRoute(req.url, req.query && req.query.path);
   if (!name) {
     res.statusCode = 404;
     res.setHeader("Content-Type", "application/json");
