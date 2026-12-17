@@ -19,9 +19,9 @@ function renderOversightDashboard(){
   var activeStudents = state.students.filter(function(s){return s.status==="Active"||s.status==="Repeated";}).length;
   var teachers = state.users.filter(function(u){return u.role==="TEACHER" && u.active;}).length;
   var classes = state.classArms.filter(function(c){return c.active;}).length;
-  var cards = statCard("Active students", activeStudents) +
-    (user.role==="PROPRIETOR" ? statCard("Teaching staff", teachers) : "") +
-    statCard("Classes", classes);
+  var cards = (ladybirdDashboardWidgetVisible(user.role,"students") ? statCard("Active students", activeStudents) : "") +
+    (user.role==="PROPRIETOR" && ladybirdDashboardWidgetVisible("PROPRIETOR","staff") ? statCard("Teaching staff", teachers) : "") +
+    (ladybirdDashboardWidgetVisible(user.role,"classes") ? statCard("Classes", classes) : "");
   return '<div class="page-header"><h2>Welcome, '+escapeHtml(user.name.split(" ")[0])+'</h2><p>'+ROLE_LABELS[user.role]+' &middot; '+escapeHtml(sessionName(state.currentSessionId))+' &middot; '+escapeHtml(termName(state.currentTermId))+'</p></div>'+
     '<div class="stat-grid">'+cards+'</div>';
 }
@@ -80,7 +80,7 @@ function renderAdminDashboard(){
 
   return ''+
   '<div class="page-header"><h2>Welcome back, '+escapeHtml(user.name.split(" ")[0])+'</h2><p>'+ROLE_LABELS[user.role]+' &middot; '+escapeHtml(sessionName(sessionId))+' &middot; '+escapeHtml(termName(termId))+'</p></div>'+
-  '<div class="stat-grid">'+
+  (ladybirdDashboardWidgetVisible("ADMIN","summary") ? '<div class="stat-grid">'+
     statCard("Total Students", totalStudents)+
     statCard("Total Teachers", totalTeachers)+
     statCard("Classes", totalClasses)+
@@ -88,16 +88,16 @@ function renderAdminDashboard(){
     statCard("Submitted", submitted, "info")+
     statCard("Approved", approved, "info")+
     statCard("Published", published, "good")+
-  '</div>'+
+  '</div>' : '')+
   '<div class="grid-2">'+
-    '<div class="card">'+
+    (ladybirdDashboardWidgetVisible("ADMIN","completion") ? '<div class="card">'+
       '<div class="card-header"><h3>Class Result Completion</h3></div>'+
       '<div class="table-wrap"><table class="data-table"><thead><tr><th>Class</th><th>Students</th><th>Subjects Done</th><th>Class Avg</th><th></th></tr></thead><tbody>'+classArmRows+'</tbody></table></div>'+
-    '</div>'+
-    '<div class="card">'+
+    '</div>' : '')+
+    (ladybirdDashboardWidgetVisible("ADMIN","grades") ? '<div class="card">'+
       '<div class="card-header"><h3>Grade Distribution (this term)</h3></div>'+
       '<div class="bar-chart">'+gradeBars+'</div>'+
-    '</div>'+
+    '</div>' : '')+
   '</div>';
 }
 
