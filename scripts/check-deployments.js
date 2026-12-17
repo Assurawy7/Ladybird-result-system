@@ -19,7 +19,7 @@ const path = require("path");
 
 function loadSchools(dir) {
   if (!fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir).filter((f) => f.endsWith(".json") && f[0] !== "_").sort().map((f) => {
+  const rows = fs.readdirSync(dir).filter((f) => f.endsWith(".json") && f[0] !== "_").sort().map((f) => {
     let d;
     try { d = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")); }
     catch (e) { return { slug: f.replace(/\.json$/, ""), error: "invalid JSON in " + f }; }
@@ -30,6 +30,21 @@ function loadSchools(dir) {
     if (JSON.stringify(d).match(/postgres(ql)?:\/\/|password|secret|token|api[_-]?key/i)) bad.push("descriptor looks like it contains a secret - remove it");
     return bad.length ? { slug: d.slug || f, error: bad.join("; ") } : Object.assign({ branch: "main", enabled: true }, d);
   });
+  // Duplicate slugs make targeted checks ambiguous; duplicate URLs can map
+  // two school identities to one deployment. Reject both before any request.
+  const counts = (key) => rows.reduce((m, r) => {
+    if (!r.error && r[key]) { const v = String(r[key]).toLowerCase().replace(/\/$/, ""); m[v] = (m[v] || 0) + 1; }
+    return m;
+  }, {});
+  const slugCounts = counts("slug"), urlCounts = counts("url");
+  rows.forEach((r) => {
+    if (r.error) return;
+    const problems = [];
+    if (slugCounts[String(r.slug).toLowerCase()] > 1) problems.push("duplicate school slug: " + r.slug);
+    if (urlCounts[String(r.url).toLowerCase().replace(/\/$/, "")] > 1) problems.push("duplicate deployment URL: " + r.url);
+    if (problems.length) r.error = problems.join("; ");
+  });
+  return rows;
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
