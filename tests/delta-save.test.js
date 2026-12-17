@@ -146,7 +146,8 @@ t("D4 300 random edit sessions: applying the patch always reproduces the edited 
 (async () => {
   const DB = { state: base(), revision: 5, users: base().users };
   const mocks = {
-    "./_db": { withTransaction: async (fn) => { const snap = { state: JSON.stringify(DB.state), rev: DB.revision }; const client = { query: async (sql, p) => { if (/SELECT revision, updated_at/.test(sql)) return { rows: [{ revision: snap.rev, updated_at: "t" + snap.rev }] }; if (/SELECT state FROM/.test(sql)) return { rows: [{ state: JSON.parse(snap.state) }] }; if (/UPDATE school_state/.test(sql)) { DB.state = JSON.parse(p[0]); DB.revision = p[1]; return { rows: [{ updated_at: "t" + p[1] }] }; } throw new Error("sql " + sql); } }; return fn(client); }, query: async () => ({ rows: [] }) },
+    "./_db": { withTransaction: async (fn) => { const snap = { state: JSON.stringify(DB.state), rev: DB.revision }; const client = { query: async (sql, p) => { if (/SELECT revision, updated_at/.test(sql)) return { rows: [{ revision: snap.rev, updated_at: "t" + snap.rev }] }; if (/SELECT state FROM/.test(sql)) return { rows: [{ state: JSON.parse(snap.state) }] };
+      if (/SELECT session_id, term_id FROM term_archives/.test(sql)) return { rows: [] }; if (/UPDATE school_state/.test(sql)) { DB.state = JSON.parse(p[0]); DB.revision = p[1]; return { rows: [{ updated_at: "t" + p[1] }] }; } throw new Error("sql " + sql); } }; return fn(client); }, query: async () => ({ rows: [] }) },
     "./_auth": { getAuthedUser: async (event) => ({ user: DB.state.users.find((u) => u.id === event.headers["x-user"]) }), hashPassword: async (p) => "hash:" + p, getAuthedUserLight: async () => null, isWholeSchoolRole: () => true },
   };
   const orig = Module._load; Module._load = function (rq, ...a) { return mocks[rq] || orig.call(this, rq, ...a); };
