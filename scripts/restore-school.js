@@ -18,9 +18,12 @@ function restoreSchool(opts){
   const target=parseDatabaseUrl(env.RESTORE_TARGET_DATABASE_URL);
   const manifest=JSON.parse(fs.readFileSync(file+".manifest.json","utf8"));
   const targetPort=target.env.PGPORT;
-  if(target.host.toLowerCase()===String(manifest.databaseHost).toLowerCase() &&
-     target.database.toLowerCase()===String(manifest.databaseName).toLowerCase()){
-    throw new Error("Refusing restore: target is the source database.");
+  const sameDatabaseName=target.database.toLowerCase()===String(manifest.databaseName).toLowerCase();
+  const sameSourceIdentity=target.host.toLowerCase()===String(manifest.databaseHost).toLowerCase();
+  // Host aliases and DNS changes can disguise the source server. Require a
+  // distinct target database name even when another hostname is supplied.
+  if(sameDatabaseName || (sameSourceIdentity && sameDatabaseName)){
+    throw new Error("Refusing restore: target database name matches the source database.");
   }
   if(!/(restore|disposable|drill|test)/i.test(target.database)){
     throw new Error("Refusing restore: target database name must clearly identify an isolated restore/test database.");
