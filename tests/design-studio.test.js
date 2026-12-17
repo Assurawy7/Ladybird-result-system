@@ -39,7 +39,7 @@ context.state.currentUser={role:"TEACHER"};
 assert.throws(()=>context.saveLadybirdDesign(),/PERMISSION_DENIED/);
 assert.strictEqual(context.normalizeLadybirdDashboardLayouts({TEACHER:{workspace:false,unknown:false}}).TEACHER.workspace,false);
 assert.strictEqual(context.normalizeLadybirdDashboardLayouts({TEACHER:{unknown:false}}).TEACHER.classes,true);
-assert.strictEqual(context.normalizeLadybirdDashboardLayouts({}).ADMIN.summary,true);
+assert.strictEqual(context.normalizeLadybirdDashboardLayouts({}).TEACHER.workspace,true);
 context.state.school={dashboardLayouts:{TEACHER:{workspace:false}}};
 assert.strictEqual(context.ladybirdDashboardWidgetVisible("TEACHER","workspace"),false);
 assert.strictEqual(context.ladybirdDashboardWidgetVisible("TEACHER","classes"),true);
