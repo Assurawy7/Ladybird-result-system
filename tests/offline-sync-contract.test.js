@@ -62,6 +62,10 @@ assert(!Object.values(lock.packages || {}).some((p) => p && p.extraneous), "lock
 const authSource = read("source/03-auth.js");
 assert.match(client, /function clearPrivateStateAfterAuthLoss\(\)/);
 assert.match(client, /saveAuthGeneration !== _authGeneration/);
+const successGuardStart = client.indexOf("if (saveAuthGeneration !== _authGeneration){");
+const successGuardEnd = client.indexOf("\n    if (!result) return;", successGuardStart);
+assert(successGuardStart > -1 && successGuardEnd > successGuardStart, "success callback auth-generation guard must exist");
+assert.match(client.slice(successGuardStart, successGuardEnd), /if \(state && state\.currentUser && _pendingSave\)/, "new user's pending save must resume after an old request completes");
 assert.match(client, /auditLog:\[\]/);
 assert.match(authSource, /function logout\(\)[\s\S]*?clearPrivateStateAfterAuthLoss\(\)/);
 assert.doesNotMatch(client.match(/function clearPrivateStateAfterAuthLoss\(\)([\s\S]*?)\n\}/)[1], /ladybirdOpenSyncDb|ladybirdSyncTransaction|\.clear\(/, "auth cleanup must not erase durable IndexedDB queue records");
