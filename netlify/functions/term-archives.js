@@ -3,7 +3,7 @@
 const crypto = require("crypto");
 const { withTransaction, query } = require("./_db");
 const { getAuthedUserLight } = require("./_auth");
-const { putArchive, getArchive, deleteArchive } = require("./_r2");
+const { putArchive, getArchive } = require("./_r2");
 
 const out = (statusCode, body) => ({
   statusCode,
@@ -133,7 +133,6 @@ async function loadRelationalHistory(client, sessionId, termId) {
 }
 
 exports.handler = async (event) => {
-  let uploadedArchiveKey = null;
   try {
     const auth = await getAuthedUserLight(event);
     if (!auth) return out(401, { ok: false, error: "Not signed in." });
@@ -239,7 +238,6 @@ exports.handler = async (event) => {
       const storageKey = "term-archives/" + id + ".json";
       // Upload the immutable payload to the school's private R2 bucket. Neon
       // receives only a small pointer and metadata, avoiding archive egress.
-      uploadedArchiveKey = storageKey;
       await putArchive(storageKey, serialized);
       const r2Copy = await getArchive(storageKey);
       const r2Checksum = crypto.createHash("sha256").update(stableStringify(r2Copy)).digest("hex");
@@ -286,10 +284,11 @@ exports.handler = async (event) => {
     });
     return out(201, { ok: true, archive: created });
   } catch (err) {
-    if (uploadedArchiveKey) {
-      try { await deleteArchive(uploadedArchiveKey); }
-      catch (cleanupError) { console.error("term archive R2 cleanup failed", cleanupError); }
-    }
+    // Do not delete an uploaded R2 object after a transaction error. A failed
+    // COMMIT acknowledgement can be ambiguous: PostgreSQL may have committed
+    // the archive row and school_state update even if the client saw an error.
+    // Deleting here could therefore leave a committed archive pointing to a
+    // missing object. Unreferenced uploads must be reconciled separately.
     if (err && err.status) return out(err.status, { ok: false, error: err.message });
     if (err && (err.code === "42P01" || err.code === "42703")) return out(503, { ok: false, error: "Term archive database migrations are not installed yet. The administrator must apply the pending migrations." });
     if (err && /R2_ACCOUNT_ID|R2_ACCESS_KEY_ID|R2_SECRET_ACCESS_KEY|R2_BUCKET_NAME/.test(err.message || "")) return out(503, { ok: false, error: "Private archive storage is not configured. Check the school's existing R2 connection." });
