@@ -2,7 +2,9 @@ name: Slice 5 regression tests
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feature/slice-6-timetable-staff-comms, feature/slice-7-design-studio, feature/slice-8-operations-readiness]
+  push:
+    branches: [feature/slice-5-persistent-offline-sync, feature/slice-6-timetable-staff-comms, feature/slice-7-design-studio, feature/slice-8-operations-readiness]
 
 concurrency:
   group: slice5-${{ github.event.pull_request.head.ref || github.ref_name }}
@@ -46,7 +48,7 @@ jobs:
       - name: Run real-browser concurrency, offline sync and parent portal tests
         env:
           NODE_PATH: /tmp/ladybird-test-tools/node_modules
-        run: npm run test:sync && npm run test:offline-sync-browser && npm run test:portal
+        run: npm run test:print && npm run test:receipt && npm run test:sync && npm run test:offline-sync-browser && npm run test:portal
 
   postgres-timetable-migration:
     runs-on: ubuntu-latest

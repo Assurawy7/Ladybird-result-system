@@ -10,6 +10,7 @@ var SETTINGS_TABS = [
   ["comments","Comments &amp; Signatures"],
   ["domains","Affective / Psychomotor"],
   ["templates","Report Templates"],
+  ["design","Design Studio"],
   ["fields","Custom Fields"],
   ["school","School Profile"],
   ["sessions","Sessions &amp; Terms"],
@@ -36,6 +37,7 @@ function renderSettingsView(){
     case "comments": body = renderCommentsSignaturesSettings(); break;
     case "domains": body = renderDomainsSettings(); break;
     case "templates": body = renderTemplatesSettings(); break;
+    case "design": body = renderDesignStudio(); break;
     case "fields": body = renderCustomFieldsSettings(); break;
     case "school": body = renderSchoolProfileSettings(); break;
     case "sessions": body = renderSessionsSettings(); break;

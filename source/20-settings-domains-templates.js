@@ -56,6 +56,11 @@ function renderTemplatesSettings(){
         checkToggle(t.id,'showAttendance','Show attendance',t.showAttendance)+
         checkToggle(t.id,'showAffective','Show skills/behaviours',t.showAffective)+
         checkToggle(t.id,'showFees','Show fees',t.showFees)+
+        checkToggle(t.id,'showSummary','Show performance summary',t.showSummary!==false)+
+        checkToggle(t.id,'showResults','Show subject results',t.showResults!==false)+
+        checkToggle(t.id,'showGradingKey','Show grading key',t.showGradingKey!==false)+
+        checkToggle(t.id,'showDomains','Show skills and behaviour grids',t.showDomains!==false)+
+        checkToggle(t.id,'showComments','Show teacher/principal comments',t.showComments!==false)+
       '</div>'+
       '<div class="card-footer">'+
         '<label class="checkbox-row"><input type="radio" name="default-template-'+t.sectionIds[0]+'" '+(t.isDefault?'checked':'')+' onchange="setDefaultTemplate(\''+t.id+'\')"/> Set as default for this section</label>'+
@@ -101,7 +106,7 @@ function addReportTemplate(){
   var sectionIds = qsa(".new-template-section:checked").map(function(c){return c.value;});
   if (!name || !sectionIds.length){ toast("Enter a name and select at least one section.", "error"); return; }
   state.reportTemplates.push({ id: uid("rt"), name:name, sectionIds:sectionIds, style:style,
-    showPhoto:true, showAttendance:true, showAffective:true, showFees:true, isDefault:false, active:true });
+    showPhoto:true, showAttendance:true, showAffective:true, showFees:true, showSummary:true, showResults:true, showGradingKey:true, showDomains:true, showComments:true, isDefault:false, active:true });
   addAudit(state, "Report template created", name);
   toast("Template created.");
   scheduleSave(); renderApp();

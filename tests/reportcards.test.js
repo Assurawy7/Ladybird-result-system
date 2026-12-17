@@ -34,4 +34,21 @@ t("R11 backgrounds are forced to print (table headers were white-on-white)", /pr
 t("R12 the fit engine is shipped and used by preview and print", /function fitReportCards/.test(fs.readFileSync(R+"/app.js","utf8")) && /fitInPrintArea\(printArea\)/.test(fs.readFileSync(R+"/app.js","utf8")));
 const appjs=fs.readFileSync(R+"/app.js","utf8");
 t("R13 Settings has a Principal's Signature panel that can create the slot when it is missing", /function ensurePrincipalSlot/.test(appjs) && /uploadPrincipalSignature\(\)/.test(appjs) && /function clearSignatureImage/.test(appjs) && /function renameSignature/.test(appjs));
+
+const layoutTemplateId=tpls[0].id;
+const layoutArgs=[stu.id,stu.ca,stu.ses,stu.term,layoutTemplateId].map(JSON.stringify);
+const layoutHtml=()=>run("generateReportCardHtml("+layoutArgs.join(",")+")");
+run("state.reportTemplates.filter(function(t){return t.id==="+JSON.stringify(tpls[0].id)+";})[0].showSummary=false");
+let customized=layoutHtml();
+t("R14 report layout can hide performance summary without removing subject results",! /class="rc-summary"/.test(customized)&&/class="rc-subject-table"/.test(customized));
+run("state.reportTemplates.filter(function(t){return t.id==="+JSON.stringify(tpls[0].id)+";})[0].showResults=false");
+customized=layoutHtml();
+t("R15 report layout can hide subject results",!/class="rc-subject-table"/.test(customized));
+run("var lt=state.reportTemplates.filter(function(t){return t.id==="+JSON.stringify(tpls[0].id)+";})[0];lt.showResults=true;lt.showGradingKey=false;lt.showDomains=false;lt.showComments=false;");
+customized=layoutHtml();
+t("R16 grading key, skill grids and comments can be hidden independently",!/class="rc-legend"/.test(customized)&&!/class="rc-domains"/.test(customized)&&!/class="rc-comments"/.test(customized));
+run("var lt=state.reportTemplates.filter(function(t){return t.id==="+JSON.stringify(tpls[0].id)+";})[0];lt.showSummary=true;lt.showResults=true;lt.showGradingKey=true;lt.showDomains=true;lt.showComments=true;");
+customized=layoutHtml();
+t("R17 enabling all report sections restores the complete layout",/class="rc-summary"/.test(customized)&&/class="rc-subject-table"/.test(customized)&&/class="rc-comments"/.test(customized));
+
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail?1:0);
