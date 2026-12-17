@@ -16,10 +16,11 @@ This slice is being developed on `feature/slice-5-persistent-offline-sync`, bran
 
 ## Not yet connected — do not describe Slice 5 as complete
 
-- Existing `persistNow()` still uses the in-memory `_pendingSave` path.
-- Existing full-state local cache still uses localStorage.
-- The browser does not yet send operation IDs, so ordinary saves do not yet use the `sync_ops_applied` ledger.
-- Queue replay, server-confirmed acknowledgement, retry backoff, and conflict resolution are not wired.
+- The existing `persistNow()` workflow now persists an immutable delta patch, base revision, operation ID and matching local snapshot to IndexedDB before sending an authenticated patch save.
+- Retries reuse the same operation ID and exact patch. The item is marked synced only after a server-confirmed response; failed/transient operations remain in the queue.
+- Pending work is resumed after the same user has been authenticated on app load or interactive login.
+- A replayed response triggers an authoritative state refresh before the client advances its server baseline, preventing a lost-response retry from resubmitting an already-applied change.
+- The existing `_pendingSave` timer remains as the in-page scheduler, but IndexedDB now holds the durable pending operation.
 - Offline session revalidation and safe offline boot are not implemented.
 - The service worker update flow does not yet wait for queued work.
 - Browser refresh/restart tests for queued edits have not yet been run.
@@ -27,7 +28,7 @@ This slice is being developed on `feature/slice-5-persistent-offline-sync`, bran
 ## Required next implementation steps
 
 1. **Done:** extend the server save transaction to accept an operation ID, check/insert `sync_ops_applied` atomically, and return the original result for a replayed operation. Apply migration `0008_sync_operation_idempotency.sql` to a disposable test database before testing this path.
-2. Integrate the queue with the existing delta-save path: persist the exact patch before presenting a local-save acknowledgement; retain it until a server-confirmed response is received.
+2. **Initial integration done:** persist the exact delta patch and snapshot before sending; retry with the same ID; acknowledge only after the server confirms; resume after authenticated reload.
 3. Ensure failed/conflicted operations remain recoverable and do not silently overwrite newer server revisions.
 4. Add an explicit sync status/count/retry interface without changing existing save semantics for older clients.
 5. Move the user-scoped offline snapshot to IndexedDB; define and test a safe retention/migration policy before retiring the legacy localStorage cache.
@@ -37,4 +38,7 @@ This slice is being developed on `feature/slice-5-persistent-offline-sync`, bran
 
 ## Verification
 
-No application build, browser test, or real PostgreSQL test has been executed for this branch yet. The new module is not production-active until the integration and tests above are complete.
+- Added `.github/workflows/slice5-tests.yml` to run `npm ci` and the full `npm test` regression suite on pushes and pull requests.
+- The first CI attempt exposed 27 stale `extraneous` package entries in `package-lock.json`, including Android-only Rollup binaries that caused `EBADPLATFORM` on Linux. Those stale entries were removed from the lockfile; the follow-up CI run is pending.
+- No application build, browser offline/restart test, or real PostgreSQL idempotency test has yet been confirmed successful.
+- Snapshot migration, service-worker update deferral, explicit queue status/retry UI, conflict recovery tests and disposable PostgreSQL verification remain outstanding. Do not deploy this branch until those are completed.
