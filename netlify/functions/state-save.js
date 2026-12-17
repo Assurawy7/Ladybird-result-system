@@ -18,6 +18,7 @@ const { getAuthedUser } = require("./_auth");
 const { stateForClient } = require("./_scope");   // UPGRADE D1
 const { findAdmissionConflicts } = require("./_admission");   // UPGRADE D7
 const { protectStudentsWithFees, noticeFor } = require("./_fees-guard");   // UPGRADE slice 3
+const { notifyPublished } = require("./_publish-notify");   // UPGRADE slice 4
 const { sanitizeStateForClient, hashIncomingPasswords, preserveExistingPasswordHashes, buildAuthorizedState } = require("./_state");
 const { applyPatch } = require("./_patch");
 const { respond } = require("./_http");
@@ -147,6 +148,7 @@ exports.handler = async (event) => {
       // UPGRADE slice 3: students with fee records can never be deleted (they are put back, with a message).
       let restoredStudents = [];
       if (!isUnseeded) restoredStudents = await protectStudentsWithFees(client, serverState, finalState);
+      if (!isUnseeded) await notifyPublished(client, serverState, finalState);   // parents are alerted when a class is published
 
       await hashIncomingPasswords(finalState);
 

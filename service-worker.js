@@ -1,7 +1,7 @@
 /* ==========================================================================
    service-worker.template.js
    This is the file to EDIT. `npm run build` generates the real
-   `service-worker.js` from this template, substituting 5a040d7d32
+   `service-worker.js` from this template, substituting b4499dbd74
    with a hash computed automatically from app.js/styles.css/index.html/
    manifest.json - so the cache name always changes whenever any of those
    files change, and installed clients always pick up the update. You no
@@ -13,7 +13,7 @@
    Basic app-shell cache so the system keeps working offline once opened
    once.
    ========================================================================== */
-var CACHE_NAME = "ladybird-school-5a040d7d32";
+var CACHE_NAME = "ladybird-school-b4499dbd74";
 var ASSETS = [
   "./index.html",
   "./styles.css",
@@ -55,6 +55,8 @@ self.addEventListener("fetch", function(e){
   // to another, or a signed-out state as signed-in. Always hit the network
   // for these (see master prompt section 53).
   if (e.request.url.indexOf("/.netlify/functions/") !== -1) return;
+  // The parents' portal is a separate page with its own sign-in: never cache it here, and never answer it with the staff app.
+  if (/\/portal(\.html|\.js|-fit\.js)(\?|$)/.test(e.request.url)) return;
   e.respondWith(
     caches.match(e.request).then(function(cached){
       if (cached) return cached;

@@ -7,6 +7,8 @@
 
 [functions]
   node_bundler = "esbuild"
+  # the parent portal builds report cards on the server with the app's own engine (netlify/functions/_reportcard-vm.js)
+  included_files = ["app.js"]
 
 # Scripts are re-checked on every load (a cheap 304 when unchanged). The old
 # one-hour cache could serve a stale app.js or service-worker.js for up to

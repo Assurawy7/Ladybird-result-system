@@ -55,6 +55,8 @@ self.addEventListener("fetch", function(e){
   // to another, or a signed-out state as signed-in. Always hit the network
   // for these (see master prompt section 53).
   if (e.request.url.indexOf("/.netlify/functions/") !== -1) return;
+  // The parents' portal is a separate page with its own sign-in: never cache it here, and never answer it with the staff app.
+  if (/\/portal(\.html|\.js|-fit\.js)(\?|$)/.test(e.request.url)) return;
   e.respondWith(
     caches.match(e.request).then(function(cached){
       if (cached) return cached;

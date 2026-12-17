@@ -10,13 +10,15 @@ var NAV_ITEMS = [
   { id:"form-review", label:"Class Review", icon:"check", roles:"ALL" },
   { id:"approvals", label:"Approvals", icon:"stamp", roles:["SUPER_ADMIN","ADMIN","PRINCIPAL","ACADEMIC_SUPERVISOR"] },
   { id:"reports", label:"Report Cards", icon:"doc", roles:"ALL" },
+  { id:"attendance", label:"Attendance", icon:"calendar", roles:["SUPER_ADMIN","ADMIN","PRINCIPAL","ACADEMIC_SUPERVISOR","TEACHER"], needsForm:true },
+  { id:"parents", label:"Parents", icon:"users", roles:["SUPER_ADMIN","ADMIN","PRINCIPAL","TEACHER"], needsForm:true },
   { id:"fees", label:"Fees", icon:"wallet", roles:["SUPER_ADMIN","ADMIN","ACCOUNTANT","PROPRIETOR"] },
   { id:"analytics", label:"Analytics", icon:"chart", roles:["SUPER_ADMIN","ADMIN","PRINCIPAL","ACADEMIC_SUPERVISOR"] },
   { id:"settings", label:"Settings", icon:"gear", roles:["SUPER_ADMIN","ADMIN"] },
   { id:"audit", label:"Audit Log", icon:"clock", roles:["SUPER_ADMIN","ADMIN"] }
 ];
 
-var ADMIN_MOBILE_PRIORITY = ["dashboard","approvals","reports","teachers","students","fees","settings","analytics","audit"];
+var ADMIN_MOBILE_PRIORITY = ["dashboard","approvals","reports","teachers","students","attendance","parents","fees","settings","analytics","audit"];
 var TEACHER_MOBILE_PRIORITY = ["dashboard","students","score-entry","form-review","reports","settings"];
 
 function mobileNavIdsFor(user){
@@ -35,6 +37,7 @@ function navVisibleFor(user){
   if (OVERSIGHT_NAV[user.role]) return NAV_ITEMS.filter(function(n){ return OVERSIGHT_NAV[user.role].indexOf(n.id) > -1; });
   return NAV_ITEMS.filter(function(n){
     if (n.roles==="ALL") return true;
+    if (n.needsForm && user.role==="TEACHER" && !myFormClassArmIds(user.id).length) return false;   // only Form Teachers
     return n.roles.indexOf(user.role) > -1;
   });
 }
@@ -52,6 +55,7 @@ function ICONS(name){
     gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.9 2.9l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.6V21a2 2 0 11-4 0v-.2a1.7 1.7 0 00-1-1.6 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.9-2.9l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.6-1H3a2 2 0 110-4h.2a1.7 1.7 0 001.6-1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.9-2.9l.1.1a1.7 1.7 0 001.9.3H9a1.7 1.7 0 001-1.6V3a2 2 0 114 0v.2a1.7 1.7 0 001 1.6 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.9 2.9l-.1.1a1.7 1.7 0 00-.3 1.9V9a1.7 1.7 0 001.6 1H21a2 2 0 110 4h-.2a1.7 1.7 0 00-1.6 1z"/>',
     clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
     logout:'<path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/>',
+    calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 15l2.5 2.5L16 13"/>',
     wallet:'<path d="M3 8a2 2 0 012-2h12a2 2 0 012 2v1"/><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M16 14h2.5"/>',
     plus:'<path d="M12 5v14M5 12h14"/>',
     camera:'<path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="14" r="3.5"/>',
@@ -143,6 +147,8 @@ function renderCurrentView(){
       case "approvals": return renderApprovalsView();
       case "reports": return renderReportsView();
       case "fees": return renderFeesView();
+      case "attendance": return renderAttendanceView();
+      case "parents": return renderParentsView();
       case "analytics": return renderAnalyticsView();
       case "settings": return renderSettingsView();
       case "audit": return renderAuditView();

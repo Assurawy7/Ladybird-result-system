@@ -178,8 +178,8 @@ are reported as: passed / failed / not executed / needs production credentials /
 | **S1** | F2 fix · migration framework · Vercel adapter · health · stage-public | **done** (51 new tests, 318 old still pass) |
 | **S2** | D1 scoped reads · D3 media authz · D2 portal identity tables · D6 roles · D7 admission numbers · D9 deploy-health Action · D10 Firebase lock-down files | **done** (see 03-SLICE2-REPORT.md) |
 | **S3** | Fees & payments (manual only, kobo) + delete-guard for students with fee records | **built and tested here against an in-memory store**; the real-PostgreSQL run is for you to do (see 06-SLICE3-GUIDE.md) |
-| **S4** | Parent portal · daily attendance | |
-| **S5** | Persistent offline queue + conflict UI + SW update flow | |
-| **S6** | Timetable · teaching-staff portal · communication | |
-| **S7** | Design Studio · dashboard designer · report/receipt designer | |
+| **S4** | Parent portal (accounts, sign-in, results/report card, fees/receipts, attendance, notices, publication alerts) · daily attendance (registers, corrections, summaries, warnings) | **built and tested here against an in-memory store + real Chromium**; real-PostgreSQL run is yours to do (08-SLICE4-GUIDE.md) |
+| **S5** | Persistent offline queue + conflict UI + SW update flow | **NOT STARTED** (touches the core save path; needs its own careful browser testing) |
+| **S6** | Timetable · teaching-staff portal · communication (SMS/email/WhatsApp, internal messaging) | **NOT STARTED** (in-app parent announcements/alerts exist from S4) |
+| **S7** | Design Studio · dashboard designer · report/receipt designer | **NOT STARTED** |
 | **S8** | Deploy-health workflow · onboarding script · backups/restore drill · multi-school isolation tests · handover docs | |

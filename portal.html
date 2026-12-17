@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="robots" content="noindex" />
+<meta name="theme-color" content="#14213d" />
+<title>Parents' Portal</title>
+<link rel="stylesheet" href="styles.css" />
+<style>
+  /* Parents' portal: phone-first. Report-card and receipt looks come from styles.css (same as the staff app). */
+  html, body { margin:0; background:#f4f6fb; }
+  #portal { max-width:760px; margin:0 auto; padding:0 0 90px; min-height:100vh; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:#14213d; }
+  .p-top { background:#14213d; color:#fff; padding:14px 16px calc(14px + env(safe-area-inset-top,0px)) ; display:flex; align-items:center; justify-content:space-between; gap:10px; position:sticky; top:0; z-index:5; }
+  .p-top h1 { font-size:17px; margin:0; font-weight:700; line-height:1.2; color:#fff; }   /* styles.css colours headings navy: must be overridden here */
+  .p-top small { display:block; font-weight:400; opacity:.85; font-size:12px; margin-top:2px; color:#fff; }
+  .p-top button { background:transparent; border:1px solid rgba(255,255,255,.45); color:#fff; border-radius:10px; padding:8px 12px; font-size:13px; }
+  .p-card { background:#fff; border:1px solid #dfe5f1; border-radius:16px; padding:16px; margin:14px 14px 0; box-shadow:0 1px 2px rgba(20,33,61,.04); }
+  .p-card h2 { margin:0 0 10px; font-size:16px; }
+  .p-login { max-width:420px; margin:0 auto; padding:34px 18px; }
+  .p-login h1 { text-align:center; font-size:22px; margin:0; }
+  .p-login .sub { text-align:center; color:#5b6a8a; margin:4px 0 22px; font-style:italic; }
+  label.p-l { display:block; font-size:13px; font-weight:600; margin:12px 0 5px; color:#3a4a6b; }
+  .p-in { width:100%; box-sizing:border-box; padding:13px 14px; border:1.5px solid #c7d1e6; border-radius:12px; font-size:16px; background:#fff; }
+  .p-in:focus { outline:none; border-color:#2f5fd0; box-shadow:0 0 0 3px rgba(47,95,208,.15); }
+  .p-btn { width:100%; padding:14px; border:0; border-radius:12px; background:#2f5fd0; color:#fff; font-size:16px; font-weight:700; margin-top:16px; }
+  .p-btn.sec { background:#e8edf8; color:#14213d; }
+  .p-btn[disabled] { opacity:.6; }
+  .p-link { background:none; border:0; color:#2f5fd0; font-size:14px; padding:12px 0 0; text-decoration:underline; width:100%; }
+  .p-err { color:#8e2a3b; font-size:14px; margin-top:12px; min-height:18px; }
+  .p-ok { color:#1d6b46; }
+  .p-kids { display:flex; gap:8px; overflow-x:auto; padding:12px 14px 0; }
+  .p-kid { flex:0 0 auto; border:1.5px solid #c7d1e6; background:#fff; border-radius:14px; padding:10px 14px; font-size:14px; text-align:left; }
+  .p-kid.on { border-color:#2f5fd0; background:#eef3ff; }
+  .p-kid b { display:block; } .p-kid span { font-size:12px; color:#5b6a8a; }
+  .p-tabs { position:fixed; bottom:0; left:0; right:0; background:#fff; border-top:1px solid #dfe5f1; display:flex; z-index:6; padding-bottom:env(safe-area-inset-bottom,0px); }
+  .p-tabs button { flex:1; background:none; border:0; padding:11px 2px 10px; font-size:12px; color:#5b6a8a; position:relative; }
+  .p-tabs button.on { color:#2f5fd0; font-weight:700; }
+  .p-tabs button i { display:block; font-style:normal; font-size:20px; line-height:1; margin-bottom:3px; }
+  .p-badge { position:absolute; top:5px; left:calc(50% + 8px); background:#c0392b; color:#fff; border-radius:999px; font-size:10px; padding:1px 6px; }
+  .p-row { display:flex; justify-content:space-between; gap:10px; padding:10px 0; border-bottom:1px solid #eef1f8; font-size:14px; }
+  .p-row:last-child { border-bottom:0; }
+  .p-row small { display:block; color:#5b6a8a; font-size:12px; }
+  .p-amt { font-weight:700; white-space:nowrap; text-align:right; }
+  .p-pill { display:inline-block; padding:2px 10px; border-radius:999px; font-size:12px; font-weight:600; }
+  .p-pill.g { background:#e1f3ea; color:#1d6b46; } .p-pill.y { background:#fff2d6; color:#8a5a00; } .p-pill.r { background:#fde4e4; color:#8e2a3b; } .p-pill.n { background:#eef1f8; color:#5b6a8a; }
+  .p-stats { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:6px; }
+  .p-stat { background:#f4f6fb; border-radius:12px; padding:10px; text-align:center; } .p-stat b { display:block; font-size:20px; } .p-stat span { font-size:12px; color:#5b6a8a; }
+  .p-day { display:inline-flex; width:30px; height:30px; border-radius:8px; align-items:center; justify-content:center; font-size:12px; font-weight:700; margin:0 4px 4px 0; }
+  .p-day.P { background:#e1f3ea; color:#1d6b46; } .p-day.A { background:#fde4e4; color:#8e2a3b; } .p-day.L { background:#fff2d6; color:#8a5a00; } .p-day.E { background:#e8edf8; color:#3a4a6b; }
+  .p-empty { text-align:center; color:#5b6a8a; padding:26px 10px; }
+  .p-btn-sm { border:1.5px solid #c7d1e6; background:#fff; border-radius:10px; padding:8px 12px; font-size:13px; font-weight:600; color:#14213d; }
+  .p-note { font-size:13px; color:#5b6a8a; margin-top:8px; }
+  .p-unread { border-left:4px solid #2f5fd0; padding-left:10px; }
+  #p-viewer { position:fixed; inset:0; background:#f4f6fb; z-index:20; overflow:auto; display:none; }
+  #p-viewer .bar { position:sticky; top:0; background:#14213d; color:#fff; padding:10px 14px; display:flex; gap:10px; justify-content:space-between; align-items:center; }
+  #p-viewer .bar button { background:#fff; color:#14213d; border:0; border-radius:10px; padding:9px 14px; font-weight:700; }
+  #p-viewer .body { padding:14px; overflow-x:auto; }
+  @media print { #portal, #p-viewer { display:none !important; } }
+</style>
+</head>
+<body>
+<div id="portal"></div>
+<div id="p-viewer"><div class="bar"><button id="p-close">&larr; Back</button><span id="p-viewer-title"></span><button id="p-print">Print / Save as PDF</button></div><div class="body" id="p-viewer-body"></div></div>
+<div id="print-area"></div>
+<script src="portal-fit.js"></script>
+<script src="portal.js"></script>
+</body>
+</html>

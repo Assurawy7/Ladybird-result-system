@@ -3,7 +3,7 @@
   "buildCommand": "node scripts/build.js && node scripts/stage-public.js",
   "outputDirectory": "public",
   "cleanUrls": false,
-  "functions": { "api/*.js": { "maxDuration": 10 } },
+  "functions": { "api/*.js": { "maxDuration": 10, "includeFiles": "app.js" } },
   "rewrites": [
     { "source": "/.netlify/functions/:name", "destination": "/api/:name" }
   ],

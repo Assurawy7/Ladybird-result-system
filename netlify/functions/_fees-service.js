@@ -75,6 +75,24 @@ const withTotals = (inv, t) => Object.assign({}, inv, {
   totalKobo: t.itemsKobo - t.adjustmentsKobo, balanceKobo: balanceOf(t), status: statusOf(inv, t),
 });
 
+/** Receipt data for one payment (also used, with its own access check, by the parent portal). */
+async function buildReceipt(t, paymentId) {
+  const p = await t.getPayment(paymentId); if (!p) throw notFound("Receipt not found.");
+  const inv = await t.getInvoice(p.invoiceId, { lock: false }); if (!inv) throw notFound("Invoice not found.");
+  const totals = await t.invoiceTotals(p.invoiceId);
+  const all = await t.listPayments(inv.id);          // ordered oldest first
+  const reversal = all.find((x) => x.id === p.id).reversal || null;
+  let paidThrough = 0;
+  for (const x of all) { if (!x.reversal) paidThrough += x.amountKobo; if (x.id === p.id) break; }
+  const items = await t.listInvoiceItems(inv.id);
+  return {
+    payment: Object.assign({}, p, { reversal }), invoice: withTotals(inv, totals), items,
+    totalKobo: totals.itemsKobo - totals.adjustmentsKobo,
+    balanceAfterKobo: totals.itemsKobo - totals.adjustmentsKobo - paidThrough,
+    currentBalanceKobo: balanceOf(totals),
+  };
+}
+
 /* ====================================================================== */
 function createFeesService(store, opts) {
   opts = opts || {};
@@ -368,21 +386,7 @@ function createFeesService(store, opts) {
   /* ------------------------------------------------------------- receipt */
   async function getReceipt(actor, paymentId) {
     need(actor, R.READ);
-    return store.read(async (t) => {
-      const p = await t.getPayment(paymentId); if (!p) throw notFound("Receipt not found.");
-      const { inv, totals } = await loadInvoiceDetail(t, p.invoiceId, false);
-      const all = await t.listPayments(inv.id);          // ordered oldest first
-      const reversal = all.find((x) => x.id === p.id).reversal || null;
-      let paidThrough = 0;
-      for (const x of all) { if (!x.reversal) paidThrough += x.amountKobo; if (x.id === p.id) break; }
-      const items = await t.listInvoiceItems(inv.id);
-      return {
-        payment: Object.assign({}, p, { reversal }), invoice: withTotals(inv, totals), items,
-        totalKobo: totals.itemsKobo - totals.adjustmentsKobo,
-        balanceAfterKobo: totals.itemsKobo - totals.adjustmentsKobo - paidThrough,
-        currentBalanceKobo: balanceOf(totals),
-      };
-    });
+    return store.read((t) => buildReceipt(t, paymentId));
   }
 
   /* ------------------------------------------------------------- reports */
@@ -460,4 +464,4 @@ function createFeesService(store, opts) {
   };
 }
 
-module.exports = { createFeesService, FeesError, isKobo, formatNaira, isIsoDate, balanceOf, statusOf, weekStartIso, R };
+module.exports = { createFeesService, FeesError, buildReceipt, withTotals, isKobo, formatNaira, isIsoDate, balanceOf, statusOf, weekStartIso, R };

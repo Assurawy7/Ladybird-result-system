@@ -934,3 +934,21 @@ th.sticky-col{background:linear-gradient(180deg,#F9FBFF 0%,#EDF2FA 100%);z-index
   #print-area .receipt-sheet{border:0;border-radius:0;max-width:none;margin:0;padding:14mm 16mm;box-shadow:none;}
   #print-area .receipt-sheet *{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
 }
+
+/* ===== UPGRADE slice 4: attendance register + parents ===== */
+.att-list{display:flex;flex-direction:column;gap:10px;}
+.att-row{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;}
+.att-who{flex:1 1 180px;min-width:0;} .att-who b{display:block;} .att-who small{color:var(--text-muted);} .att-note{margin-top:6px;}
+.att-btns{display:flex;gap:6px;}
+.att-btn{width:62px;min-height:52px;border:2px solid var(--line-strong);background:#fff;border-radius:12px;font-weight:800;font-size:17px;color:var(--navy-700);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1;}
+.att-btn span{font-size:10px;font-weight:600;letter-spacing:.02em;margin-top:2px;}
+.att-btn.on.att-P{background:#e1f3ea;border-color:#1d6b46;color:#1d6b46;} .att-btn.on.att-A{background:#fde4e4;border-color:#8e2a3b;color:#8e2a3b;}
+.att-btn.on.att-L{background:#fff2d6;border-color:#8a5a00;color:#8a5a00;} .att-btn.on.att-E{background:#e8edf8;border-color:#3a4a6b;color:#3a4a6b;}
+.att-btn[disabled]{opacity:.55;cursor:not-allowed;}
+.att-foot{position:sticky;bottom:0;background:#fff;border-top:1px solid var(--line-strong);padding:12px 14px calc(12px + env(safe-area-inset-bottom,0px));margin:16px -4px -4px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;z-index:3;}
+.p-row-lite{padding:6px 0;border-bottom:1px solid var(--line);}
+.par-secret{display:flex;flex-direction:column;gap:4px;background:#eef3fc;border:1px solid #c9d3e6;border-radius:12px;padding:12px 14px;margin-top:10px;}
+.par-secret span{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);font-weight:700;}
+.par-secret code{font-size:24px;font-weight:800;letter-spacing:.08em;word-break:break-all;user-select:all;}
+.par-child{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);}
+@media (max-width:480px){.att-btn{width:54px;} .att-btns{width:100%;justify-content:space-between;} .att-btn{flex:1;}}
