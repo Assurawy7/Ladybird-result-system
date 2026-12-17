@@ -1,0 +1,39 @@
+"use strict";
+/* Static integration contract for Slice 5. Behavioral IndexedDB and PostgreSQL
+   tests are separate follow-up work; this test prevents accidental disconnection
+   of the browser queue, server idempotency ledger or service-worker guard. */
+const assert = require("assert");
+const fs = require("fs");
+const vm = require("vm");
+const path = require("path");
+const root = path.join(__dirname, "..");
+const read = (p) => fs.readFileSync(path.join(root, p), "utf8");
+
+const client = read("source/02-state.js");
+const queue = read("source/02a-offline-queue.js");
+const server = read("netlify/functions/state-save.js");
+const migration = read("db/migrations/0008_sync_operation_idempotency.sql");
+const worker = read("service-worker.template.js");
+const app = read("app.js");
+const sw = read("service-worker.js");
+
+assert.match(client, /ladybirdQueueOperation\s*\(/, "client save path must enqueue an operation");
+assert.match(client, /snapshot:\s*currentPayload/, "queued operations must retain their exact local snapshot");
+assert.match(client, /apiSaveState\(sendPayload,\s*sendRevision,\s*sendPatch,\s*opId\)/, "client must send the persisted operation ID");
+assert.match(client, /status:\s*"synced"/, "client must acknowledge only confirmed operations");
+assert.match(client, /ladybirdNextQueuedOperation/, "client must resume pending operations");
+assert.match(client, /result\.replayed/, "client must handle server replay responses");
+assert.match(queue, /keyPath:\s*"opId"/, "IndexedDB queue must key records by operation ID");
+assert.match(queue, /userId:\s*identity\.userId/, "queue records must be user scoped");
+assert.match(queue, /tenantId:\s*identity\.tenantId/, "queue records must be school scoped");
+assert.match(server, /SELECT user_id, request_hash, response FROM sync_ops_applied/, "server must check prior operation IDs");
+assert.match(server, /INSERT INTO sync_ops_applied/, "server must persist idempotency response transactionally");
+assert.match(server, /replayed:\s*true/, "server must identify replayed responses");
+assert.match(migration, /CREATE TABLE IF NOT EXISTS sync_ops_applied/, "migration must create the operation ledger");
+assert.match(worker, /ladybirdWorkerHasPendingSync/, "service worker must inspect the persistent queue");
+assert.match(worker, /Service-worker update deferred/, "service worker must defer updates while work is pending");
+assert.doesNotThrow(() => new vm.Script(app), "generated application bundle must parse");
+assert.doesNotThrow(() => new vm.Script(sw), "generated service worker must parse");
+const lock = JSON.parse(read("package-lock.json"));
+assert(!Object.values(lock.packages || {}).some((p) => p && p.extraneous), "lockfile must not contain stale extraneous install entries");
+console.log("Slice 5 offline-sync integration contract passed.");
