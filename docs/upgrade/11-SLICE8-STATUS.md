@@ -4,7 +4,7 @@ Status: in progress. This branch is isolated on `feature/slice-8-operations-read
 
 ## Existing capabilities verified in the repository
 
-- `scripts/check-deployments.js` checks each school descriptor independently, waits for expected commit metadata, calls that school's deep health endpoint, and emits a combined status table.
+- `scripts/check-deployments.js` checks each school descriptor independently, waits for expected commit metadata, calls that school's deep health endpoint, verifies the live provider and application identity when reported, and emits a combined status table.
 - `.github/workflows/deploy-health.yml` runs on main pushes, manual dispatch and a six-hour schedule. It monitors; it does not deploy.
 - `scripts/new-school.js` creates a clean school only in an empty database, creates a single Super Admin with a generated one-time password, and refuses populated school databases.
 - `scripts/migrate.js` has ordered/checksummed migrations, advisory locking, dry-run/status, destructive-operation safeguards, and a pre-migration state snapshot.
@@ -32,6 +32,7 @@ Status: in progress. This branch is isolated on `feature/slice-8-operations-read
 5. Verify onboarding against a disposable database and add a guided readiness checklist / handover report.
 6. Verify deploy-health reporting for every configured school; CI test descriptors must remain non-secret.
 7. Complete release runbook, school-owner sign-off and production backup verification.
+8. Validate provider/application identity checks against disposable Netlify and Vercel deployments; unit tests cover mismatch detection.
 
 ## Non-negotiable safety
 
