@@ -46,6 +46,10 @@ const cookieOf = (r) => { const c = r.headers["Set-Cookie"]; return c ? c.split(
   t("H7 changing the password over HTTP: wrong current 401, weak 400, good 200", (await post("auth", pc, { action: "change-password", currentPassword: "nope", newPassword: "A-good-pass-1" })).statusCode === 401 && (await post("auth", pc, { action: "change-password", currentPassword: created.temporaryPassword, newPassword: "short" })).statusCode === 400 && (await post("auth", pc, { action: "change-password", currentPassword: created.temporaryPassword, newPassword: "A-good-pass-1" })).statusCode === 200);
   r = await get("api", pc, { action: "children" });
   t("H8 afterwards the parent sees their child (and only that child)", r.statusCode === 200 && j(r).children.length === 1 && j(r).children[0].name === "Aisha Bello" && j(r).children[0].classLabel === "JSS 1A");
+  const ownTimetable = await get("api", pc, { action: "timetable", studentId: "s1" });
+  t("H8a a parent can request only their linked child's class timetable", ownTimetable.statusCode === 200 && Array.isArray(j(ownTimetable).slots));
+  const otherTimetable = await get("api", pc, { action: "timetable", studentId: "s4" });
+  t("H8b a parent cannot request another family's class timetable by guessing a student ID", otherTimetable.statusCode === 404);
   t("H9 a staff cookie does nothing on the parent API (staff and parents are separate worlds)", (await get("api", "ladybird_session=tSA", { action: "children" })).statusCode === 401 && (await get("api", "ladybird_session=tAD", { action: "fees", studentId: "s1" })).statusCode === 401);
   t("H10 and a parent cookie does nothing on staff endpoints", (await get("admin", pc, { action: "parents" })).statusCode === 401 && (await get("att", pc, { action: "register", classArmId: "jss1a", date: "2026-12-10" })).statusCode === 401);
 
