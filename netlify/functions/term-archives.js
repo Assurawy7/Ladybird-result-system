@@ -133,6 +133,7 @@ async function loadRelationalHistory(client, sessionId, termId) {
 }
 
 exports.handler = async (event) => {
+  let uploadedArchiveKey = null;
   try {
     const auth = await getAuthedUserLight(event);
     if (!auth) return out(401, { ok: false, error: "Not signed in." });
