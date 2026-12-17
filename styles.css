@@ -968,3 +968,20 @@ th.sticky-col{background:linear-gradient(180deg,#F9FBFF 0%,#EDF2FA 100%);z-index
   .login-card,.stat-card,.card{animation:none!important;transition:none!important;}
   .stat-card:hover,.card:hover{transform:none!important;}
 }
+
+
+/* ---------- Small-screen login and dashboard refinements ---------- */
+.field-input:focus-visible,.btn:focus-visible,.tab-btn:focus-visible,.pill-select:focus-visible{
+  outline:3px solid rgba(201,162,75,.42);outline-offset:2px;
+}
+.login-card .field-input{min-height:46px;border-radius:12px;}
+.login-card .btn-primary{min-height:46px;box-shadow:0 5px 0 rgba(8,26,51,.13),0 10px 22px -12px rgba(8,26,51,.45);}
+.login-card .btn-primary:active{transform:translateY(2px);box-shadow:0 2px 0 rgba(8,26,51,.13);}
+@media (max-width:600px){
+  .login-screen{padding:18px 14px;}
+  .login-card{padding:26px 20px 22px;border-radius:22px;}
+  .page-header h2{font-size:23px;}
+  .stat-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+  .stat-card{padding:16px 13px 14px;}
+  .stat-value{font-size:25px;}
+}
