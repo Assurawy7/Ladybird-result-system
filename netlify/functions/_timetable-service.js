@@ -9,8 +9,9 @@ const forbidden = () => new FeesError(403, "You are not allowed to access this t
 const clean = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
 const timeOk = (v) => typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 
-async function refs() {
-  const r = await query("SELECT state->'classArms' AS classes, state->'subjects' AS subjects, state->'users' AS users, state->'teacherAssignments' AS ta, state->'formTeacherAssignments' AS fta FROM school_state WHERE id=1");
+async function refs(runQuery) {
+  const q = runQuery || query;
+  const r = await q("SELECT state->'classArms' AS classes, state->'subjects' AS subjects, state->'users' AS users, state->'teacherAssignments' AS ta, state->'formTeacherAssignments' AS fta FROM school_state WHERE id=1");
   const s = r.rows[0] || {};
   return { classes: Array.isArray(s.classes) ? s.classes : [], subjects: Array.isArray(s.subjects) ? s.subjects : [],
     users: Array.isArray(s.users) ? s.users : [], ta: Array.isArray(s.ta) ? s.ta : [], fta: Array.isArray(s.fta) ? s.fta : [] };
@@ -38,7 +39,8 @@ async function saveDraft(actor, input) {
   if (!MANAGERS.includes(actor.role)) throw forbidden();
   const title = clean(input.title || "School timetable", 100);
   if (!Array.isArray(input.slots) || input.slots.length > 500) throw bad("Provide no more than 500 timetable periods.");
-  const r = await refs();
+  return withTransaction(async c=>{
+    const r = await refs(c.query.bind(c));
   const classIds = new Set(r.classes.map(x=>x.id)), subjectIds = new Set(r.subjects.map(x=>x.id));
   const userMap = new Map(r.users.filter(x=>x.active && x.role==="TEACHER").map(x=>[x.id,x]));
   const seen = new Set(), normalized = input.slots.map((x,i)=>{
@@ -51,7 +53,6 @@ async function saveDraft(actor, input) {
     for(const k of keys){if(seen.has(k)) throw new FeesError(409,"There is a class, teacher or room clash in period "+period+".","TIMETABLE_CLASH");seen.add(k);}
     return {id:clean(x.id,80)||"ts_"+i+"_"+Date.now().toString(36),day,period,start,end,classArmId:x.classArmId,subjectId:x.subjectId,teacherId:x.teacherId,room:room||null};
   });
-  return withTransaction(async c=>{
     const id="tt_"+require("crypto").randomBytes(10).toString("hex");
     await c.query("INSERT INTO tt_versions(id,status,created_by,title) VALUES($1,'DRAFT',$2,$3)",[id,actor.id,title]);
     for(const x of normalized) await c.query("INSERT INTO tt_slots(id,version_id,day_of_week,period_no,starts_at,ends_at,class_arm_id,subject_id,teacher_id,room) VALUES($1,$2,$3,$4,$5::time,$6::time,$7,$8,$9,$10)",[x.id,id,x.day,x.period,x.start,x.end,x.classArmId,x.subjectId,x.teacherId,x.room]);
