@@ -149,7 +149,7 @@ exports.handler = async (event) => {
         attendanceSummaries: Object.keys(academic.attendance).length,
       });
       const serialized = JSON.stringify(snapshot);
-      const checksum = crypto.createHash("sha256").update(serialized).digest("hex");
+      const checksum = crypto.createHash("sha256").update(stableStringify(snapshot)).digest("hex");
       const id = "archive_" + crypto.randomBytes(12).toString("hex");
       await client.query(
         "INSERT INTO term_archives (id, session_id, term_id, session_name, term_name, source_revision, archived_by, archived_by_name, record_counts, checksum, snapshot, status) " +
@@ -170,13 +170,14 @@ exports.handler = async (event) => {
       });
       const nextRevision = Number(locked.rows[0].revision) + 1;
       const verified = await client.query(
-        "SELECT checksum, jsonb_typeof(snapshot) AS snapshot_type, " +
+        "SELECT checksum, snapshot, jsonb_typeof(snapshot) AS snapshot_type, " +
         "jsonb_array_length(snapshot->'relational'->'attendance'->'registers') AS saved_registers, " +
         "jsonb_array_length(snapshot->'relational'->'finance'->'invoices') AS saved_invoices " +
         "FROM term_archives WHERE id=$1",
         [id]
       );
       if (!verified.rows.length || verified.rows[0].checksum !== checksum ||
+          crypto.createHash("sha256").update(stableStringify(verified.rows[0].snapshot)).digest("hex") !== checksum ||
           verified.rows[0].snapshot_type !== "object" ||
           Number(verified.rows[0].saved_registers) !== relational.counts.attendanceRegisters ||
           Number(verified.rows[0].saved_invoices) !== relational.counts.invoices) {
