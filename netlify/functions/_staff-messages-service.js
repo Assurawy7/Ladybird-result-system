@@ -33,9 +33,12 @@ function canMessage(actor, recipient, scope) {
   return false;
 }
 async function send(actor, input) {
-  const subject = clean(input.subject,160), body = clean(input.body,5000);
-  if (!subject || !body) throw fail(400,"A subject and message are required.");
-  if (body.length > 5000) throw fail(400,"Messages must be 5,000 characters or fewer.");
+  const rawSubject = String(input.subject == null ? "" : input.subject).trim();
+  const rawBody = String(input.body == null ? "" : input.body).trim();
+  if (!rawSubject || !rawBody) throw fail(400,"A subject and message are required.");
+  if (rawSubject.length > 160) throw fail(400,"Subjects must be 160 characters or fewer.");
+  if (rawBody.length > 5000) throw fail(400,"Messages must be 5,000 characters or fewer.");
+  const subject = rawSubject, body = rawBody;
   const scope = await loadScope();
   const active = new Map(scope.users.map(u => [u.id,u]));
   let recipients;
