@@ -1,7 +1,7 @@
 "use strict";
 const assert = require("assert");
 const { _internals } = require("../netlify/functions/term-archives");
-const { termStateSlice } = _internals;
+const { termStateSlice, archiveClassSummary, sliceSnapshotForClass, stableStringify } = _internals;
 
 const sessionId = "session-a", termId = "term-1";
 const state = {
@@ -34,4 +34,34 @@ assert.strictEqual(slice.classApproval["class_session-a_term-1"].status, "APPROV
 assert.strictEqual(slice.studentComments["student_session-a_term-1"].principalComment, "Good");
 assert.strictEqual(slice.domainScores["student_session-a_term-1"].affective !== undefined, true);
 assert.strictEqual(slice.attendance["student_session-a_term-1"].present, 80);
-console.log("Term archive slice tests passed.");
+
+const snapshot = {
+  referenceData: {
+    students: [{id:"stu1",name:"A",classArmId:"class-a"},{id:"stu2",name:"B",classArmId:"class-b"}],
+    classArms: [{id:"class-a",name:"Class A"},{id:"class-b",name:"Class B"}],
+    subjects: [{id:"eng",name:"English"}]
+  },
+  academic: {
+    scores: [{id:"a1",studentId:"stu1",classArmId:"class-a"},{id:"b1",studentId:"stu2",classArmId:"class-b"}],
+    teacherAssignments: [{id:"ta1",classArmId:"class-a"},{id:"ta2",classArmId:"class-b"}],
+    subjectProgress: {"class-a::eng::term-1":{percent:100},"class-b::eng::term-1":{percent:50}},
+    classSubjectStatus: {"class-a_eng_term-1":"PUBLISHED","class-b_eng_term-1":"PENDING"},
+    classApproval: {"class-a_term-1":{status:"APPROVED"}},
+    studentComments: {"stu1_session-a_term-1":{principalComment:"Good"},"stu2_session-a_term-1":{principalComment:"Fair"}},
+    domainScores: {"stu1_session-a_term-1":{affective:{}},"stu2_session-a_term-1":{affective:{}}},
+    attendance: {"stu1_session-a_term-1":{present:90},"stu2_session-a_term-1":{present:80}}
+  },
+  relational: { finance: { invoices: [{id:"private-finance"}] } }
+};
+const classA = sliceSnapshotForClass(snapshot, "class-a");
+assert.deepStrictEqual(classA.referenceData.students.map(x=>x.id), ["stu1"]);
+assert.deepStrictEqual(classA.academic.scores.map(x=>x.id), ["a1"]);
+assert.deepStrictEqual(Object.keys(classA.academic.studentComments), ["stu1_session-a_term-1"]);
+assert.strictEqual(classA.relational, undefined);
+assert.deepStrictEqual(archiveClassSummary(snapshot), [
+  {id:"class-a",name:"Class A",students:1},
+  {id:"class-b",name:"Class B",students:1}
+]);
+assert.strictEqual(stableStringify({b:2,a:1}), stableStringify({a:1,b:2}));
+
+console.log("Term archive slice and class filtering tests passed.");
