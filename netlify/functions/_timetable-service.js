@@ -35,6 +35,22 @@ async function getTimetable(actor) {
   const s = await query("SELECT id,day_of_week,period_no,starts_at::text,ends_at::text,class_arm_id,subject_id,teacher_id,room FROM tt_slots WHERE version_id=$1 ORDER BY day_of_week,period_no,class_arm_id", [version.id]);
   return { version, slots:s.rows.filter(x => canSeeSlot(actor,r,x)).map(mapSlot) };
 }
+async function getClassTimetable(classArmId) {
+  const id=clean(classArmId,100);
+  if(!id)return {version:null,slots:[]};
+  const r=await refs();
+  const cls=r.classes.find(x=>x&&x.id===id);
+  if(!cls)return {version:null,slots:[]};
+  const v=await query("SELECT id,title,status,created_at,published_at FROM tt_versions WHERE status='PUBLISHED' ORDER BY published_at DESC LIMIT 1");
+  if(!v.rows.length)return {version:null,slots:[]};
+  const s=await query("SELECT id,day_of_week,period_no,starts_at::text,ends_at::text,class_arm_id,subject_id,teacher_id,room FROM tt_slots WHERE version_id=$1 AND class_arm_id=$2 ORDER BY day_of_week,period_no",[v.rows[0].id,id]);
+  const subjects=new Map(r.subjects.map(x=>[x.id,x]));
+  const users=new Map(r.users.map(x=>[x.id,x]));
+  return {version:v.rows[0],slots:s.rows.map(x=>{
+    const slot=mapSlot(x),subject=subjects.get(x.subject_id)||{},teacher=users.get(x.teacher_id)||{};
+    return Object.assign(slot,{className:cls.name||"",subjectName:subject.name||"",teacherName:teacher.name||teacher.username||"",room:slot.room||""});
+  })};
+}
 async function saveDraft(actor, input) {
   if (!MANAGERS.includes(actor.role)) throw forbidden();
   const title = clean(input.title || "School timetable", 100);
@@ -95,4 +111,4 @@ async function listDrafts(actor) {
   const r=await query("SELECT v.id,v.title,v.status,v.created_at,count(s.id)::int AS slots FROM tt_versions v LEFT JOIN tt_slots s ON s.version_id=v.id WHERE v.status='DRAFT' GROUP BY v.id ORDER BY v.created_at DESC");
   return {drafts:r.rows};
 }
-module.exports={getTimetable,saveDraft,getDraft,publish,listDrafts};
+module.exports={getTimetable,getClassTimetable,saveDraft,getDraft,publish,listDrafts};
