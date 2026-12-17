@@ -114,6 +114,12 @@ exports.handler = async (event) => {
     if (!body.sessionId || !body.termId) return out(400, { ok: false, error: "Choose the session and term to archive." });
 
     const created = await withTransaction(async (client) => {
+      // Same per-term lock as the database write guards: no attendance or
+      // finance transaction can slip in while this term is being captured.
+      await client.query(
+        "SELECT pg_advisory_xact_lock(hashtext('ladybird-term-archive'), hashtext($1 || ':' || $2))",
+        [body.sessionId, body.termId]
+      );
       const locked = await client.query("SELECT state, revision FROM school_state WHERE id=1 FOR UPDATE");
       if (!locked.rows.length) throw fail(500, "School data is not available.");
       const state = locked.rows[0].state || {};
