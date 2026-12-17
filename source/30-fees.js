@@ -371,7 +371,7 @@ function feesReceiptHtml(r){
   var receiptStyle = " style=\"--receipt-accent:"+rd.accent+"\"";
   var rows = r.items.map(function(x){ return '<tr><td>'+escapeHtml(x.description)+'</td><td class="num">'+feesFmt(x.amountKobo)+'</td></tr>'; }).join("");
   return '<div class="receipt-sheet'+(p.reversal?' is-reversed':'')+(rd.density==='compact'?' rcpt-compact':'')+'"'+receiptStyle+'>' +
-    '<div class="rcpt-head">'+(logo?'<img class="rcpt-logo" src="'+escapeHtml(logo)+'" alt=""/>':'')+'<div><div class="rcpt-school">'+escapeHtml(sc.name||"")+'</div>'+(rd.showMotto&&sc.motto?'<div class="rcpt-motto">'+escapeHtml(sc.motto)+'</div>':'')+(rd.showContact&&contact?'<div class="rcpt-contact">'+contact+'</div>':'')</div></div>'+
+    '<div class="rcpt-head">'+(logo?'<img class="rcpt-logo" src="'+escapeHtml(logo)+'" alt=""/>':'')+'<div><div class="rcpt-school">'+escapeHtml(sc.name||"")+'</div>'+(rd.showMotto&&sc.motto?'<div class="rcpt-motto">'+escapeHtml(sc.motto)+'</div>':'')+(rd.showContact&&contact?'<div class="rcpt-contact">'+contact+'</div>':'')+'</div></div>'+
     '<div class="rcpt-title"><span>OFFICIAL RECEIPT</span><span>'+escapeHtml(p.receiptNo)+'</span></div>'+
     (p.reversal ? '<div class="rcpt-reversed">THIS RECEIPT HAS BEEN REVERSED AND IS NOT VALID<br/><small>'+escapeHtml(p.reversal.reason)+'</small></div>' : '')+
     '<table class="rcpt-info"><tr><td>Received from</td><td><b>'+escapeHtml(i.studentName)+'</b></td><td>Date</td><td>'+feesDateNice(p.paidOn)+'</td></tr>'+
