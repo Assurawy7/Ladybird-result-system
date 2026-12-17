@@ -101,15 +101,18 @@ function renderAdminDashboard(){
   '</div>';
 }
 
-var _staffDashSchedule = null, _staffDashScheduleLoading = false;
+var _staffDashSchedule = null, _staffDashScheduleLoading = false, _staffDashScheduleUserId = null, _staffDashScheduleRequestId = 0;
 function ensureStaffDashSchedule(){
+  var uid=state.currentUser&&state.currentUser.id;
+  if(_staffDashScheduleUserId!==uid){_staffDashScheduleUserId=uid;_staffDashSchedule=null;_staffDashScheduleLoading=false;_staffDashScheduleRequestId++;}
   if(_staffDashSchedule!==null||_staffDashScheduleLoading)return;
   _staffDashScheduleLoading=true;
+  var requestId=++_staffDashScheduleRequestId;
   fetch("/.netlify/functions/timetable",{credentials:"same-origin"})
     .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load today's timetable.");return j;});})
-    .then(function(j){_staffDashSchedule=j;})
-    .catch(function(){_staffDashSchedule={version:null,slots:[]};})
-    .finally(function(){_staffDashScheduleLoading=false;if(state&&state.view==="dashboard")renderApp();});
+    .then(function(j){if(requestId===_staffDashScheduleRequestId&&state.currentUser&&state.currentUser.id===uid)_staffDashSchedule=j;})
+    .catch(function(){if(requestId===_staffDashScheduleRequestId&&state.currentUser&&state.currentUser.id===uid)_staffDashSchedule={version:null,slots:[]};})
+    .finally(function(){if(requestId===_staffDashScheduleRequestId){_staffDashScheduleLoading=false;if(state&&state.view==="dashboard"&&state.currentUser&&state.currentUser.id===uid)renderApp();}});
 }
 function renderStaffWorkspace(){
   ensureStaffDashSchedule();
