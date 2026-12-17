@@ -11,6 +11,8 @@ const read = (p) => fs.readFileSync(path.join(root, p), "utf8");
 
 const client = read("source/02-state.js");
 const queue = read("source/02a-offline-queue.js");
+const shell = read("source/05-shell.js");
+const styles = read("styles.css");
 const server = read("netlify/functions/state-save.js");
 const migration = read("db/migrations/0008_sync_operation_idempotency.sql");
 const worker = read("service-worker.template.js");
@@ -26,6 +28,12 @@ assert.match(client, /result\.replayed/, "client must handle server replay respo
 assert.match(queue, /keyPath:\s*"opId"/, "IndexedDB queue must key records by operation ID");
 assert.match(queue, /userId:\s*identity\.userId/, "queue records must be user scoped");
 assert.match(queue, /tenantId:\s*identity\.tenantId/, "queue records must be school scoped");
+assert.match(queue, /function ladybirdGetSyncStatus\(/, "queue status must be available to the interface");
+assert.match(queue, /function ladybirdRetryFailedOperations\(/, "manual recovery must be available");
+assert.match(queue, /status==="failed"/, "failed operations must be explicitly identified");
+assert.match(shell, /id="sync-status-chip"/, "app shell must expose a sync status control");
+assert.match(shell, /"sync-retry"/, "sync status control must have a retry action");
+assert.match(styles, /\.sync-status-chip/, "sync status control must be styled");
 assert.match(server, /SELECT user_id, request_hash, response FROM sync_ops_applied/, "server must check prior operation IDs");
 assert.match(server, /INSERT INTO sync_ops_applied/, "server must persist idempotency response transactionally");
 assert.match(server, /replayed:\s*true/, "server must identify replayed responses");
