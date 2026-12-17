@@ -45,7 +45,7 @@ BEGIN
   IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
   RETURN NEW;
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS tt_slots_immutable_published ON tt_slots;
 CREATE TRIGGER tt_slots_immutable_published
@@ -53,7 +53,7 @@ CREATE TRIGGER tt_slots_immutable_published
   FOR EACH ROW EXECUTE FUNCTION ladybird_guard_published_timetable();
 
 CREATE OR REPLACE FUNCTION ladybird_guard_published_timetable_version() RETURNS trigger
-LANGUAGE plpgsql AS $
+LANGUAGE plpgsql AS $$
 BEGIN
   IF OLD.status = 'PUBLISHED' THEN
     RAISE EXCEPTION 'Published timetable versions are immutable' USING ERRCODE = '55000';
@@ -61,7 +61,7 @@ BEGIN
   IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
   RETURN NEW;
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS tt_versions_immutable_published ON tt_versions;
 CREATE TRIGGER tt_versions_immutable_published
