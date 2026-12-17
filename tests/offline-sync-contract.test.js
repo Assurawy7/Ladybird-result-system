@@ -40,6 +40,7 @@ assert.match(server, /replayed:\s*true/, "server must identify replayed response
 assert.match(migration, /CREATE TABLE IF NOT EXISTS sync_ops_applied/, "migration must create the operation ledger");
 assert.match(worker, /ladybirdWorkerHasPendingSync/, "service worker must inspect the persistent queue");
 assert.match(worker, /Service-worker update deferred/, "service worker must defer updates while work is pending");
+assert.match(worker, /op\.status === "failed"/, "service worker must preserve failed operations until recovery");
 assert.doesNotThrow(() => new vm.Script(app), "generated application bundle must parse");
 assert.doesNotThrow(() => new vm.Script(sw), "generated service worker must parse");
 const lock = JSON.parse(read("package-lock.json"));
