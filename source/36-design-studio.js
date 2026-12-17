@@ -85,9 +85,14 @@ function applyLadybirdDesign(input){
 function currentLadybirdDesign(){
   return normalizeLadybirdDesign(state.school && state.school.designTokens);
 }
+function normalizeLadybirdReceiptDesign(input){
+ input=input&&typeof input==="object"?input:{};
+ return {accent:ladybirdHex(input.accent,"#2150BE"),density:input.density==="compact"?"compact":"standard",showMotto:input.showMotto!==false,showContact:input.showContact!==false};
+}
 function renderDesignStudio(){
   assertPermission(state.currentUser && (state.currentUser.role==="SUPER_ADMIN" || state.currentUser.role==="ADMIN"),"Only Admin/Super Admin can customize school design.");
   var t=currentLadybirdDesign();
+  var receipt=normalizeLadybirdReceiptDesign(state.school&&state.school.receiptDesign);
   var colors=LADYBIRD_DESIGN_KEYS.map(function(k){
     var labels={primary:"Primary colour",accent:"Accent colour",page:"Page background",surface:"Card surface",text:"Text colour"};
     return '<label class="design-token-field"><span>'+labels[k]+'</span><input type="color" id="design-'+k+'" value="'+t[k]+'"/></label>';
@@ -97,6 +102,7 @@ function renderDesignStudio(){
     '<div class="design-preset-row"><label class="field-label" for="design-preset">Start from a theme</label><select class="field-input" id="design-preset"><option value="">Choose a preset</option>'+presets+'</select><button class="btn btn-secondary btn-sm" onclick="loadLadybirdDesignPreset()">Apply preset</button></div>'+
     '<div class="design-token-grid">'+colors+'</div>'+
     '<div class="form-grid" style="margin-top:12px"><div><label class="field-label" for="design-radius">Corner style</label><select class="field-input" id="design-radius"><option value="10px"'+(t.radius==="10px"?" selected":"")+'>Compact</option><option value="14px"'+(t.radius==="14px"?" selected":"")+'>Standard</option><option value="18px"'+(t.radius==="18px"?" selected":"")+'>Rounded</option></select></div><div><label class="field-label" for="design-font">Typography</label><select class="field-input" id="design-font"><option value="system"'+(t.font==="system"?" selected":"")+'>System Sans</option><option value="serif"'+(t.font==="serif"?" selected":"")+'>Classic Serif</option></select></div></div>'+
+    '<div class="card receipt-designer"><h4>Payment receipt layout</h4><p class="muted small">Choose a safe accent colour and a fixed spacing preset. Student and payment details remain mandatory.</p><div class="design-token-grid"><label class="design-token-field"><span>Receipt accent</span><input type="color" id="receipt-accent" value="'+receipt.accent+'"/></label><label class="design-token-field"><span>Receipt spacing</span><select class="field-input" id="receipt-density"><option value="standard"'+(receipt.density==='standard'?' selected':'')+'>Standard</option><option value="compact"'+(receipt.density==='compact'?' selected':'')+'>Compact</option></select></label></div><div class="form-grid"><label class="checkbox-row"><input type="checkbox" id="receipt-show-motto" '+(receipt.showMotto?'checked':'')+'/> Show school motto</label><label class="checkbox-row"><input type="checkbox" id="receipt-show-contact" '+(receipt.showContact?'checked':'')+'/> Show school contact details</label></div><button class="btn btn-secondary btn-sm" onclick="saveLadybirdReceiptDesign()">Save receipt layout</button></div>'+
     '<div class="design-live-preview" id="design-live-preview"><strong>School preview</strong><span>Dashboard cards and report interfaces use your selected colours.</span><button type="button" class="btn btn-sm" tabindex="-1">Sample action</button></div>'+renderLadybirdDashboardDesigner()+'<button class="btn btn-secondary" onclick="saveLadybirdDashboardLayouts()">Save dashboard layouts</button>'+
     '<div class="card-footer design-actions"><button class="btn btn-secondary" onclick="previewLadybirdDesign()">Preview changes</button><button class="btn btn-primary" onclick="saveLadybirdDesign()">Save school design</button><button class="btn btn-ghost" onclick="resetLadybirdDesign()">Reset defaults</button></div>'+
     '<p class="muted small">Safety: this studio accepts only validated colour values and fixed typography/radius choices. Custom CSS, HTML, remote fonts and scripts are not supported.</p></div>';
@@ -141,4 +147,10 @@ function resetLadybirdDesign(){
   if(el("design-font"))el("design-font").value=t.font;
   applyLadybirdDesign(t);
   toast("Default design preview restored. Save to make it the school design.");
+}
+
+function saveLadybirdReceiptDesign(){
+ assertPermission(state.currentUser&&(state.currentUser.role==="SUPER_ADMIN"||state.currentUser.role==="ADMIN"),"Only Admin/Super Admin can customize receipt layout.");
+ var raw={accent:el("receipt-accent")?el("receipt-accent").value:"#2150BE",density:el("receipt-density")?el("receipt-density").value:"standard",showMotto:!!(el("receipt-show-motto")&&el("receipt-show-motto").checked),showContact:!!(el("receipt-show-contact")&&el("receipt-show-contact").checked)};
+ var next=normalizeLadybirdReceiptDesign(raw);if(!state.school||typeof state.school!=="object")state.school={};state.school.receiptDesign=next;addAudit(state,"Receipt layout updated","Allow-listed receipt design settings");scheduleSave();toast("Receipt layout saved.");renderApp();
 }
