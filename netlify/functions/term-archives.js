@@ -157,8 +157,10 @@ exports.handler = async (event) => {
         domainScores: Object.keys(academic.domainScores).length,
         attendanceSummaries: Object.keys(academic.attendance).length,
       });
-      const serialized = JSON.stringify(snapshot);
-      const checksum = crypto.createHash("sha256").update(stableStringify(snapshot)).digest("hex");
+      // Normalize dates and driver-specific values exactly as JSONB will store them.
+      const normalizedSnapshot = JSON.parse(JSON.stringify(snapshot));
+      const serialized = JSON.stringify(normalizedSnapshot);
+      const checksum = crypto.createHash("sha256").update(stableStringify(normalizedSnapshot)).digest("hex");
       const id = "archive_" + crypto.randomBytes(12).toString("hex");
       await client.query(
         "INSERT INTO term_archives (id, session_id, term_id, session_name, term_name, source_revision, archived_by, archived_by_name, record_counts, checksum, snapshot, status) " +
