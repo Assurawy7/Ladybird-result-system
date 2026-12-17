@@ -170,12 +170,15 @@ exports.handler = async (event) => {
               "'subjectProgress', COALESCE((SELECT jsonb_object_agg(k,v) FROM jsonb_each(snapshot->'academic'->'subjectProgress') e(k,v) WHERE k LIKE '%'||$2||'%'), '{}'::jsonb), " +
               "'classSubjectStatus', COALESCE((SELECT jsonb_object_agg(k,v) FROM jsonb_each(snapshot->'academic'->'classSubjectStatus') e(k,v) WHERE k LIKE '%'||$2||'%'), '{}'::jsonb), " +
               "'classApproval', COALESCE((SELECT jsonb_object_agg(k,v) FROM jsonb_each(snapshot->'academic'->'classApproval') e(k,v) WHERE k LIKE '%'||$2||'%'), '{}'::jsonb), " +
-              "'studentComments', COALESCE((SELECT jsonb_object_agg(k,v) FROM jsonb_each(snapshot->'academic'->'studentComments') e(k,v) WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(snapshot->'referenceData'->'students') stu WHERE stu->>'classArmId'=$2 AND left(k,length(stu->>'id')+1)=(stu->>'id')||'_')), '{}'::jsonb), " +
+              "'studentComments', COALESCE((SELECT jsonb_object_agg(k,v) FROM jsonb_each(snapshot->'academic'->'studentComments') e(k,v) WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(snapshot->'referenceData'->'students') stu WHERE (stu->>'classArmId'=$2 OR EXISTS (SELECT 1 FROM jsonb_array_elements(snapshot->'academic'->'scores') sc WHERE sc->>'studentId'=stu->>'id' AND sc->>'classArmId'=$2)) AND left(k,length(stu->>'id')+1)=(stu->>'id')||'_' )), '{}'::jsonb), " +
               "'domainScores', COALESCE((SELECT jsonb_object_agg(k,v) FROM jsonb_each(snapshot->'academic'->'domainScores') e(k,v) WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(snapshot->'referenceData'->'students') stu WHERE stu->>'classArmId'=$2 AND left(k,length(stu->>'id')+1)=(stu->>'id')||'_')), '{}'::jsonb), " +
               "'attendance', COALESCE((SELECT jsonb_object_agg(k,v) FROM jsonb_each(snapshot->'academic'->'attendance') e(k,v) WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(snapshot->'referenceData'->'students') stu WHERE stu->>'classArmId'=$2 AND left(k,length(stu->>'id')+1)=(stu->>'id')||'_')), '{}'::jsonb)" +
             ")) AS class_snapshot FROM term_archives WHERE id=$1 AND status='COMPLETE'";
           const r = await query(classSql, [id, q.classArmId]);
-          if (!r.rows.length) return out(404, { ok: false, error: "Archive or class not found." });
+          if (!r.rows.length || !r.rows[0].class_snapshot ||
+              !(r.rows[0].class_snapshot.referenceData.classArms || []).length) {
+            return out(404, { ok: false, error: "Archive or class not found." });
+          }
           const row = r.rows[0];
           return out(200, { ok: true, archive: {
             id: row.id, session_id: row.session_id, term_id: row.term_id,
