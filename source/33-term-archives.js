@@ -57,10 +57,10 @@ function archiveSelectedTerm(){
   apiCall("/term-archives", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({sessionId:sessionId,termId:termId}) }).then(function(r){
     if (!r.ok){ toast(r.error || "Archive failed.", "error"); return; }
     toast("Term archived safely. Historical data is now read-only.");
-    _termArchivesLoaded = false;
-    loadTermArchives();
     apiGetState(-1).then(function(sync){
-      if (sync && sync.ok && sync.state){ state = Object.assign({}, state, sync.state); renderApp(); }
+      if (sync && sync.ok && sync.state){ state = Object.assign({}, state, sync.state); }
+      _termArchivesLoaded = false;
+      renderApp();
     });
   }).finally(function(){ if (button){ button.disabled = false; button.textContent = "Create Archive"; } });
 }
