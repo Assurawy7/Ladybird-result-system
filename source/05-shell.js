@@ -177,6 +177,9 @@ function bindGlobalEvents(){
     var t = e.target.closest("[data-action]");
     if (!t) return;
     var action = t.dataset.action;
+    // Select controls must run their action only on change, never on click.
+    // Handling the click re-renders the app before the native mobile picker opens.
+    if (action === "change-session" || action === "change-term") return;
     if (GLOBAL_ACTIONS[action]) { GLOBAL_ACTIONS[action](t, e); return; }
     if (typeof window[action] === "function") { window[action](t, e); return; }
   };
