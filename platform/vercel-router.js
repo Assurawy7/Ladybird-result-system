@@ -21,7 +21,7 @@ const HANDLERS = Object.freeze({
   "state-save": require("../netlify/functions/state-save.js").handler
 });
 
-const ROUTES = Object.freeze(Object.keys(HANDLERS));
+const ROUTES = HANDLERS;
 
 function resolveRoute(url, routeParam) {
   let pathname;
