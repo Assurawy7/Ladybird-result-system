@@ -24,6 +24,13 @@ assert.match(client, /snapshot:\s*currentPayload/, "queued operations must retai
 assert.match(client, /apiSaveState\(sendPayload,\s*sendRevision,\s*sendPatch,\s*opId\)/, "client must send the persisted operation ID");
 assert.match(client, /status:\s*"synced"/, "client must acknowledge only confirmed operations");
 assert.match(client, /ladybirdNextQueuedOperation/, "client must resume pending operations");
+const cacheBlock = client.match(/function cacheStateLocally\\(\\)\\{([\\s\\S]*?)\\n\\}/);
+assert(cacheBlock, "local cache writer must exist");
+assert.match(cacheBlock[1], /publicState/, "local cache must store only public sign-in data");
+assert.doesNotMatch(cacheBlock[1], /Object\\.assign\\(\\{\\}, state|students|scores|users|attendance|fees/, "localStorage cache must not persist school records");
+assert.match(client, /School records stay locked until the server verifies your session/, "offline fallback must explicitly remain unauthenticated");
+assert.match(client, /students:\\[\\], scores:\\[\\], users:\\[\\]/, "offline fallback must initialize empty private collections");
+
 assert.match(client, /result\.replayed/, "client must handle server replay responses");
 assert.match(queue, /keyPath:\s*"opId"/, "IndexedDB queue must key records by operation ID");
 assert.match(queue, /userId:\s*identity\.userId/, "queue records must be user scoped");
