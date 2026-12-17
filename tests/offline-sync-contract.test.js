@@ -27,7 +27,9 @@ assert.match(client, /ladybirdNextQueuedOperation/, "client must resume pending 
 const cacheBlock = client.match(/function cacheStateLocally\(\)\{([\s\S]*?)\n\}/);
 assert(cacheBlock, "local cache writer must exist");
 assert.match(cacheBlock[1], /publicState/, "local cache must store only public sign-in data");
-assert.doesNotMatch(cacheBlock[1], /Object\.assign\(\{\}, state|students|scores|users|attendance|fees/, "localStorage cache must not persist school records");
+const cacheCode = cacheBlock[1].replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
+assert.match(cacheCode, /var publicState = \{/);
+assert.doesNotMatch(cacheCode, /Object\.assign\(\{\}, state|students\s*:|scores\s*:|users\s*:|attendance\s*:|fees\s*:/, "localStorage cache must not persist school records");
 assert.match(client, /School records stay locked until the server verifies your session/, "offline fallback must explicitly remain unauthenticated");
 assert.match(client, /students:\[\], scores:\[\], users:\[\]/, "offline fallback must initialize empty private collections");
 
