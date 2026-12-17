@@ -47,6 +47,42 @@ function termStateSlice(state, sessionId, termId) {
   });
   return result;
 }
+
+function archiveClassSummary(snapshot) {
+  const refs = snapshot.referenceData || {};
+  const scores = (snapshot.academic && snapshot.academic.scores) || [];
+  return (refs.classArms || []).map((ca) => ({
+    id: ca.id,
+    name: ca.name,
+    students: Array.from(new Set(scores.filter((x) => x.classArmId === ca.id).map((x) => x.studentId))).length
+  })).filter((ca) => ca.students > 0);
+}
+function sliceSnapshotForClass(snapshot, classArmId) {
+  const copy = JSON.parse(JSON.stringify(snapshot));
+  const academic = copy.academic || {};
+  const refs = copy.referenceData || {};
+  const scores = (academic.scores || []).filter((x) => x.classArmId === classArmId);
+  const studentIds = new Set(scores.map((x) => x.studentId));
+  refs.students = (refs.students || []).filter((x) => x.classArmId === classArmId || studentIds.has(x.id));
+  refs.classArms = (refs.classArms || []).filter((x) => x.id === classArmId);
+  academic.scores = scores;
+  academic.teacherAssignments = (academic.teacherAssignments || []).filter((x) => x.classArmId === classArmId);
+  academic.subjectProgress = Object.fromEntries(Object.entries(academic.subjectProgress || {}).filter(([k]) => k.includes(classArmId)));
+  academic.classSubjectStatus = Object.fromEntries(Object.entries(academic.classSubjectStatus || {}).filter(([k]) => k.includes(classArmId)));
+  academic.classApproval = Object.fromEntries(Object.entries(academic.classApproval || {}).filter(([k]) => k.includes(classArmId)));
+  ["studentComments", "domainScores", "attendance"].forEach((key) => {
+    academic[key] = Object.fromEntries(Object.entries(academic[key] || {}).filter(([k]) =>
+      Array.from(studentIds).some((id) => k.startsWith(id + "_"))
+    ));
+  });
+  // Financial ledgers and raw attendance remain available in the original
+  // tables; report-card printing only needs the compact academic snapshot.
+  delete copy.relational;
+  copy.academic = academic;
+  copy.referenceData = refs;
+  return copy;
+}
+
 async function loadRelationalHistory(client, sessionId, termId) {
   const registers = await client.query(
     "SELECT id, class_arm_id, att_date::text AS date, session_id, term_id, taken_by, taken_by_name, taken_at " +
@@ -102,7 +138,22 @@ exports.handler = async (event) => {
       if (id) {
         const r = await query("SELECT id, session_id, term_id, session_name, term_name, source_revision, archived_by_name, archived_at, record_counts, checksum, snapshot FROM term_archives WHERE id=$1 AND status='COMPLETE'", [id]);
         if (!r.rows.length) return out(404, { ok: false, error: "Archive not found." });
-        return out(200, { ok: true, archive: r.rows[0] });
+        const row = r.rows[0];
+        const meta = {
+          id: row.id, session_id: row.session_id, term_id: row.term_id,
+          session_name: row.session_name, term_name: row.term_name,
+          source_revision: row.source_revision, archived_by_name: row.archived_by_name,
+          archived_at: row.archived_at, record_counts: row.record_counts,
+          checksum: row.checksum
+        };
+        const q = event.queryStringParameters || {};
+        if (q.summary === "1") return out(200, { ok: true, archive: meta, classes: archiveClassSummary(row.snapshot) });
+        if (q.classArmId) {
+          const selected = (row.snapshot.referenceData.classArms || []).some((x) => x.id === q.classArmId);
+          if (!selected) return out(404, { ok: false, error: "Class not found in this archive." });
+          return out(200, { ok: true, archive: meta, snapshot: sliceSnapshotForClass(row.snapshot, q.classArmId) });
+        }
+        return out(200, { ok: true, archive: meta, message: "Request summary=1 or a classArmId to load only the required archive data." });
       }
       const r = await query("SELECT id, session_id, term_id, session_name, term_name, source_revision, archived_by_name, archived_at, record_counts, checksum, status FROM term_archives ORDER BY archived_at DESC");
       return out(200, { ok: true, archives: r.rows });
