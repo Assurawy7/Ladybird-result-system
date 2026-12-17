@@ -6,8 +6,12 @@ var _termArchiveRows = [];
 var _termArchivesLoaded = false;
 
 function renderTermArchivesPanel(){
+  var currentSessionIndex = (state.sessions || []).findIndex(function(x){return x.id===state.currentSessionId;});
+  var currentTerm = byId(state.terms, state.currentTermId);
   var options = (state.terms || []).filter(function(t){
-    return !(t.id === state.currentTermId && t.sessionId === state.currentSessionId);
+    var sessionIndex = (state.sessions || []).findIndex(function(x){return x.id===t.sessionId;});
+    return sessionIndex < currentSessionIndex ||
+      (t.sessionId===state.currentSessionId && currentTerm && t.order < currentTerm.order);
   }).map(function(t){
     var s = byId(state.sessions, t.sessionId);
     return '<option value="'+escapeHtml(t.sessionId+'::'+t.id)+'">'+escapeHtml((s?s.name:"")+' — '+t.name)+'</option>';
