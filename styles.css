@@ -906,8 +906,8 @@ th.sticky-col{background:linear-gradient(180deg,#F9FBFF 0%,#EDF2FA 100%);z-index
   .fees-actions .btn{flex:1 1 100%;}
 }
 /* receipt / printed report sheet (screen preview + paper) */
-.receipt-sheet{background:#fff;color:#14213d;font-family:Georgia,"Times New Roman",serif;padding:22px 26px;border:1px solid #c9d3e6;border-radius:6px;max-width:760px;margin:0 auto;position:relative;}
-.receipt-sheet .rcpt-head{display:flex;align-items:center;gap:16px;border-bottom:3px double #14213d;padding-bottom:12px;}
+.receipt-sheet{--receipt-accent:#14213d;background:#fff;color:#14213d;font-family:Georgia,"Times New Roman",serif;padding:22px 26px;border:1px solid var(--receipt-accent);border-radius:6px;max-width:760px;margin:0 auto;position:relative;}
+.receipt-sheet .rcpt-head{display:flex;align-items:center;gap:16px;border-bottom:3px double var(--receipt-accent);padding-bottom:12px;}
 .receipt-sheet .rcpt-logo{width:70px;height:70px;object-fit:contain;}
 .receipt-sheet .rcpt-school{font-size:22px;font-weight:700;letter-spacing:.02em;}
 .receipt-sheet .rcpt-motto{font-style:italic;font-size:13px;color:#4a5878;}
@@ -918,10 +918,13 @@ th.sticky-col{background:linear-gradient(180deg,#F9FBFF 0%,#EDF2FA 100%);z-index
 .receipt-sheet table{width:100%;border-collapse:collapse;font-size:13px;}
 .receipt-sheet .rcpt-info td{padding:5px 6px;border-bottom:1px dotted #b9c4dc;vertical-align:top;}
 .receipt-sheet .rcpt-info td:nth-child(odd){color:#4a5878;width:18%;}
-.receipt-sheet .rcpt-amount{display:flex;justify-content:space-between;align-items:baseline;background:#eef3fc;border:1px solid #c9d3e6;padding:10px 14px;margin:14px 0 4px;font-size:14px;}
+.receipt-sheet .rcpt-amount{display:flex;justify-content:space-between;align-items:baseline;background:#eef3fc;border:1px solid var(--receipt-accent);padding:10px 14px;margin:14px 0 4px;font-size:14px;}
 .receipt-sheet .rcpt-amount strong{font-size:26px;}
+.receipt-sheet.rcpt-compact{padding:14px 18px;}
+.receipt-sheet.rcpt-compact .rcpt-info td,.receipt-sheet.rcpt-compact .rcpt-items td{padding:3px 4px;}
+.receipt-sheet.rcpt-compact .rcpt-sign{margin-top:18px;}
 .receipt-sheet .rcpt-words{font-style:italic;font-size:13px;margin-bottom:12px;}
-.receipt-sheet .rcpt-items th{text-align:left;border-bottom:2px solid #14213d;padding:6px;}
+.receipt-sheet .rcpt-items th{text-align:left;border-bottom:2px solid var(--receipt-accent);padding:6px;}
 .receipt-sheet .rcpt-items td{padding:5px 6px;border-bottom:1px solid #e1e7f3;}
 .receipt-sheet .rcpt-items th.num,.receipt-sheet .rcpt-items td.num{text-align:right;}
 .receipt-sheet .rcpt-sum td{border-top:1px solid #14213d;}
