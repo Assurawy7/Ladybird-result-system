@@ -2,7 +2,9 @@ name: Slice 5 regression tests
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feature/slice-6-timetable-staff-comms, feature/slice-7-design-studio, feature/slice-8-operations-readiness]
+  push:
+    branches: [feature/slice-5-persistent-offline-sync, feature/slice-6-timetable-staff-comms, feature/slice-7-design-studio, feature/slice-8-operations-readiness]
 
 concurrency:
   group: slice5-${{ github.event.pull_request.head.ref || github.ref_name }}
