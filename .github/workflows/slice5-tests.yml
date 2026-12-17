@@ -48,7 +48,7 @@ jobs:
       - name: Run real-browser concurrency, offline sync and parent portal tests
         env:
           NODE_PATH: /tmp/ladybird-test-tools/node_modules
-        run: npm run test:sync && npm run test:offline-sync-browser && npm run test:portal
+        run: npm run test:print && npm run test:receipt && npm run test:sync && npm run test:offline-sync-browser && npm run test:portal
 
   postgres-timetable-migration:
     runs-on: ubuntu-latest
