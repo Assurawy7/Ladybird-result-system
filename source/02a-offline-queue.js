@@ -110,24 +110,39 @@ function ladybirdListQueuedOperations(){
 }
 
 function ladybirdUpdateQueuedOperation(opId, changes){
+  var identity = ladybirdSyncIdentity();
+  if (!identity) return Promise.resolve(false);
   return ladybirdSyncTransaction(["ops"], "readwrite", function(tx){
     var store = tx.objectStore("ops");
-    var req = store.get(opId);
-    req.onsuccess = function(){
-      if (!req.result) return;
-      var next = Object.assign({}, req.result, changes || {});
-      // Once the server confirms an operation, retain only its small audit
-      // metadata locally; large patches/snapshots are no longer needed.
-      if (next.status === "synced"){
-        delete next.payload;
-        delete next.snapshot;
-      }
-      store.put(next);
-    };
-    return true;
-  }).then(function(result){
-    if (typeof ladybirdRefreshSyncStatus === "function") ladybirdRefreshSyncStatus();
-    return result;
+    return new Promise(function(resolve,reject){
+      var req = store.get(opId);
+      req.onsuccess = function(){
+        var current = req.result;
+        // A late callback from a previous login must never mutate another
+        // user's or school's durable queue entry.
+        if (!current || current.userId !== identity.userId || current.tenantId !== identity.tenantId){
+          resolve(false);
+          return;
+        }
+        var next = Object.assign({}, current, changes || {});
+        // Ownership fields and operation identity are immutable.
+        next.opId = current.opId;
+        next.userId = current.userId;
+        next.tenantId = current.tenantId;
+        // Once the server confirms an operation, retain only its small audit
+        // metadata locally; large patches/snapshots are no longer needed.
+        if (next.status === "synced"){
+          delete next.payload;
+          delete next.snapshot;
+        }
+        store.put(next);
+        resolve(true);
+      };
+      req.onerror = function(){ reject(req.error || new Error("Could not update offline queue operation.")); };
+    });
+  }).then(function(updated){
+    if (updated && typeof ladybirdRefreshSyncStatus === "function") ladybirdRefreshSyncStatus();
+    return updated;
   });
 }
 

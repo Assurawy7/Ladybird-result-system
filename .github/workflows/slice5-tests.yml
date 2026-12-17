@@ -45,4 +45,4 @@ jobs:
           npm install --no-save --package-lock=false playwright
           npx playwright install --with-deps chromium
       - name: Run real-browser concurrency and rendering tests
-        run: npm run test:sync
+        run: npm run test:sync && npm run test:offline-sync-browser
