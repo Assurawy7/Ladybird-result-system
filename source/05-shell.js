@@ -206,7 +206,7 @@ var GLOBAL_ACTIONS = {
     if (typeof ladybirdGetSyncStatus !== "function") return;
     ladybirdGetSyncStatus().then(function(status){
       if (status.failed){
-        if (!window.confirm("Retry the oldest of " + status.failed + " failed offline save(s)? The original saved change and operation ID will be preserved. Retry remaining failures one at a time after this one syncs.")) return;
+        if (!window.confirm("Resume offline synchronization? There are " + status.failed + " failed save(s). Pending work is processed oldest-first; each retry preserves its original change and operation ID.")) return;
         return ladybirdRetryFailedOperations().then(function(){ toast("Retry started. Checking the school server…"); ladybirdRefreshSyncStatus(); });
       }
       if (status.pending){ _pendingSave = true; persistNow(); toast("Pending changes are being synchronized."); }
