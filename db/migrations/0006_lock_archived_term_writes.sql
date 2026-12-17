@@ -90,7 +90,7 @@ CREATE TRIGGER trg_archive_lock_attendance_registers
 
 DROP TRIGGER IF EXISTS trg_archive_lock_attendance_marks ON attendance_marks;
 CREATE TRIGGER trg_archive_lock_attendance_marks
-  BEFORE INSERT OR UPDATE ON attendance_marks
+  BEFORE INSERT OR UPDATE OR DELETE ON attendance_marks
   FOR EACH ROW EXECUTE FUNCTION ladybird_block_archived_term_write();
 
 DROP TRIGGER IF EXISTS trg_archive_lock_attendance_corrections ON attendance_corrections;
@@ -105,12 +105,12 @@ CREATE TRIGGER trg_archive_lock_invoice_items
 
 DROP TRIGGER IF EXISTS trg_archive_lock_fee_structures ON fee_structures;
 CREATE TRIGGER trg_archive_lock_fee_structures
-  BEFORE INSERT OR UPDATE ON fee_structures
+  BEFORE INSERT OR UPDATE OR DELETE ON fee_structures
   FOR EACH ROW EXECUTE FUNCTION ladybird_block_archived_term_write();
 
 DROP TRIGGER IF EXISTS trg_archive_lock_fee_structure_students ON fee_structure_students;
 CREATE TRIGGER trg_archive_lock_fee_structure_students
-  BEFORE INSERT ON fee_structure_students
+  BEFORE INSERT OR UPDATE OR DELETE ON fee_structure_students
   FOR EACH ROW EXECUTE FUNCTION ladybird_block_archived_term_write();
 
 DROP TRIGGER IF EXISTS trg_archive_lock_fee_structure_history ON fee_structure_history;
