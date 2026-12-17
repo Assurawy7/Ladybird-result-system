@@ -95,10 +95,15 @@ function printArchivedClass(archiveId){
     });
     try {
       state = merged;
-      var ids = (refs.students || []).filter(function(stu){
+      var classStudents = (refs.students || []).filter(function(stu){
         return stu.classArmId===ca.id || (academic.scores || []).some(function(sc){return sc.studentId===stu.id && sc.classArmId===ca.id;});
-      }).map(function(stu){return stu.id;});
-      if (!ids.length){ toast("No students were found for this class.", "error"); return; }
+      });
+      if (!classStudents.length){ toast("No students were found for this class.", "error"); return; }
+      var studentName = window.prompt("Enter a student name for one report card, or leave blank to print the whole class:", "");
+      if (studentName === null) return;
+      if (studentName.trim()) classStudents = classStudents.filter(function(stu){return String(stu.name||"").toLowerCase()===studentName.trim().toLowerCase();});
+      if (!classStudents.length){ toast("No matching student was found in this class.", "error"); return; }
+      var ids = classStudents.map(function(stu){return stu.id;});
       var html = ids.map(function(id){return generateReportCardHtml(id, ca.id, snap.session.id, snap.term.id);}).join("");
       var printArea = el("print-area");
       printArea.innerHTML = html;
