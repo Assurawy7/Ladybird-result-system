@@ -56,6 +56,9 @@ const fakeReq = (o) => Object.assign({ method: "GET", url: "/api/x", headers: {}
     router.resolveRoute("/api/health/extra") === null &&
     router.resolveRoute("/api/%2e%2e%2fhealth") === null &&
     router.resolveRoute("/", "../health") === null);
+  t("V14a timetable endpoint is registered for Vercel and Netlify", routes.indexOf("timetable") > -1 && router.resolveRoute("/api/timetable") === "timetable" && router.resolveRoute("/.netlify/functions/timetable") === "timetable");
+  const timetableSource = fs.readFileSync(path.join(ROOT, "source", "34-timetable.js"), "utf8");
+  t("V14b timetable UI uses the shared routed endpoint and exposes manager draft creation", timetableSource.includes("/.netlify/functions/timetable") && timetableSource.includes("saveTimetableDraft") && timetableSource.includes("publishTimetableDraft"));
   t("V14 every allowlisted Netlify handler loads", routes.every((n) => {
     try { return typeof require(path.join(ROOT, "netlify", "functions", n + ".js")).handler === "function"; }
     catch (e) { console.log("  load error", n, e.message); return false; }
