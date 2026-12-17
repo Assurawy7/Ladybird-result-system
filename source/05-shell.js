@@ -128,6 +128,13 @@ function renderShell(){
       '</div>'+
     '</div>'+
   '</header>'+
+  '<div class="mobile-term-bar">'+
+    '<label class="mobile-term-label" for="mobile-session-select">Academic Period</label>'+
+    '<div class="mobile-term-controls">'+
+      '<select id="mobile-session-select" class="pill-select mobile-term-select" data-action="change-session" aria-label="Academic session">'+sessionOptions+'</select>'+
+      '<select id="mobile-term-select" class="pill-select mobile-term-select" data-action="change-term" aria-label="Academic term">'+termOptions+'</select>'+
+    '</div>'+
+  '</div>'+
   '<div class="app-body">'+
     '<nav class="sidebar" id="sidebar">'+navHtml+'</nav>'+
     '<main class="content" id="view-content"></main>'+

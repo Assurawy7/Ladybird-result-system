@@ -19,6 +19,7 @@ let txState = null;
     return { query: q, withTransaction: async (fn) => fn({ query: async (sql, p) => {
       if (/SELECT revision, updated_at FROM school_state/.test(sql)) return { rows: [{ revision: DB.revision, updated_at: "u" + DB.revision }] };
       if (/SELECT state FROM school_state/.test(sql)) return { rows: [{ state: JSON.parse(JSON.stringify(DB.state)) }] };
+      if (/FROM term_archives/.test(sql)) return { rows: [] }; // no archived terms in this admission test
       if (/UPDATE school_state/.test(sql)) { DB.state = JSON.parse(p[0]); DB.revision = p[1]; return { rows: [{ updated_at: "u" + DB.revision }] }; }
       throw new Error("unmocked tx SQL " + sql.slice(0, 60)); } }) };
   }

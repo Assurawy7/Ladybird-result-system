@@ -8,6 +8,7 @@ const DB = { state: null, revision: 1, hasTable: true, parents: {}, notifs: [], 
   if (rq === "./_auth") return { getAuthedUser: async () => ({ user: { id: "pn", role: "PRINCIPAL", username: "pn", name: "Prin" } }) };
   if (rq === "./_db") return { query: async () => ({ rows: [] }), withTransaction: async (fn) => fn({ query: async (sql, p) => {
       DB.queries.push(sql.slice(0, 40));
+      if (/FROM term_archives/.test(sql)) return { rows: [] }; // no archived terms in this publish-notify simulation
       if (/SELECT revision, updated_at FROM school_state/.test(sql)) return { rows: [{ revision: DB.revision, updated_at: "u" + DB.revision }] };
       if (/SELECT state FROM school_state/.test(sql)) return { rows: [{ state: JSON.parse(JSON.stringify(DB.state)) }] };
       if (/to_regclass\('public.portal_notifications'\)/.test(sql)) return { rows: [{ t: DB.hasTable ? "portal_notifications" : null }] };
