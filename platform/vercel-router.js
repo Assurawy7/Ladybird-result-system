@@ -18,7 +18,8 @@ const HANDLERS = Object.freeze({
   "portal-api": require("../netlify/functions/portal-api.js").handler,
   "portal-auth": require("../netlify/functions/portal-auth.js").handler,
   "state-get": require("../netlify/functions/state-get.js").handler,
-  "state-save": require("../netlify/functions/state-save.js").handler
+  "state-save": require("../netlify/functions/state-save.js").handler,
+  "term-archives": require("../netlify/functions/term-archives.js").handler
 });
 
 const ROUTES = HANDLERS;
