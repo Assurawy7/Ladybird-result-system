@@ -23,7 +23,7 @@ function loadTimetable(){
 }
 function loadTimetableDrafts(){
   fetch("/.netlify/functions/timetable?action=drafts",{credentials:"same-origin"}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load drafts.");return j;});})
-  .then(function(j){var el=document.getElementById("tt-drafts");if(!el)return;el.innerHTML=(j.drafts||[]).map(function(d){return '<div class="list-row"><strong>'+escapeHtml(d.title)+'</strong><span>'+d.slots+' periods</span><button class="btn btn-secondary btn-sm" onclick="editTimetableDraft(\\''+escapeHtml(d.id)+'\\')">Edit</button> <button class="btn btn-primary btn-sm" onclick="publishTimetableDraft(\\''+escapeHtml(d.id)+'\\')">Publish</button></div>';}).join("")||'<p class="muted">No draft timetables.</p>';})
+  .then(function(j){var el=document.getElementById("tt-drafts");if(!el)return;el.innerHTML=(j.drafts||[]).map(function(d){return '<div class="list-row"><strong>'+escapeHtml(d.title)+'</strong><span>'+d.slots+' periods</span><button class="btn btn-secondary btn-sm" onclick="editTimetableDraft(&quot;'+escapeHtml(d.id)+'&quot;)">Edit</button> <button class="btn btn-primary btn-sm" onclick="publishTimetableDraft(&quot;'+escapeHtml(d.id)+'&quot;)">Publish</button></div>';}).join("")||'<p class="muted">No draft timetables.</p>';})
   .catch(function(e){toast(e.message||"Could not load drafts.","error");});
 }
 function publishTimetableDraft(id){
