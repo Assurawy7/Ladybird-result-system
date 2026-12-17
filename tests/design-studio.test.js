@@ -54,7 +54,12 @@ assert.strictEqual(context.ladybirdDashboardWidgetVisible("ADMIN","grades"),fals
 assert.strictEqual(context.ladybirdDashboardWidgetVisible("PROPRIETOR","staff"),false);
 assert.strictEqual(context.ladybirdDashboardWidgetVisible("ACCOUNTANT","classes"),false);
 assert.strictEqual(context.ladybirdDashboardWidgetVisible("ADMIN","completion"),true);
-console.log("Design Studio tests: 15 passed.");
+const designerHtml=context.renderLadybirdDashboardDesigner();
+assert.ok(designerHtml.includes('data-dashboard-role="TEACHER"')&&designerHtml.includes('data-dashboard-widget="workspace"'),"teacher widget controls render");
+assert.ok(designerHtml.includes('data-dashboard-role="ADMIN"')&&designerHtml.includes('data-dashboard-widget="grades"'),"admin widget controls render");
+assert.ok(designerHtml.includes('data-dashboard-role="PROPRIETOR"')&&designerHtml.includes('data-dashboard-widget="staff"'),"proprietor widget controls render");
+assert.ok(designerHtml.includes('data-dashboard-role="ACCOUNTANT"')&&designerHtml.includes('data-dashboard-widget="classes"'),"accountant widget controls render");
+console.log("Design Studio tests: 19 passed.");
 
 assert.deepStrictEqual(JSON.parse(JSON.stringify(context.normalizeLadybirdReceiptDesign({accent:"url(javascript:alert(1))",density:"huge",showMotto:0,showContact:false}))),{accent:"#2150BE",density:"standard",showMotto:true,showContact:false});
 console.log("Receipt design normalization tests: 1 passed.");
