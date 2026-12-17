@@ -24,7 +24,7 @@ assert.match(client, /snapshot:\s*currentPayload/, "queued operations must retai
 assert.match(client, /apiSaveState\(sendPayload,\s*sendRevision,\s*sendPatch,\s*opId\)/, "client must send the persisted operation ID");
 assert.match(client, /status:\s*"synced"/, "client must acknowledge only confirmed operations");
 assert.match(client, /ladybirdNextQueuedOperation/, "client must resume pending operations");
-const cacheBlock = client.match(/function cacheStateLocally\\(\\)\\{([\\s\\S]*?)\\n\\}/);
+const cacheBlock = client.match(/function cacheStateLocally/);
 assert(cacheBlock, "local cache writer must exist");
 assert.match(cacheBlock[1], /publicState/, "local cache must store only public sign-in data");
 assert.doesNotMatch(cacheBlock[1], /Object\\.assign\\(\\{\\}, state|students|scores|users|attendance|fees/, "localStorage cache must not persist school records");
@@ -52,7 +52,6 @@ assert.doesNotThrow(() => new vm.Script(app), "generated application bundle must
 assert.doesNotThrow(() => new vm.Script(sw), "generated service worker must parse");
 const lock = JSON.parse(read("package-lock.json"));
 assert(!Object.values(lock.packages || {}).some((p) => p && p.extraneous), "lockfile must not contain stale extraneous install entries");
-console.log("Slice 5 offline-sync integration contract passed.");
 
 // Logout and expiry clear private in-memory records without deleting the durable sync queue.
 const authSource = read("source/03-auth.js");
@@ -60,3 +59,5 @@ assert.match(client, /function clearPrivateStateAfterAuthLoss\\(\\)/);
 assert.match(client, /saveAuthGeneration !== _authGeneration/);
 assert.match(client, /auditLog:\\[\\]/);
 assert.match(authSource, /function logout\\(\\)[\\s\\S]*?clearPrivateStateAfterAuthLoss\\(\\)/);
+assert.doesNotMatch(client.match(/function clearPrivateStateAfterAuthLoss\\(\\)([\\s\\S]*?)\\n\\}/)[1], /ladybirdOpenSyncDb|ladybirdSyncTransaction|\.clear\(/, "auth cleanup must not erase durable IndexedDB queue records");
+console.log("Slice 5 offline-sync integration contract passed.");

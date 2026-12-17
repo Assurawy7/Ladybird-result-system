@@ -821,6 +821,12 @@ function persistNow(){
     }
   }).catch(function(err){
     _saveInFlight = false;
+    if (saveAuthGeneration !== _authGeneration){
+      // The old request finished after logout/expiry. Do not schedule retries
+      // or surface its private error under the signed-out screen.
+      if (state && state.currentUser && _pendingSave){ _pendingSave = false; persistNow(); }
+      return;
+    }
     console.error("Save failed", err);
     if (queuedOperation && typeof ladybirdUpdateQueuedOperation === "function"){
       ladybirdUpdateQueuedOperation(queuedOperation.opId, { status:"retry", attempts:(queuedOperation.attempts||0)+1, lastError:err.message || "Network or local storage failure." }).catch(function(){});
