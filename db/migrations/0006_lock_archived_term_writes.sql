@@ -28,10 +28,16 @@ BEGIN
     v_register_id := COALESCE(NEW.register_id, OLD.register_id);
     SELECT session_id, term_id INTO v_session_id, v_term_id
       FROM attendance_registers WHERE id = v_register_id;
-  ELSIF TG_TABLE_NAME = 'adjustments' THEN
+  ELSIF TG_TABLE_NAME = 'adjustments' OR TG_TABLE_NAME = 'invoice_items' THEN
     v_invoice_id := COALESCE(NEW.invoice_id, OLD.invoice_id);
     SELECT session_id, term_id INTO v_session_id, v_term_id
       FROM invoices WHERE id = v_invoice_id;
+  ELSIF TG_TABLE_NAME = 'fee_structures' THEN
+    v_session_id := COALESCE(NEW.session_id, OLD.session_id);
+    v_term_id := COALESCE(NEW.term_id, OLD.term_id);
+  ELSIF TG_TABLE_NAME = 'fee_structure_students' OR TG_TABLE_NAME = 'fee_structure_history' THEN
+    SELECT session_id, term_id INTO v_session_id, v_term_id
+      FROM fee_structures WHERE id = COALESCE(NEW.fee_id, OLD.fee_id);
   ELSIF TG_TABLE_NAME = 'payments' THEN
     v_invoice_id := COALESCE(NEW.invoice_id, OLD.invoice_id);
     SELECT session_id, term_id INTO v_session_id, v_term_id
@@ -83,4 +89,24 @@ CREATE TRIGGER trg_archive_lock_attendance_marks
 DROP TRIGGER IF EXISTS trg_archive_lock_attendance_corrections ON attendance_corrections;
 CREATE TRIGGER trg_archive_lock_attendance_corrections
   BEFORE INSERT ON attendance_corrections
+  FOR EACH ROW EXECUTE FUNCTION ladybird_block_archived_term_write();
+
+DROP TRIGGER IF EXISTS trg_archive_lock_invoice_items ON invoice_items;
+CREATE TRIGGER trg_archive_lock_invoice_items
+  BEFORE INSERT ON invoice_items
+  FOR EACH ROW EXECUTE FUNCTION ladybird_block_archived_term_write();
+
+DROP TRIGGER IF EXISTS trg_archive_lock_fee_structures ON fee_structures;
+CREATE TRIGGER trg_archive_lock_fee_structures
+  BEFORE INSERT OR UPDATE ON fee_structures
+  FOR EACH ROW EXECUTE FUNCTION ladybird_block_archived_term_write();
+
+DROP TRIGGER IF EXISTS trg_archive_lock_fee_structure_students ON fee_structure_students;
+CREATE TRIGGER trg_archive_lock_fee_structure_students
+  BEFORE INSERT ON fee_structure_students
+  FOR EACH ROW EXECUTE FUNCTION ladybird_block_archived_term_write();
+
+DROP TRIGGER IF EXISTS trg_archive_lock_fee_structure_history ON fee_structure_history;
+CREATE TRIGGER trg_archive_lock_fee_structure_history
+  BEFORE INSERT ON fee_structure_history
   FOR EACH ROW EXECUTE FUNCTION ladybird_block_archived_term_write();
