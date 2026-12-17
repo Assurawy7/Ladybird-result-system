@@ -38,6 +38,7 @@ function publishTimetableDraft(id){
 /* Manager-only timetable draft editor. The server revalidates every selected
    class, subject, teacher assignment and clash before storing the draft. */
 function renderTimetableManager(){
+  setTimeout(function(){var root=document.getElementById("tt-editor-rows");if(root&&!root.children.length)addTimetableEditorRow();},0);
   return '<div class="card"><div class="card-header"><h3>Create timetable draft</h3><span class="muted">Drafts are private until published</span></div>'+
     '<label>Timetable title<input id="tt-title" class="form-control" maxlength="100" value="School timetable"></label>'+
     '<div id="tt-editor-rows"></div>'+
