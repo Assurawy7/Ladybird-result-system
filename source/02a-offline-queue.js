@@ -193,11 +193,8 @@ function ladybirdRetryFailedOperations(){
     var store = tx.objectStore("ops");
     var req = store.index("by_user_tenant").getAll([identity.userId,identity.tenantId]);
     req.onsuccess = function(){
-      (req.result || []).filter(function(op){ return op.status==="failed"; }).forEach(function(op){
-        op.status="retry";
-        op.lastError=null;
-        store.put(op);
-      });
+      var oldest = (req.result || []).filter(function(op){ return op.status==="failed"; }).sort(function(a,b){ return a.createdAt-b.createdAt; })[0];
+      if (oldest){ oldest.status="retry"; oldest.lastError=null; store.put(oldest); }
     };
     return true;
   }).then(function(){
