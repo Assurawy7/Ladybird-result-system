@@ -41,24 +41,40 @@ async function saveDraft(actor, input) {
   if (!Array.isArray(input.slots) || input.slots.length > 500) throw bad("Provide no more than 500 timetable periods.");
   return withTransaction(async c=>{
     const r = await refs(c.query.bind(c));
-  const classIds = new Set(r.classes.map(x=>x.id)), subjectIds = new Set(r.subjects.map(x=>x.id));
-  const userMap = new Map(r.users.filter(x=>x.active && x.role==="TEACHER").map(x=>[x.id,x]));
-  const seen = new Set(), normalized = input.slots.map((x,i)=>{
-    const day=Number(x.dayOfWeek), period=Number(x.periodNo), start=clean(x.startsAt,5), end=clean(x.endsAt,5);
-    if (!Number.isInteger(day)||day<1||day>7||!Number.isInteger(period)||period<1||period>20||!timeOk(start)||!timeOk(end)||end<=start) throw bad("Check the day, period and time for row "+(i+1)+".");
-    if (!classIds.has(x.classArmId)||!subjectIds.has(x.subjectId)||!userMap.has(x.teacherId)) throw bad("A class, subject or active teacher in row "+(i+1)+" is invalid.");
-    if (!r.ta.some(a=>a.active && a.teacherId===x.teacherId && a.subjectId===x.subjectId && a.classArmId===x.classArmId)) throw bad("The teacher is not assigned to that subject and class (row "+(i+1)+").");
-    const room=clean(x.room,40);
-    const keys=[["class",x.classArmId],["teacher",x.teacherId],...(room?[["room",room.toLowerCase()]]:[])].map(a=>a[0]+":"+a[1]+":"+day+":"+period);
-    for(const k of keys){if(seen.has(k)) throw new FeesError(409,"There is a class, teacher or room clash in period "+period+".","TIMETABLE_CLASH");seen.add(k);}
-    return {id:clean(x.id,80)||"ts_"+i+"_"+Date.now().toString(36),day,period,start,end,classArmId:x.classArmId,subjectId:x.subjectId,teacherId:x.teacherId,room:room||null};
-  });
-    const id="tt_"+require("crypto").randomBytes(10).toString("hex");
-    await c.query("INSERT INTO tt_versions(id,status,created_by,title) VALUES($1,'DRAFT',$2,$3)",[id,actor.id,title]);
+    const classIds = new Set(r.classes.map(x=>x.id)), subjectIds = new Set(r.subjects.map(x=>x.id));
+    const userMap = new Map(r.users.filter(x=>x.active && x.role==="TEACHER").map(x=>[x.id,x]));
+    const seen = new Set(), normalized = input.slots.map((x,i)=>{
+      const day=Number(x.dayOfWeek), period=Number(x.periodNo), start=clean(x.startsAt,5), end=clean(x.endsAt,5);
+      if (!Number.isInteger(day)||day<1||day>7||!Number.isInteger(period)||period<1||period>20||!timeOk(start)||!timeOk(end)||end<=start) throw bad("Check the day, period and time for row "+(i+1)+".");
+      if (!classIds.has(x.classArmId)||!subjectIds.has(x.subjectId)||!userMap.has(x.teacherId)) throw bad("A class, subject or active teacher in row "+(i+1)+" is invalid.");
+      if (!r.ta.some(a=>a.active && a.teacherId===x.teacherId && a.subjectId===x.subjectId && a.classArmId===x.classArmId)) throw bad("The teacher is not assigned to that subject and class (row "+(i+1)+").");
+      const room=clean(x.room,40);
+      const keys=[["class",x.classArmId],["teacher",x.teacherId],...(room?[["room",room.toLowerCase()]]:[])].map(a=>a[0]+":"+a[1]+":"+day+":"+period);
+      for(const k of keys){if(seen.has(k)) throw new FeesError(409,"There is a class, teacher or room clash in period "+period+".","TIMETABLE_CLASH");seen.add(k);}
+      return {id:clean(x.id,80)||"ts_"+require("crypto").randomBytes(10).toString("hex"),day,period,start,end,classArmId:x.classArmId,subjectId:x.subjectId,teacherId:x.teacherId,room:room||null};
+    });
+    let id=input.versionId?clean(input.versionId,100):"tt_"+require("crypto").randomBytes(10).toString("hex");
+    if(input.versionId){
+      const v=await c.query("SELECT id,status FROM tt_versions WHERE id=$1 FOR UPDATE",[id]);
+      if(!v.rows.length) throw new FeesError(404,"Draft timetable not found.","NOT_FOUND");
+      if(v.rows[0].status!=="DRAFT") throw new FeesError(409,"Only a draft timetable can be edited.","NOT_DRAFT");
+      await c.query("DELETE FROM tt_slots WHERE version_id=$1",[id]);
+      await c.query("UPDATE tt_versions SET title=$2 WHERE id=$1",[id,title]);
+    } else {
+      await c.query("INSERT INTO tt_versions(id,status,created_by,title) VALUES($1,'DRAFT',$2,$3)",[id,actor.id,title]);
+    }
     for(const x of normalized) await c.query("INSERT INTO tt_slots(id,version_id,day_of_week,period_no,starts_at,ends_at,class_arm_id,subject_id,teacher_id,room) VALUES($1,$2,$3,$4,$5::time,$6::time,$7,$8,$9,$10)",[x.id,id,x.day,x.period,x.start,x.end,x.classArmId,x.subjectId,x.teacherId,x.room]);
-    await c.query("INSERT INTO audit_events(actor_id,actor_role,category,action,subject,details) VALUES($1,$2,'TIMETABLE','DRAFT_CREATED',$3,$4::jsonb)",[actor.id,actor.role,id,JSON.stringify({slots:normalized.length})]);
+    await c.query("INSERT INTO audit_events(actor_id,actor_role,category,action,subject,details) VALUES($1,$2,'TIMETABLE',$3,$4,$5::jsonb)",[actor.id,actor.role,input.versionId?"DRAFT_UPDATED":"DRAFT_CREATED",id,JSON.stringify({slots:normalized.length})]);
     return {versionId:id,status:"DRAFT",slots:normalized.length};
   });
+}
+async function getDraft(actor, versionId) {
+  if(!MANAGERS.includes(actor.role)) throw forbidden();
+  const v=await query("SELECT id,title,status,created_at FROM tt_versions WHERE id=$1",[clean(versionId,100)]);
+  if(!v.rows.length) throw new FeesError(404,"Draft timetable not found.","NOT_FOUND");
+  if(v.rows[0].status!=="DRAFT") throw new FeesError(409,"Only draft timetables can be edited.","NOT_DRAFT");
+  const r=await query("SELECT id,day_of_week,period_no,starts_at::text,ends_at::text,class_arm_id,subject_id,teacher_id,room FROM tt_slots WHERE version_id=$1 ORDER BY day_of_week,period_no,class_arm_id",[versionId]);
+  return {draft:v.rows[0],slots:r.rows.map(mapSlot)};
 }
 async function publish(actor,input) {
   if (!MANAGERS.includes(actor.role)) throw forbidden();
@@ -79,4 +95,4 @@ async function listDrafts(actor) {
   const r=await query("SELECT v.id,v.title,v.status,v.created_at,count(s.id)::int AS slots FROM tt_versions v LEFT JOIN tt_slots s ON s.version_id=v.id WHERE v.status='DRAFT' GROUP BY v.id ORDER BY v.created_at DESC");
   return {drafts:r.rows};
 }
-module.exports={getTimetable,saveDraft,publish,listDrafts};
+module.exports={getTimetable,saveDraft,getDraft,publish,listDrafts};
