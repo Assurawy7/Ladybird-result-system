@@ -687,11 +687,8 @@ function persistNow(){
     // local acknowledgement fails, replay is still safe because the server
     // returns the stored response for this exact operation ID.
     if (queuedOperation && typeof ladybirdUpdateQueuedOperation === "function"){
-      try {
-        await ladybirdUpdateQueuedOperation(queuedOperation.opId, { status:"synced", syncedAt:Date.now(), lastError:null });
-      } catch(ackError) {
-        console.error("Could not acknowledge local sync queue item; safe replay will recover it.", ackError);
-      }
+      ladybirdUpdateQueuedOperation(queuedOperation.opId, { status:"synced", syncedAt:Date.now(), lastError:null })
+        .catch(function(ackError){ console.error("Could not acknowledge local sync queue item; safe replay will recover it.", ackError); });
     }
 
     var newerLocalEdits = _editedDuringFlight || !!saveTimer;
