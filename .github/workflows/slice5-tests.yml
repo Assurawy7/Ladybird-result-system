@@ -43,7 +43,7 @@ jobs:
           npm install --no-save --package-lock=false playwright
           npx playwright install --with-deps chromium
       - name: Run real-browser concurrency and rendering tests
-        run: npm run test:sync && npm run test:offline-sync-browser
+        run: npm run test:sync && npm run test:offline-sync-browser && npm run test:portal
 
   postgres-timetable-migration:
     runs-on: ubuntu-latest
