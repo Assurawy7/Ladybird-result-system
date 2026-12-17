@@ -14,6 +14,7 @@ const GET = {
   fees: (s, a, q) => s.fees(a, q.studentId),
   receipt: (s, a, q) => s.receipt(a, q.id),
   attendance: (s, a, q) => s.attendance(a, q.studentId, { from: q.from, to: q.to }),
+  timetable: (s, a, q) => s.timetable(a, q.studentId),
   announcements: (s, a) => s.announcements(a),
   notifications: (s, a) => s.notifications(a),
 };
