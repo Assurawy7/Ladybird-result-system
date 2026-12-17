@@ -16,15 +16,12 @@ function isManager(auth) {
 }
 function termStateSlice(state, sessionId, termId) {
   const result = {};
-  const arrays = ["scores", "teacherAssignments", "studentComments", "domainScores", "attendance"];
-  arrays.forEach((key) => {
+  ["scores", "teacherAssignments"].forEach((key) => {
     const rows = Array.isArray(state[key]) ? state[key] : [];
-    result[key] = rows.filter((row) =>
-      row && row.termId === termId &&
-      (!row.sessionId || row.sessionId === sessionId)
-    );
+    result[key] = rows.filter((row) => row && row.termId === termId &&
+      (!row.sessionId || row.sessionId === sessionId));
   });
-  ["subjectProgress", "classSubjectStatus", "classApproval"].forEach((key) => {
+  ["subjectProgress", "classSubjectStatus", "classApproval", "studentComments", "domainScores", "attendance"].forEach((key) => {
     const source = state[key] && typeof state[key] === "object" ? state[key] : {};
     result[key] = {};
     Object.keys(source).forEach((k) => {
@@ -126,8 +123,9 @@ exports.handler = async (event) => {
       const counts = Object.assign({}, relational.counts, {
         scores: academic.scores.length,
         teacherAssignments: academic.teacherAssignments.length,
-        studentComments: academic.studentComments.length,
-        domainScores: academic.domainScores.length,
+        studentComments: Object.keys(academic.studentComments).length,
+        domainScores: Object.keys(academic.domainScores).length,
+        attendanceSummaries: Object.keys(academic.attendance).length,
       });
       const serialized = JSON.stringify(snapshot);
       const checksum = crypto.createHash("sha256").update(serialized).digest("hex");
@@ -137,11 +135,28 @@ exports.handler = async (event) => {
         "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11::jsonb,'COMPLETE')",
         [id, session.id, term.id, session.name, term.name, Number(locked.rows[0].revision), auth.user.id, auth.user.name || auth.user.username || "", JSON.stringify(counts), checksum, serialized]
       );
+      // Remove this term's historical data from the frequently-polled document only
+      // after the immutable snapshot and relational history have been captured.
+      const active = JSON.parse(JSON.stringify(state));
+      ["scores", "teacherAssignments"].forEach((key) => {
+        active[key] = (active[key] || []).filter((row) => !(row && row.termId === term.id &&
+          (!row.sessionId || row.sessionId === session.id)));
+      });
+      ["subjectProgress", "classSubjectStatus", "classApproval", "studentComments", "domainScores", "attendance"].forEach((key) => {
+        const map = active[key] && typeof active[key] === "object" ? active[key] : {};
+        Object.keys(map).forEach((k) => { if (k.includes(term.id)) delete map[k]; });
+        active[key] = map;
+      });
+      const nextRevision = Number(locked.rows[0].revision) + 1;
+      await client.query(
+        "UPDATE school_state SET state=$1::jsonb, revision=$2, updated_at=NOW(), updated_by=$3 WHERE id=1",
+        [JSON.stringify(active), nextRevision, auth.user.username || auth.user.id]
+      );
       await client.query(
         "INSERT INTO audit_events (actor_id, actor_role, category, action, subject, details) VALUES ($1,$2,'ACADEMIC','TERM_ARCHIVED',$3,$4::jsonb)",
         [auth.user.id, auth.user.role, id, JSON.stringify({ sessionId: session.id, termId: term.id, counts, checksum })]
       );
-      return { id, sessionName: session.name, termName: term.name, counts, checksum, sourceRevision: Number(locked.rows[0].revision) };
+      return { id, sessionName: session.name, termName: term.name, counts, checksum, sourceRevision: Number(locked.rows[0].revision), revision: nextRevision };
     });
     return out(201, { ok: true, archive: created });
   } catch (err) {
