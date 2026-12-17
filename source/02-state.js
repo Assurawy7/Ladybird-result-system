@@ -658,6 +658,17 @@ function persistNow(){
     if (!shouldSend) return null;
     return apiSaveState(sendPayload, sendRevision, sendPatch, opId);
   }).then(function(result){
+    if (!result || !result.ok || !result.replayed) return result;
+    // A previous request may have committed while its response was lost.
+    // The ledger intentionally stores a compact response, so fetch the
+    // authoritative current school state before advancing the local baseline.
+    return apiGetState(-1).then(function(fresh){
+      if (!fresh || !fresh.ok || !fresh.state) throw new Error("The saved operation was replayed, but the latest school state could not be refreshed. It remains queued for safe retry.");
+      result._replayState = fresh.state;
+      result._replayRevision = fresh.revision;
+      return result;
+    });
+  }).then(function(result){
     if (!result) return;
     _saveInFlight = false;
     if (!result.ok){
@@ -693,6 +704,17 @@ function persistNow(){
 
     var newerLocalEdits = _editedDuringFlight || !!saveTimer;
     if (result.notice) toast(result.notice, "warn");
+    if (result._replayState){
+      // The server already committed this exact operation before the client
+      // restarted/retried. Advance the baseline to the authoritative state,
+      // then save any edits made after the queued snapshot as a new delta.
+      _lastKnownRev = result._replayRevision;
+      _serverBase = deltaClone(result._replayState);
+      if (deltaBuild(_serverBase, currentPayload)) newerLocalEdits = true;
+      result.revision = result._replayRevision;
+      result.state = result._replayState;
+      result.merged = true;
+    }
 
     if (!result.merged){
       _lastKnownRev = result.revision;
