@@ -10,7 +10,8 @@ exports.handler=async event=>{
   const actor={id:auth.user.id,role:auth.user.role,name:auth.user.name||auth.user.username||""};
   if(event.httpMethod==="GET"){
    const q=event.queryStringParameters||{};
-   if(q.action==="drafts")return out(200,Object.assign({ok:true},await T.listDrafts(actor)));\n   if(q.action==="draft"&&q.id)return out(200,Object.assign({ok:true},await T.getDraft(actor,q.id)));
+   if(q.action==="drafts")return out(200,Object.assign({ok:true},await T.listDrafts(actor)));
+   if(q.action==="draft"&&q.id)return out(200,Object.assign({ok:true},await T.getDraft(actor,q.id)));
    return out(200,Object.assign({ok:true},await T.getTimetable(actor)));
   }
   if(event.httpMethod==="POST"){
