@@ -7,7 +7,7 @@ on:
     branches: [feature/slice-5-persistent-offline-sync]
 
 concurrency:
-  group: slice5-${{ github.ref }}
+  group: slice5-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
