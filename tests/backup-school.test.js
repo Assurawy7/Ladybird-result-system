@@ -1,0 +1,12 @@
+"use strict";
+const assert=require("assert");
+const {parseDatabaseUrl}=require("../scripts/backup-school");
+const parsed=parseDatabaseUrl("postgresql://school_user:very-secret@db.example.test:5432/ladybird?sslmode=require");
+assert.strictEqual(parsed.host,"db.example.test");
+assert.strictEqual(parsed.database,"ladybird");
+assert.strictEqual(parsed.env.PGPASSWORD,"very-secret");
+assert.ok(!JSON.stringify({host:parsed.host,database:parsed.database}).includes("very-secret"));
+assert.strictEqual(parsed.env.PGSSLMODE,"require");
+assert.throws(()=>parseDatabaseUrl("https://example.test/db"),/PostgreSQL URL/);
+assert.throws(()=>parseDatabaseUrl("postgresql://db.example.test"),/host and database/);
+console.log("Backup safety tests: 7 passed.");
