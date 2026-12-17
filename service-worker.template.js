@@ -34,7 +34,7 @@ function ladybirdWorkerHasPendingSync(){
       var req = tx.objectStore("ops").getAll();
       req.onsuccess = function(){
         var pending = (req.result || []).some(function(op){
-          return op && (op.status === "queued" || op.status === "retry" || op.status === "sending");
+          return op && (op.status === "queued" || op.status === "retry" || op.status === "sending" || op.status === "failed");
         });
         db.close();
         resolve(pending);
