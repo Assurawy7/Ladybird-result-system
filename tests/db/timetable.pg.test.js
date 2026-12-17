@@ -10,7 +10,7 @@ if(!url)refuse("TEST_DATABASE_URL is required.");
 if(process.env.DATABASE_URL)refuse("DATABASE_URL must be unset.");
 let parsed;try{parsed=new URL(url);}catch(_){refuse("Invalid TEST_DATABASE_URL.");}
 if(!["localhost","127.0.0.1","::1"].includes(parsed.hostname))refuse("Only localhost PostgreSQL is allowed.");
-if(decodeURIComponent(parsed.pathname.replace(/^\\//,""))!=="ladybird_sync_test")refuse("Database must be ladybird_sync_test.");
+if(decodeURIComponent(parsed.pathname.slice(1))!=="ladybird_sync_test")refuse("Database must be ladybird_sync_test.");
 if(!["postgres:","postgresql:"].includes(parsed.protocol))refuse("PostgreSQL URL required.");
 const pool=new Pool({connectionString:url,max:2});
 const migration=fs.readFileSync(path.join(__dirname,"../../db/migrations/0009_timetable_versions_and_slots.sql"),"utf8");
