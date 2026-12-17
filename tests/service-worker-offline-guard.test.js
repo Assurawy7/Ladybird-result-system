@@ -10,7 +10,7 @@ function workerWithChecks(checks){
  const self={addEventListener:(name,fn)=>{handlers[name]=fn;},skipWaiting:async()=>{skipped++;},clients:{claim:async()=>{claimed++;}}};
  const caches={
   open:async()=>{opened++;return {put:async()=>{puts++;}};},
-  keys:async()=>["old-school-cache","new-school-cache"],
+  keys:async()=>["old-school-cache","ladybird-school-__CACHE_VERSION__"],
   delete:async name=>{deleted.push(name);return true;}
  };
  const context={self,caches,Request:function(url,options){this.url=url;this.options=options;},fetch:async()=>({ok:true,clone(){return this;}})};
