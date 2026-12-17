@@ -69,7 +69,7 @@ function renderSessionsSettings(){
       '<p class="muted small">"Next Term Begins" prints on report cards.</p>'+
       '<div class="table-wrap"><table class="data-table"><thead><tr><th>Term</th><th>Order</th><th>Next Term Begins</th><th></th></tr></thead><tbody>'+termRows+'</tbody></table></div>'+
     '</div>'+
-  '</div>';
+  '</div>' + renderTermArchivesPanel();
 }
 function addSession(){
   var name = el("new-session-name").value.trim();
