@@ -38,11 +38,14 @@ jobs:
           cache: npm
       - name: Install project dependencies
         run: npm ci
-      - name: Install Playwright Chromium
+      - name: Install isolated Playwright and PDF test tools
         run: |
-          npm install --no-save --package-lock=false playwright pdf-lib
-          npx playwright install --with-deps chromium
-      - name: Run real-browser concurrency and rendering tests
+          mkdir -p /tmp/ladybird-test-tools
+          npm install --prefix /tmp/ladybird-test-tools playwright pdf-lib
+          /tmp/ladybird-test-tools/node_modules/.bin/playwright install --with-deps chromium
+      - name: Run real-browser concurrency, offline sync and parent portal tests
+        env:
+          NODE_PATH: /tmp/ladybird-test-tools/node_modules
         run: npm run test:sync && npm run test:offline-sync-browser && npm run test:portal
 
   postgres-timetable-migration:
