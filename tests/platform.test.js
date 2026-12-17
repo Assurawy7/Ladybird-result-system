@@ -40,30 +40,47 @@ const fakeReq = (o) => Object.assign({ method: "GET", url: "/api/x", headers: {}
   stream.emit("data", Buffer.from("raw-")); stream.emit("data", Buffer.from("body")); stream.emit("end"); await p;
   t("V10 an unparsed streamed body is read in full", res.body === "raw-body");
 
-  // --- drift guards: every public Netlify function must have a Vercel entry, and vice versa ---
+  // --- drift guards: one Vercel function dispatches all public Netlify handlers ---
   const nf = fs.readdirSync(path.join(ROOT, "netlify", "functions")).filter((f) => f.endsWith(".js") && f[0] !== "_").map((f) => f.slice(0, -3)).sort();
-  const ap = fs.readdirSync(path.join(ROOT, "api")).filter((f) => f.endsWith(".js")).map((f) => f.slice(0, -3)).sort();
-  t("V11 api/ has exactly one wrapper per public netlify function (" + nf.length + ")", JSON.stringify(nf) === JSON.stringify(ap));
-  t("V12 every wrapper loads and exports a function", ap.every((n) => { try { return typeof require(path.join(ROOT, "api", n + ".js")) === "function"; } catch (e) { console.log("  load error", n, e.message); return false; } }));
+  const router = require(path.join(ROOT, "platform", "vercel-router.js"));
+  const routes = Object.keys(router.ROUTES).sort();
+  t("V11 router allowlist covers every public Netlify function (" + nf.length + ")", JSON.stringify(nf) === JSON.stringify(routes));
+  t("V12 router accepts Vercel API, legacy Netlify and catch-all route forms",
+    router.resolveRoute("/api/health") === "health" &&
+    router.resolveRoute("/api/state-get?since=1") === "state-get" &&
+    router.resolveRoute("/.netlify/functions/health?deep=1") === "health" &&
+    router.resolveRoute("/health?deep=1") === "health" &&
+    router.resolveRoute("/", "health") === "health");
+  t("V13 router rejects unknown, nested and traversal paths",
+    router.resolveRoute("/api/not-real") === null &&
+    router.resolveRoute("/api/health/extra") === null &&
+    router.resolveRoute("/api/%2e%2e%2fhealth") === null &&
+    router.resolveRoute("/", "../health") === null);
+  t("V14 every allowlisted Netlify handler loads", routes.every((n) => {
+    try { return typeof require(path.join(ROOT, "netlify", "functions", n + ".js")).handler === "function"; }
+    catch (e) { console.log("  load error", n, e.message); return false; }
+  }));
   const vj = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"));
-  t("V13 vercel.json maps /.netlify/functions/:name -> /api/:name (browser code unchanged)", vj.rewrites.some((r) => r.source === "/.netlify/functions/:name" && r.destination === "/api/:name"));
+  const functionKeys = Object.keys(vj.functions || {});
+  t("V15 Vercel config declares exactly one catch-all API function", functionKeys.length === 1 && functionKeys[0] === "api/[...path].js");
+  t("V16 vercel.json maps /.netlify/functions/:name -> /api/:name (browser code unchanged)", vj.rewrites.some((r) => r.source === "/.netlify/functions/:name" && r.destination === "/api/:name"));
   const nt = fs.readFileSync(path.join(ROOT, "netlify.toml"), "utf8");
   const csp = (s) => (s.match(/default-src[^"]*/) || [""])[0].trim();
-  t("V14 Vercel and Netlify ship the same Content-Security-Policy", csp(JSON.stringify(vj)).replace(/\\/g, "") === csp(nt));
+  t("V17 Vercel and Netlify ship the same Content-Security-Policy", csp(JSON.stringify(vj)).replace(/\\/g, "") === csp(nt));
 
   // --- health endpoint ---
   const health = require(path.join(ROOT, "netlify", "functions", "health.js")).handler;
   let h = await health({ httpMethod: "GET", queryStringParameters: {} });
   const hb = JSON.parse(h.body);
-  t("V15 /health answers with version and provider, and no school data", h.statusCode === 200 && hb.ok && !!hb.version && Object.keys(hb).every((k) => ["ok", "app", "version", "provider", "commit", "time"].indexOf(k) > -1));
-  t("V16 /health rejects non-GET", (await health({ httpMethod: "POST" })).statusCode === 405);
+  t("V18 /health answers with version and provider, and no school data", h.statusCode === 200 && hb.ok && !!hb.version && Object.keys(hb).every((k) => ["ok", "app", "version", "provider", "commit", "time"].indexOf(k) > -1));
+  t("V19 /health rejects non-GET", (await health({ httpMethod: "POST" })).statusCode === 405);
 
   // --- stage-public: only browser files leave the repo ---
   const stage = path.join(ROOT, ".tmp-stage-test");
   const r = cp.spawnSync(process.execPath, [path.join(ROOT, "scripts", "stage-public.js")], { env: Object.assign({}, process.env, { STAGE_DIR: ".tmp-stage-test" }), encoding: "utf8" });
   const staged = r.status === 0 ? fs.readdirSync(stage).sort() : [];
-  t("V17 stage-public copies the app shell and icons", ["app.js", "icons", "index.html", "manifest.json", "service-worker.js", "styles.css"].every((f) => staged.indexOf(f) > -1));
-  t("V18 stage-public never copies source, server code, db, docs, tests or env files", ["source", "netlify", "db", "docs", "tests", "scripts", ".env", "package.json", "api"].every((f) => staged.indexOf(f) === -1));
+  t("V20 stage-public copies the app shell and icons", ["app.js", "icons", "index.html", "manifest.json", "service-worker.js", "styles.css"].every((f) => staged.indexOf(f) > -1));
+  t("V21 stage-public never copies source, server code, db, docs, tests or env files", ["source", "netlify", "db", "docs", "tests", "scripts", ".env", "package.json", "api"].every((f) => staged.indexOf(f) === -1));
   fs.rmSync(stage, { recursive: true, force: true });
 
   console.log(`\n${pass} passed, ${fail} failed`);
