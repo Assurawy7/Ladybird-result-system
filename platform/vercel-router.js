@@ -1,34 +1,33 @@
 "use strict";
 
-// One Vercel Function dispatches the existing Netlify handlers. Keep this
-// allowlist explicit: URL input must never become a filesystem path.
-const ROUTES = Object.freeze({
-  "admission-next": "../netlify/functions/admission-next.js",
-  "ai-comments": "../netlify/functions/ai-comments.js",
-  "attendance": "../netlify/functions/attendance.js",
-  "auth-login": "../netlify/functions/auth-login.js",
-  "auth-logout": "../netlify/functions/auth-logout.js",
-  "auth-session": "../netlify/functions/auth-session.js",
-  "fees": "../netlify/functions/fees.js",
-  "health": "../netlify/functions/health.js",
-  "media-delete": "../netlify/functions/media-delete.js",
-  "media-get": "../netlify/functions/media-get.js",
-  "media-save": "../netlify/functions/media-save.js",
-  "portal-admin": "../netlify/functions/portal-admin.js",
-  "portal-api": "../netlify/functions/portal-api.js",
-  "portal-auth": "../netlify/functions/portal-auth.js",
-  "state-get": "../netlify/functions/state-get.js",
-  "state-save": "../netlify/functions/state-save.js"
+// Keep this allowlist explicit. Static imports are intentional: Vercel's
+// output-file tracer must be able to see every Netlify handler dependency.
+const HANDLERS = Object.freeze({
+  "admission-next": require("../netlify/functions/admission-next.js").handler,
+  "ai-comments": require("../netlify/functions/ai-comments.js").handler,
+  "attendance": require("../netlify/functions/attendance.js").handler,
+  "auth-login": require("../netlify/functions/auth-login.js").handler,
+  "auth-logout": require("../netlify/functions/auth-logout.js").handler,
+  "auth-session": require("../netlify/functions/auth-session.js").handler,
+  "fees": require("../netlify/functions/fees.js").handler,
+  "health": require("../netlify/functions/health.js").handler,
+  "media-delete": require("../netlify/functions/media-delete.js").handler,
+  "media-get": require("../netlify/functions/media-get.js").handler,
+  "media-save": require("../netlify/functions/media-save.js").handler,
+  "portal-admin": require("../netlify/functions/portal-admin.js").handler,
+  "portal-api": require("../netlify/functions/portal-api.js").handler,
+  "portal-auth": require("../netlify/functions/portal-auth.js").handler,
+  "state-get": require("../netlify/functions/state-get.js").handler,
+  "state-save": require("../netlify/functions/state-save.js").handler
 });
+
+const ROUTES = Object.freeze(Object.keys(HANDLERS));
 
 function resolveRoute(url, routeParam) {
   let pathname;
   try { pathname = new URL(url || "/", "http://local").pathname; }
   catch (_) { return null; }
 
-  // Support Vercel's catch-all route shape and the existing public Netlify URL.
-  // Only a single segment under a known prefix (or a captured single segment)
-  // can select an endpoint.
   const match = pathname.match(/^(?:\/api|\/.netlify\/functions)\/([^/]+)$/) ||
     pathname.match(/^\/([^/]+)$/);
   let raw = match ? match[1] : null;
@@ -40,7 +39,7 @@ function resolveRoute(url, routeParam) {
   let name;
   try { name = decodeURIComponent(raw); }
   catch (_) { return null; }
-  return Object.prototype.hasOwnProperty.call(ROUTES, name) ? name : null;
+  return Object.prototype.hasOwnProperty.call(HANDLERS, name) ? name : null;
 }
 
 async function handler(req, res) {
@@ -52,9 +51,7 @@ async function handler(req, res) {
     res.end(JSON.stringify({ ok: false, error: "Not found." }));
     return;
   }
-  // Resolve only an allowlisted static module path.
-  const netlifyHandler = require(ROUTES[name]).handler;
-  return require("./vercel-adapter").wrap(netlifyHandler)(req, res);
+  return require("./vercel-adapter").wrap(HANDLERS[name])(req, res);
 }
 
 module.exports = { handler, resolveRoute, ROUTES };
