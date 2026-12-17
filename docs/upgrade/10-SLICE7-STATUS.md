@@ -13,16 +13,17 @@ Status: foundation in progress. This slice is additive and isolated on `feature/
 - Saved design tokens are applied when the app renders.
 - UI access and save actions are restricted to SUPER_ADMIN and ADMIN.
 - Added responsive controls and regression tests for validation, CSS application, persistence and role denial.
+- Added an allow-listed teacher dashboard layout designer for the staff workspace, form-class cards and teaching workload. Visibility changes are presentation-only and do not grant access to data or actions.
 
 ## Not yet complete
 
 1. Server-enforced design permissions and immutable published design versions.
-2. Dashboard widget/layout designer with role-specific safe presets.
+2. Extend the dashboard layout designer to Admin, Proprietor and Accountant dashboards; current implementation covers Teacher dashboard widgets only.
 3. Report-card section/layout designer beyond the existing ten themes and section toggles.
 4. Receipt designer and A4 print/PDF preview acceptance.
 5. Version history, publish/restore workflow backed by append-only relational records.
 6. Browser visual regression, mobile acceptance, accessibility and print tests.
-7. Full regression CI verification on this branch.
+7. Full regression CI verification on the latest branch head, including the dashboard designer changes.
 
 ## Security and compatibility
 
