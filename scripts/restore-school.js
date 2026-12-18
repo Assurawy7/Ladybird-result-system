@@ -9,7 +9,7 @@ const fs=require("fs");
 const {spawnSync}=require("child_process");
 const {parseDatabaseUrl,verifyBackup}=require("./backup-school");
 
-function restoreSchool(opts){
+async function restoreSchool(opts){
   opts=opts||{};
   const env=opts.env||process.env;
   const file=opts.file||env.BACKUP_FILE;
