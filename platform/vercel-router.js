@@ -10,6 +10,7 @@ const HANDLERS = Object.freeze({
   "auth-logout": require("../netlify/functions/auth-logout.js").handler,
   "auth-session": require("../netlify/functions/auth-session.js").handler,
   "fees": require("../netlify/functions/fees.js").handler,
+  "design-studio": require("../netlify/functions/design-studio.js").handler,
   "health": require("../netlify/functions/health.js").handler,
   "media-delete": require("../netlify/functions/media-delete.js").handler,
   "media-get": require("../netlify/functions/media-get.js").handler,
