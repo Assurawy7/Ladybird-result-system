@@ -24,6 +24,7 @@ const { sanitizeStateForClient, hashIncomingPasswords, preserveExistingPasswordH
 const { applyPatch } = require("./_patch");
 const { respond } = require("./_http");
 const stateCache = require("./_cache");
+const { idempotencyLedgerReady } = require("./_sync-schema");   // guards against code shipping before migration 0008
 
 exports.handler = async (event) => {
   if (event.httpMethod !== "POST") {
@@ -85,6 +86,7 @@ exports.handler = async (event) => {
 
       let auth = null;
       let finalState;
+      let ledgerReady = false;   // true only when migration 0008's columns exist
 
       if (isUnseeded && patch) {
         const err = new Error("This school has not been set up yet.");
@@ -122,7 +124,8 @@ exports.handler = async (event) => {
         // An operation ID is checked while the school row is locked. The
         // same request can therefore be replayed after a lost response without
         // applying the patch or incrementing the revision a second time.
-        if (opId) {
+        if (opId) ledgerReady = await idempotencyLedgerReady(client);
+        if (opId && ledgerReady) {
           const prior = await client.query("SELECT user_id, request_hash, response FROM sync_ops_applied WHERE op_id = $1", [opId]);
           if (prior.rows.length) {
             const saved = prior.rows[0];
@@ -222,7 +225,7 @@ exports.handler = async (event) => {
       // Store the exact response in the same transaction as the school-state
       // write. A crash before COMMIT rolls both back; a lost HTTP response can
       // safely be replayed with the same operation ID.
-      if (opId && auth) {
+      if (opId && auth && ledgerReady) {
         await client.query(
           "INSERT INTO sync_ops_applied (op_id, user_id, request_hash, response) VALUES ($1, $2, $3, $4::jsonb)",
           [opId, auth.userId, requestHash, JSON.stringify(responseBody)]
