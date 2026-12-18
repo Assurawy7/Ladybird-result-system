@@ -86,11 +86,12 @@ const cookieOf = (r) => { const c = r.headers["Set-Cookie"]; return c ? c.split(
   t("H22 attendance: the Form Teacher opens their register", reg.statusCode === 200 && j(reg).students.length === 3 && j(reg).exists === false);
   const marks = j(reg).students.map((s) => ({ studentId: s.id, status: s.id === "s1" ? "A" : "P" }));
   r = await post("att", "ladybird_session=tTA", { action: "save", classArmId: "jss1a", date: "2026-12-10", marks });
-  t("H23 ...saves it; the absent child's parent gets an alert", r.statusCode === 200 && j(r).created === true);
+  t("H23 ...saves it; the absent child's parent gets an alert", r.statusCode === 200 && j(r).created === true, r.statusCode+" "+r.body);
   const login2 = await post("auth", "", { action: "login", identifier: created.username, password: "Another-pass-2" });
   t("H24 the parent's alert appears (absence of their child only)", (await get("api", cookieOf(login2), { action: "notifications" })).body.indexOf("Aisha Bello was marked absent") > -1);
   t("H25 attendance permissions over HTTP: signed-out 401, other class's teacher 403, cross-site 403, bad action 400", (await get("att", "", { action: "register", classArmId: "jss1a", date: "2026-12-10" })).statusCode === 401 && (await get("att", "ladybird_session=tTB", { action: "register", classArmId: "jss1a", date: "2026-12-10" })).statusCode === 403 && (await post("att", "ladybird_session=tTA", { action: "save", classArmId: "jss1a", date: "2026-12-10", marks }, { origin: "https://evil.example.net" })).statusCode === 403 && (await post("att", "ladybird_session=tTA", { action: "delete" })).statusCode === 400);
-  t("H26 term summary + summary endpoints work for the Form Teacher", j(await get("att", "ladybird_session=tTA", { action: "term-summary", classArmId: "jss1a" })).totalDays === 1 && j(await get("att", "ladybird_session=tTA", { action: "summary", classArmId: "jss1a", from: "2026-12-01", to: "2026-12-31" })).registers === 1);
+  const termResponse = await get("att", "ladybird_session=tTA", { action: "term-summary", classArmId: "jss1a" }); const summaryResponse = await get("att", "ladybird_session=tTA", { action: "summary", classArmId: "jss1a", from: "2026-12-01", to: "2026-12-31" });
+  t("H26 term summary + summary endpoints work for the Form Teacher", j(termResponse).totalDays === 1 && j(summaryResponse).registers === 1, termResponse.statusCode+" "+termResponse.body+"; "+summaryResponse.statusCode+" "+summaryResponse.body);
 
   // ---- failures
   notMigrated = true; r = await get("api", pc2.replace(/.*/, "ladybird_portal=" + "b".repeat(64)), { action: "children" });
