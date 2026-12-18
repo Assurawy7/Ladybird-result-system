@@ -57,6 +57,7 @@ const fakeReq = (o) => Object.assign({ method: "GET", url: "/api/x", headers: {}
     router.resolveRoute("/api/%2e%2e%2fhealth") === null &&
     router.resolveRoute("/", "../health") === null);
   t("V14a timetable endpoint is registered for Vercel and Netlify", routes.indexOf("timetable") > -1 && router.resolveRoute("/api/timetable") === "timetable" && router.resolveRoute("/.netlify/functions/timetable") === "timetable");
+  t("V14f design studio endpoint is registered for Vercel and Netlify", routes.indexOf("design-studio") > -1 && router.resolveRoute("/api/design-studio") === "design-studio" && router.resolveRoute("/.netlify/functions/design-studio") === "design-studio");
   t("V14d staff messaging endpoint is registered for Vercel and Netlify", routes.indexOf("staff-messages") > -1 && router.resolveRoute("/api/staff-messages") === "staff-messages" && router.resolveRoute("/.netlify/functions/staff-messages") === "staff-messages");
   const staffMessageSource = fs.readFileSync(path.join(ROOT, "source", "35-staff-messages.js"), "utf8");
   t("V14e staff messaging UI supports scoped inbox, compose and message actions", staffMessageSource.includes("renderStaffMessagesView") && staffMessageSource.includes("sendStaffMessage") && staffMessageSource.includes("staffMessageAction"));
