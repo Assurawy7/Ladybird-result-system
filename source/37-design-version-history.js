@@ -1,10 +1,11 @@
 /* Slice 7: versioned Design Studio history and restore UI. Loaded after 36-design-studio.js. */
 async function publishCurrentLadybirdDesignVersion(label){
- var config={designTokens:normalizeLadybirdDesign(state.school&&state.school.designTokens)};
+ var config={designTokens:normalizeLadybirdDesign(state.school&&state.school.designTokens),receiptDesign:normalizeLadybirdReceiptDesign(state.school&&state.school.receiptDesign)};
  var response=await fetch("/.netlify/functions/design-studio",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({action:"publish",label:label||"School design",config:config})});
  var data=await response.json().catch(function(){return {};});
  if(!response.ok||!data.ok)throw new Error(data.error||"Could not publish design version.");
  state.school.designTokens=data.config.designTokens;
+ state.school.receiptDesign=data.config.receiptDesign;
  state.school.designVersion={id:data.id,version:data.version,label:data.label};scheduleSave();return data;
 }
 async function loadLadybirdDesignHistory(){
@@ -28,6 +29,7 @@ async function restoreLadybirdDesignVersion(versionId){
   var response=await fetch("/.netlify/functions/design-studio",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({action:"restore",versionId:versionId})});
   var data=await response.json();if(!response.ok||!data.ok)throw new Error(data.error||"Restore failed.");
   state.school.designTokens=data.config.designTokens;
+  state.school.receiptDesign=data.config.receiptDesign;
   state.school.designVersion={id:data.id,version:data.version,label:data.label};applyLadybirdDesign(data.config.designTokens);scheduleSave();toast("Design restored as version "+data.version+".");renderApp();
  }catch(e){toast(e.message||"Could not restore design.","error");}
 }
