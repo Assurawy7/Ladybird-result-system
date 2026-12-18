@@ -59,7 +59,8 @@ The currently planned upgrade migrations are:
 
 1. `0008` — persistent offline synchronization and idempotent state-save replay.
 2. `0009` — timetable versions, slots and publication rules.
-3. `0010` — staff communications and recipient/delivery records.\n4. `0011` — immutable Design Studio versions and publication pointer.
+3. `0010` — staff communications and recipient/delivery records.
+4. `0011` — immutable Design Studio versions and publication pointer.
 
 The ordered migration runner is responsible for checksums, migration tracking, advisory locking and transaction boundaries. Do not rename or edit an applied migration. Do not skip a pending migration or manually run SQL fragments.
 
