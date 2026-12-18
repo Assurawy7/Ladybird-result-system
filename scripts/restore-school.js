@@ -29,7 +29,7 @@ function restoreSchool(opts){
     throw new Error("Refusing restore: target database name must clearly identify an isolated restore/test database.");
   }
   const run=opts.run||spawnSync;
-  const checked=verifyBackup(file,{run,pgRestore:opts.pgRestore});
+  const checked=await verifyBackup(file,{run,pgRestore:opts.pgRestore});
   const psql=run(opts.psql||"psql",["--no-psqlrc","--tuples-only","--no-align","--command","SELECT count(*) FROM pg_tables WHERE schemaname = 'public'","--dbname="+target.database],{env:Object.assign({},process.env,target.env),encoding:"utf8",maxBuffer:1024*1024});
   if(psql.error||psql.status!==0) throw new Error("Could not verify that the restore target is accessible; nothing was restored.");
   const tableCount=Number(String(psql.stdout||"").trim());
