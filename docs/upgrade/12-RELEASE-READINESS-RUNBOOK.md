@@ -37,6 +37,22 @@ For each school, separately:
 
 If any backup or identity check fails, STOP. Do not begin migrations.
 
+
+## Backup protection, retention and restore evidence
+
+The repository backup command creates a local PostgreSQL custom-format archive and a SHA-256 manifest. It does not encrypt, upload, replicate, rotate, or retain backups on behalf of a school. A successful CI backup/restore drill proves the script path against disposable CI PostgreSQL only; it is not evidence that any production school currently has a protected backup.
+
+Before production release, the school owner and designated data operator must approve a written policy covering:
+
+- **Encryption:** encrypt archives before they leave the operator's controlled environment; use an organization-approved encryption mechanism with keys stored separately in a managed secrets/key service. Never commit keys or place them beside the archive.
+- **Off-site isolation:** store encrypted archives in an approved off-site object-storage account or backup vault that is separate from the application hosting account and production database credentials. Enable private access, least privilege, audit logging and versioning/object lock where supported.
+- **Retention:** choose and record daily, weekly and monthly retention periods based on school requirements and applicable law. A suggested starting policy for owner review is 14 daily, 8 weekly and 12 monthly recovery points; this is a proposal, not a configured default or compliance guarantee.
+- **Verification:** verify SHA-256 and archive readability after upload; periodically restore a randomly selected retained backup into a new empty isolated database and perform application-level checks for expected student, result, fee and attendance records.
+- **Recovery evidence:** record the backup time, source school identity, archive checksum, storage object reference, encryption-key reference (never key material), restore time, target identity, verification outcome, operator and approver.
+- **Access and disposal:** restrict restore permission to named operators; review access periodically; expire/delete backups only according to the approved retention schedule and legal hold requirements.
+
+Do not report a school as protected merely because the backup script ran or CI passed. Protection is established only when the encrypted off-site copy, retention controls and restore evidence are verified for that specific school's database.
+
 ## Migration sequence
 
 The currently planned upgrade migrations are:
