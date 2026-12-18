@@ -34,12 +34,21 @@ function currentUser(){ return state.currentUser; }
    server. Callers (see bindLoginEvents() in source/06-login.js) already
    handle this as a Promise. */
 function tryLogin(username, password){
+  // Every login attempt owns the auth generation it started under. Logout or
+  // a newer login invalidates it, including while state/media requests are in flight.
+  var loginGeneration = _authGeneration;
   return apiLogin(username, password).then(function(res){
+    if (loginGeneration !== _authGeneration){
+      return { ok:false, error:"This login attempt was cancelled. Please sign in again." };
+    }
     if (!res.ok){
       return { ok:false, error: res.error || "Login failed." };
     }
     var authedUser = res.user; // { id, name, role, username } - server-verified
-    return refreshFullStateAfterLogin(authedUser).then(function(){
+    return refreshFullStateAfterLogin(authedUser, loginGeneration).then(function(){
+      if (loginGeneration !== _authGeneration){
+        return { ok:false, error:"This login attempt was cancelled. Please sign in again." };
+      }
       persistLocalSession(authedUser);
       addAudit(state, "Login", authedUser.username);
       state.view = "dashboard";
