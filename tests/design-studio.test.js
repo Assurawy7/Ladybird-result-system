@@ -8,6 +8,7 @@ const elements={};
 const context={
   document:{documentElement:{style:rootStyle}},
   state:{school:{},currentUser:{role:"SUPER_ADMIN"}},
+  normalizeLadybirdReceiptDesign:(v)=>{v=v||{};return {accent:/^#[0-9a-fA-F]{6}$/.test(v.accent||"")?v.accent.toUpperCase():"#14213D",density:v.density==="compact"?"compact":"standard",showMotto:v.showMotto!==false,showContact:v.showContact!==false};},
   el:(id)=>elements[id]||null,
   addAudit:()=>{},
   scheduleSave:()=>{context.saved=true;},
@@ -32,8 +33,15 @@ elements["design-surface"]={value:"#FFFFFF"};
 elements["design-text"]={value:"#18342B"};
 elements["design-radius"]={value:"14px"};
 elements["design-font"]={value:"system"};
+elements["design-receipt-accent"]={value:"#AABBCC"};
+elements["design-receipt-density"]={value:"compact"};
+elements["design-receipt-motto"]={checked:false};
+elements["design-receipt-contact"]={checked:false};
+const studioHtml=context.renderDesignStudio();
+assert.ok(studioHtml.includes("Receipt appearance") && studioHtml.includes("design-receipt-accent"),"receipt controls render in Design Studio");
 context.saveLadybirdDesign();
 assert.strictEqual(context.state.school.designTokens.primary,"#176B52");
+assert.deepStrictEqual(JSON.parse(JSON.stringify(context.state.school.receiptDesign)),{accent:"#AABBCC",density:"compact",showMotto:false,showContact:false},"receipt preferences save with school design");
 assert.strictEqual(context.saved,true);
 context.state.currentUser={role:"TEACHER"};
 assert.throws(()=>context.saveLadybirdDesign(),/PERMISSION_DENIED/);
