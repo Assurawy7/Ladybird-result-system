@@ -75,11 +75,13 @@ function apiGetState(since){
    (photos as "@media" markers). Saves send only the difference from it - see 02b-delta.js.
    null = unknown yet (first-ever setup of an empty school / offline). */
 var _serverBase = null;
+var _authGeneration = 0;
 function deltaClone(v){ return JSON.parse(JSON.stringify(v)); }
 
-function apiSaveState(payload, baseRevision, patch){
+function apiSaveState(payload, baseRevision, patch, opId){
   // patch = only what this person changed (source/02b-delta.js); the whole record is sent only for first-time setup
   var body = patch ? { patch: patch, baseRevision: baseRevision } : { state: payload, baseRevision: baseRevision };
+  if (opId) body.opId = opId;
   return apiCall("/state-save", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body) });
 }
 function apiGetMedia(key, etag){
@@ -328,9 +330,21 @@ function applyMediaMarkers(payload){
 /* ---------- local offline cache (best-effort, see master prompt #21) ---------- */
 function cacheStateLocally(){
   try{
-    var copy = Object.assign({}, state, { currentUser:null, view:"login", viewParams:{} });
-    localStorage.setItem(LOCAL_STATE_CACHE_KEY, JSON.stringify({ rev:_lastKnownRev, state:copy }));
-  }catch(e){ /* storage full/unavailable - offline fallback just won't be as fresh */ }
+    // This cache is only for rendering the public sign-in screen offline.
+    // Never persist student, score, parent, attendance, user, fee or other
+    // school records in localStorage. Pending edits live separately in the
+    // user/school-scoped IndexedDB queue and are replayed only after the
+    // server verifies the matching session.
+    var school = state && state.school ? state.school : {};
+    var publicState = {
+      school: {
+        name: String(school.name || ""),
+        motto: String(school.motto || "")
+      },
+      publicInfo: { demo:false }
+    };
+    localStorage.setItem(LOCAL_STATE_CACHE_KEY, JSON.stringify({ rev:_lastKnownRev, state:publicState }));
+  }catch(e){ /* storage full/unavailable - offline sign-in branding is optional */ }
 }
 function loadCachedStateLocally(){
   try{
@@ -394,6 +408,16 @@ function loadState(callback){
         state.viewParams = {};
         cacheStateLocally();
         startLiveSync();
+        // Resume durable work after a refresh/restart, but only after the
+        // server has authenticated this same user and loaded the school scope.
+        if (typeof ladybirdNextQueuedOperation === "function" && navigator.onLine !== false){
+          ladybirdNextQueuedOperation().then(function(op){
+            if (op && state && state.currentUser && String(state.currentUser.id) === String(op.userId)){
+              _pendingSave = true;
+              persistNow();
+            }
+          }).catch(function(err){ console.warn("Offline queue could not be resumed yet.", err); });
+        }
       });
     });
   }).then(function(){
@@ -402,10 +426,24 @@ function loadState(callback){
     console.error("Could not load state", err);
     var cached = loadCachedStateLocally();
     if (cached){
-      state = cached;
-      state.currentUser = null; state.view = "login"; state.viewParams = {};
+      // A failed network check is NOT proof of authentication. Use only the
+      // cached public school branding; keep all school records out of the
+      // in-memory state until a fresh server session and state read succeed.
+      state = {
+        school: cached.school || {},
+        publicInfo: { demo:false },
+        students:[], scores:[], users:[], subjects:[], classArms:[], sections:[],
+        departments:[], sessions:[], terms:[], teacherAssignments:[],
+        formTeacherAssignments:[], commentTemplates:[], signatures:[],
+        affectiveDomains:[], psychomotorDomains:[], customFieldDefs:[],
+        reportTemplates:[], auditLog:[], notifications:[],
+        classSubjectStatus:{}, subjectProgress:{}, classApproval:{}, studentComments:{},
+        domainScores:{}, attendance:{}, fees:[], parents:[], currentUser:null,
+        view:"login", viewParams:{}, offlineMode:true
+      };
+      _serverBase = null;
       if (callback) callback();
-      setTimeout(function(){ toast("You're offline - showing the last data saved on this device.", "warn"); }, 300);
+      setTimeout(function(){ toast("Offline sign-in only. School records stay locked until the server verifies your session.", "warn"); }, 300);
     } else {
       alert("Could not connect to the school server. Check your internet connection, then reload this page.");
     }
@@ -415,11 +453,17 @@ function loadState(callback){
 /* Called after a successful login (see tryLogin() in source/03-auth.js) to
    pull the REAL full state now that we're authenticated - before login we
    only ever had the public school-branding subset. */
-function refreshFullStateAfterLogin(authedUser){
+function refreshFullStateAfterLogin(authedUser, expectedGeneration){
+  var loginGeneration = Number.isInteger(expectedGeneration) ? expectedGeneration : _authGeneration;
+  if (loginGeneration !== _authGeneration) return Promise.reject(new Error("Login attempt was superseded."));
   return apiGetState(-1).then(function(res){
+    if (loginGeneration !== _authGeneration) throw new Error("Login attempt was superseded.");
     if (!res.ok) throw new Error(res.error || "Could not load school data.");
     var incoming = res.state || {};
     return prefetchMedia(incoming).then(function(){
+      // Logout or a newer login may happen while media is loading. Never let
+      // an older authentication response repopulate the private school state.
+      if (loginGeneration !== _authGeneration) throw new Error("Login attempt was superseded.");
       _serverBase = deltaClone(incoming);
       rehydrateMediaFields(incoming);
       var keepView = state ? state.view : "dashboard";
@@ -431,6 +475,14 @@ function refreshFullStateAfterLogin(authedUser){
       _lastKnownRev = res.revision;
       cacheStateLocally();
       startLiveSync();
+      if (typeof ladybirdNextQueuedOperation === "function" && navigator.onLine !== false){
+        ladybirdNextQueuedOperation().then(function(op){
+          if (op && state && state.currentUser && String(state.currentUser.id) === String(op.userId)){
+            _pendingSave = true;
+            persistNow();
+          }
+        }).catch(function(err){ console.warn("Offline queue could not be resumed after login.", err); });
+      }
     });
   });
 }
@@ -564,12 +616,37 @@ function pollOnce(){
     .then(function(){ _pollInFlight = false; });
 }
 
-function sessionExpired(){
-  stopLiveSync();
+function clearPrivateStateAfterAuthLoss(){
+  // Retain only public school branding. The separate IndexedDB sync queue is
+  // intentionally untouched so pending changes and their audit patches can
+  // be recovered only after the same user authenticates again.
+  if (saveTimer){ clearTimeout(saveTimer); saveTimer = null; }
+  if (_retryTimer){ clearTimeout(_retryTimer); _retryTimer = null; }
+  _pendingSave = false;
+  _editedDuringFlight = false;
   _serverBase = null;
-  if (state) { state.currentUser = null; state.view = "login"; state.viewParams = {}; }
+  var school = state && state.school || {};
+  state = {
+    school:{ name:String(school.name || ""), motto:String(school.motto || "") },
+    publicInfo:{ demo:false },
+    students:[], scores:[], users:[], subjects:[], classArms:[], sections:[],
+    departments:[], sessions:[], terms:[], teacherAssignments:[],
+    formTeacherAssignments:[], commentTemplates:[], signatures:[],
+    affectiveDomains:[], psychomotorDomains:[], customFieldDefs:[],
+    reportTemplates:[], auditLog:[], notifications:[],
+    classSubjectStatus:{}, subjectProgress:{}, classApproval:{}, studentComments:{},
+    domainScores:{}, attendance:{}, fees:[], parents:[],
+    currentUser:null, view:"login", viewParams:{}, offlineMode:navigator.onLine === false
+  };
   clearLocalSession();
-  toast("Your session has expired - please sign in again.", "warn");
+  if (typeof mediaCacheClear === "function") mediaCacheClear();
+}
+
+function sessionExpired(){
+  _authGeneration++;
+  stopLiveSync();
+  clearPrivateStateAfterAuthLoss();
+  toast("Your session has expired - please sign in again. Saved offline changes remain protected for recovery after sign-in.", "warn");
   renderApp();
 }
 
@@ -594,66 +671,151 @@ function setSaveIndicator(text){
 
 function persistNow(){
   if (!state) return Promise.resolve();
+  var saveAuthGeneration = _authGeneration;
   if (saveTimer){ clearTimeout(saveTimer); saveTimer = null; }
   if (_saveInFlight){ _pendingSave = true; _editedDuringFlight = true; return Promise.resolve(); }
   syncMediaFromState(state);
-  var payload;
-  try{ payload = JSON.parse(JSON.stringify(state)); }
+  var currentPayload;
+  try{ currentPayload = JSON.parse(JSON.stringify(state)); }
   catch(e){ console.error("Could not serialize state for saving", e); return Promise.resolve(); }
-  delete payload.currentUser; delete payload.view; delete payload.viewParams;
-  applyMediaMarkers(payload);
+  delete currentPayload.currentUser; delete currentPayload.view; delete currentPayload.viewParams;
+  applyMediaMarkers(currentPayload);
 
   // Send only what THIS device changed since it last heard from the server.
   // (No baseline yet = first-ever setup of an empty school: send everything.)
-  var patch = null;
+  var currentPatch = null;
   if (_serverBase){
-    patch = deltaBuild(_serverBase, payload);
-    if (!patch){
-      if (!saveTimer) setSaveIndicator("All changes saved");
-      return Promise.resolve();   // nothing changed compared with the server's copy
-    }
+    currentPatch = deltaBuild(_serverBase, currentPayload);
   }
 
   _saveInFlight = true;
-  _editedDuringFlight = false; // anything changed from now on is newer than this payload
+  _editedDuringFlight = false; // edits after this point are newer than the selected operation
 
-  return apiSaveState(payload, _lastKnownRev, patch).then(function(result){
+  var queuedOperation = null;
+  var sendPayload = currentPayload, sendPatch = currentPatch, sendRevision = _lastKnownRev, opId = null;
+  var preparation;
+  if (_serverBase && typeof ladybirdNextQueuedOperation === "function" && typeof ladybirdQueueOperation === "function"){
+    preparation = ladybirdNextQueuedOperation().then(function(existing){
+      if (existing){
+        queuedOperation = existing;
+        sendPayload = existing.snapshot;
+        sendPatch = existing.payload;
+        sendRevision = existing.baseRevision;
+        opId = existing.opId;
+        if (!sendPayload || !sendPatch){
+          throw new Error("A saved offline operation is incomplete and has been retained for recovery.");
+        }
+        // Preserve edits made after the queued snapshot; they will be saved as a
+        // separate delta only after this immutable operation is acknowledged.
+        if (deltaBuild(sendPayload, currentPayload)) _editedDuringFlight = true;
+        return true;
+      }
+      if (!currentPatch){
+        _saveInFlight = false;
+        if (!saveTimer) setSaveIndicator("All changes saved");
+        return false;
+      }
+      return ladybirdQueueOperation({
+        type:"school-state-patch",
+        recordId:"school-state",
+        payload:currentPatch,
+        snapshot:currentPayload,
+        baseRevision:_lastKnownRev
+      }).then(function(created){
+        queuedOperation = created;
+        opId = created.opId;
+        return true;
+      });
+    });
+  } else {
+    preparation = Promise.resolve(true);
+  }
+
+  return preparation.then(function(shouldSend){
+    if (!shouldSend) return null;
+    return apiSaveState(sendPayload, sendRevision, sendPatch, opId);
+  }).then(function(result){
+    if (!result || !result.ok || !result.replayed) return result;
+    // A previous request may have committed while its response was lost.
+    // The ledger intentionally stores a compact response, so fetch the
+    // authoritative current school state before advancing the local baseline.
+    return apiGetState(-1).then(function(fresh){
+      if (!fresh || !fresh.ok || !fresh.state) throw new Error("The saved operation was replayed, but the latest school state could not be refreshed. It remains queued for safe retry.");
+      result._replayState = fresh.state;
+      result._replayRevision = fresh.revision;
+      return result;
+    });
+  }).then(function(result){
+    if (saveAuthGeneration !== _authGeneration){
+      _saveInFlight = false;
+      // A request may have committed just before logout/expiry. Acknowledge
+      // its exact queued operation, but never restore private state from its response.
+      if (result && result.ok && queuedOperation && typeof ladybirdUpdateQueuedOperation === "function"){
+        ladybirdUpdateQueuedOperation(queuedOperation.opId, { status:"synced", syncedAt:Date.now(), lastError:null }).catch(function(){});
+      }
+      // A different user may have signed in and edited while the old request
+      // was still in flight. Resume that user's pending save after releasing
+      // the previous request lock; never apply the old response to their state.
+      if (state && state.currentUser && _pendingSave){
+        _pendingSave = false;
+        persistNow();
+      }
+      return;
+    }
+    if (!result) return;
     _saveInFlight = false;
     if (!result.ok){
       if (result._httpStatus === 401){ sessionExpired(); return; }
       if (result._httpStatus === 403 || result._httpStatus === 422){
-        // 403 = not allowed. 422 (upgrade) = the school server refused the content, e.g. a duplicate admission number:
-        // show its message and stop - retrying the same content would never succeed.
+        if (queuedOperation && typeof ladybirdUpdateQueuedOperation === "function"){
+          ladybirdUpdateQueuedOperation(queuedOperation.opId, { status:"failed", lastError:result.error || "Server rejected this change." }).catch(function(){});
+        }
         toast(result.error || "You don't have permission to save that change.", "error");
         setSaveIndicator(result._httpStatus === 422 ? "Not saved - please correct and try again" : "Not saved - no permission");
         return;
       }
+      if (queuedOperation && typeof ladybirdUpdateQueuedOperation === "function"){
+        ladybirdUpdateQueuedOperation(queuedOperation.opId, { status:"retry", attempts:(queuedOperation.attempts||0)+1, lastError:result.error || "Temporary save failure." }).catch(function(){});
+      }
       if (Date.now() - _lastSaveFailToastAt > 30000){
         _lastSaveFailToastAt = Date.now();
-        toast("Could not save to the school server - will keep retrying. Please keep this page open.", "error");
+        toast("Could not save to the school server - your change is kept on this device for retry.", "error");
       }
-      setSaveIndicator("Not saved yet - retrying…");
+      setSaveIndicator(queuedOperation ? "Saved on this device — waiting to sync" : "Not saved yet — keep this page open");
       _pendingSave = true;
       scheduleRetry();
       return;
     }
 
+    // Acknowledge only after the server has confirmed the operation. If this
+    // local acknowledgement fails, replay is still safe because the server
+    // returns the stored response for this exact operation ID.
+    if (queuedOperation && typeof ladybirdUpdateQueuedOperation === "function"){
+      ladybirdUpdateQueuedOperation(queuedOperation.opId, { status:"synced", syncedAt:Date.now(), lastError:null })
+        .catch(function(ackError){ console.error("Could not acknowledge local sync queue item; safe replay will recover it.", ackError); });
+    }
+
     var newerLocalEdits = _editedDuringFlight || !!saveTimer;
-    if (result.notice) toast(result.notice, "warn");   // e.g. a student with fee records was not deleted
+    if (result.notice) toast(result.notice, "warn");
+    if (result._replayState){
+      // The server already committed this exact operation before the client
+      // restarted/retried. Advance the baseline to the authoritative state,
+      // then save any edits made after the queued snapshot as a new delta.
+      _lastKnownRev = result._replayRevision;
+      _serverBase = deltaClone(result._replayState);
+      if (deltaBuild(_serverBase, currentPayload)) newerLocalEdits = true;
+      result.revision = result._replayRevision;
+      result.state = result._replayState;
+      result.merged = true;
+    }
 
     if (!result.merged){
       _lastKnownRev = result.revision;
-      _serverBase = payload;   // the server now has exactly what we sent
+      _serverBase = deltaClone(sendPayload);   // exactly the snapshot represented by the acknowledged operation
     } else if (newerLocalEdits){
-      // Others changed things AND the person kept editing while this save was
-      // on its way. Replacing the screen now would erase those newer edits.
-      // Keep the old base revision (so the next save is merged again by the
-      // server) and save again right away; the merged result is applied once
-      // the person has stopped editing.
       _pendingSave = true;
     } else if (userIsBusy()){
-      // Person is typing/has a form open: don't touch the screen. The next
-      // poll applies the server's copy as soon as they finish.
+      // Person is typing/has a form open: don't replace the screen.
     } else {
       _lastKnownRev = result.revision;
       _serverBase = deltaClone(result.state);
@@ -672,12 +834,21 @@ function persistNow(){
     }
   }).catch(function(err){
     _saveInFlight = false;
+    if (saveAuthGeneration !== _authGeneration){
+      // The old request finished after logout/expiry. Do not schedule retries
+      // or surface its private error under the signed-out screen.
+      if (state && state.currentUser && _pendingSave){ _pendingSave = false; persistNow(); }
+      return;
+    }
     console.error("Save failed", err);
+    if (queuedOperation && typeof ladybirdUpdateQueuedOperation === "function"){
+      ladybirdUpdateQueuedOperation(queuedOperation.opId, { status:"retry", attempts:(queuedOperation.attempts||0)+1, lastError:err.message || "Network or local storage failure." }).catch(function(){});
+    }
     if (Date.now() - _lastSaveFailToastAt > 30000){
       _lastSaveFailToastAt = Date.now();
-      toast("Could not save to the school server - will keep retrying. Please keep this page open.", "error");
+      toast("Could not save to the school server - your change is kept on this device for retry.", "error");
     }
-    setSaveIndicator("Not saved yet - retrying…");
+    setSaveIndicator(queuedOperation ? "Saved on this device — waiting to sync" : "Not saved yet — keep this page open");
     _pendingSave = true;
     scheduleRetry();
   });

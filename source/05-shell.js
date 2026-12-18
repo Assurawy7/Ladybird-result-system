@@ -11,6 +11,8 @@ var NAV_ITEMS = [
   { id:"approvals", label:"Approvals", icon:"stamp", roles:["SUPER_ADMIN","ADMIN","PRINCIPAL","ACADEMIC_SUPERVISOR"] },
   { id:"reports", label:"Report Cards", icon:"doc", roles:"ALL" },
   { id:"attendance", label:"Attendance", icon:"calendar", roles:["SUPER_ADMIN","ADMIN","PRINCIPAL","ACADEMIC_SUPERVISOR","TEACHER"], needsForm:true },
+  { id:"timetable", label:"Timetable", icon:"calendar", roles:["SUPER_ADMIN","ADMIN","PRINCIPAL","ACADEMIC_SUPERVISOR","TEACHER"] },
+  { id:"staff-messages", label:"Staff Messages", icon:"users", roles:["SUPER_ADMIN","ADMIN","PRINCIPAL","ACADEMIC_SUPERVISOR","TEACHER","ACCOUNTANT","PROPRIETOR"] },
   { id:"parents", label:"Parents", icon:"users", roles:["SUPER_ADMIN","ADMIN","PRINCIPAL","TEACHER"], needsForm:true },
   { id:"fees", label:"Fees", icon:"wallet", roles:["SUPER_ADMIN","ADMIN","ACCOUNTANT","PROPRIETOR"] },
   { id:"analytics", label:"Analytics", icon:"chart", roles:["SUPER_ADMIN","ADMIN","PRINCIPAL","ACADEMIC_SUPERVISOR"] },
@@ -18,8 +20,8 @@ var NAV_ITEMS = [
   { id:"audit", label:"Audit Log", icon:"clock", roles:["SUPER_ADMIN","ADMIN"] }
 ];
 
-var ADMIN_MOBILE_PRIORITY = ["dashboard","approvals","reports","teachers","students","attendance","parents","fees","settings","analytics","audit"];
-var TEACHER_MOBILE_PRIORITY = ["dashboard","students","score-entry","form-review","reports","settings"];
+var ADMIN_MOBILE_PRIORITY = ["dashboard","approvals","reports","teachers","staff-messages","students","attendance","parents","fees","settings","analytics","audit"];
+var TEACHER_MOBILE_PRIORITY = ["dashboard","score-entry","form-review","timetable","staff-messages","students","reports","settings"];
 
 function mobileNavIdsFor(user){
   var visible = navVisibleFor(user);
@@ -67,6 +69,7 @@ function ICONS(name){
 
 function renderApp(){
   try { if (state && state.school && state.school.name) document.title = state.school.name + " - Results"; } catch (e) { /* title is cosmetic */ }
+  if (typeof applyLadybirdDesign === "function" && state && state.school) applyLadybirdDesign(state.school.designTokens);
   var root = el("app-root");
   if (!state.currentUser || state.view==="login"){
     root.innerHTML = renderLoginView();
@@ -78,6 +81,7 @@ function renderApp(){
   content.innerHTML = renderCurrentView();
   bindGlobalEvents();
   if (typeof afterRenderHook === "function") afterRenderHook();
+  if (typeof ladybirdRefreshSyncStatus === "function") ladybirdRefreshSyncStatus();
 }
 
 function renderShell(){
@@ -112,6 +116,7 @@ function renderShell(){
       '</div>'+
     '</div>'+
     '<div class="topbar-right">'+
+      '<button class="sync-status-chip" id="sync-status-chip" data-action="sync-retry" type="button" aria-live="polite" title="Offline synchronization status" style="display:none">Sync status</button>'+
       '<select class="pill-select hide-mobile" data-action="change-session">'+sessionOptions+'</select>'+
       '<select class="pill-select hide-mobile" data-action="change-term">'+termOptions+'</select>'+
       '<div class="user-menu">'+
@@ -155,6 +160,8 @@ function renderCurrentView(){
       case "reports": return renderReportsView();
       case "fees": return renderFeesView();
       case "attendance": return renderAttendanceView();
+      case "timetable": return renderTimetableView();
+      case "staff-messages": return renderStaffMessagesView();
       case "parents": return renderParentsView();
       case "analytics": return renderAnalyticsView();
       case "settings": return renderSettingsView();
@@ -200,6 +207,17 @@ var GLOBAL_ACTIONS = {
     d.style.display = d.style.display==="none" ? "block" : "none";
   },
   "logout": function(){ logout(); },
+  "sync-retry": function(){
+    if (typeof ladybirdGetSyncStatus !== "function") return;
+    ladybirdGetSyncStatus().then(function(status){
+      if (status.failed){
+        if (!window.confirm("Resume offline synchronization? There are " + status.failed + " failed save(s). Pending work is processed oldest-first; each retry preserves its original change and operation ID.")) return;
+        return ladybirdRetryFailedOperations().then(function(){ toast("Retry started. Checking the school server…"); ladybirdRefreshSyncStatus(); });
+      }
+      if (status.pending){ _pendingSave = true; persistNow(); toast("Pending changes are being synchronized."); }
+      else toast("There are no pending offline changes.");
+    }).catch(function(err){ toast(err.message || "Could not read offline sync status.", "error"); });
+  },
   "change-session": function(t){
     state.currentSessionId = t.value;
     var firstTerm = state.terms.filter(function(x){return x.sessionId===t.value;})[0];

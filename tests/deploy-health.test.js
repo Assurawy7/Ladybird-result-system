@@ -46,5 +46,20 @@ const healthy = { "build-info.json": { status: 200, body: { version: "2.0.0", co
   t("H15 the build stamps build-info.json with version, commit and cache id (git-ignored)", run.status === 0 && bi.commit === SHA && bi.app === "ladybird" && /^\d+\.\d+\.\d+/.test(bi.version) && /build-info\.json/.test(fs.readFileSync(R + "/.gitignore", "utf8")));
   const wf = fs.readFileSync(R + "/.github/workflows/deploy-health.yml", "utf8");
   t("H16 the workflow uses independent matrix jobs (fail-fast off) and needs no secrets", /fail-fast: false/.test(wf) && !/secrets\./.test(wf) && /permissions:\s*\n\s*contents: read/.test(wf));
+  // ---- identity uniqueness across school descriptors
+  l = D.loadSchools(tmp({
+    "one.json": good({ slug: "shared", url: "https://one.example.com" }),
+    "two.json": good({ slug: "shared", url: "https://two.example.com" }),
+    "three.json": good({ slug: "third", url: "https://one.example.com/" })
+  }));
+  t("H17 duplicate school slugs and deployment URLs are rejected before health checks", l.length === 3 && l.every(x => !!x.error) && l.some(x => /duplicate school slug/.test(x.error)) && l.some(x => /duplicate deployment URL/.test(x.error)));
+  r = await D.checkSchool(good({provider:"vercel"}), { fetch: net(Object.assign({}, healthy, { "functions/health": {status:200,body:{ok:true,db:true,provider:"netlify",app:"ladybird"}}})), expectSha:"" });
+  t("H18 a Vercel school pointing to a Netlify deployment is flagged as provider mismatch", r.status === "unhealthy" && /provider mismatch/.test(r.detail));
+  r = await D.checkSchool(good(), { fetch: net(Object.assign({}, healthy, { "functions/health": {status:200,body:{ok:true,db:true,provider:"netlify",app:"another-app"}}})), expectSha:"" });
+  t("H19 an endpoint serving a different application identity is rejected", r.status === "unhealthy" && /application identity/.test(r.detail));
+  r = await D.checkSchool(good(), { fetch: net(Object.assign({}, healthy, { "functions/health": {status:503,body:{ok:false,db:false,dbErrorCode:"database_not_configured"}}})), expectSha:"" });
+  t("H20 missing deployment database configuration is reported distinctly", r.status === "unhealthy" && /database not configured/.test(r.detail));
+  r = await D.checkSchool(good(), { fetch: net(Object.assign({}, healthy, { "functions/health": {status:503,body:{ok:false,db:false,dbErrorCode:"database_unavailable"}}})), expectSha:"" });
+  t("H21 configured database connection failure is reported without exposing secrets", r.status === "unhealthy" && /database connection failed/.test(r.detail) && !/postgres|password|token/i.test(r.detail));
   console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })();

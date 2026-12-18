@@ -1,0 +1,12 @@
+"use strict";
+const assert=require("assert");
+const {normalizeConfig}=require("../netlify/functions/_design-service");
+const valid=normalizeConfig({designTokens:{primary:"#123456",accent:"#abcdef",page:"#ffffff",surface:"#fefefe",text:"#000000",radius:"18px",font:"serif"},receiptDesign:{accent:"#aabbcc",density:"compact",showMotto:false},dashboardLayouts:{ADMIN:{summary:false,arbitraryWidget:false}}});
+assert.strictEqual(valid.designTokens.primary,"#123456");
+assert.strictEqual(valid.designTokens.radius,"18px");
+assert.strictEqual(valid.receiptDesign.showMotto,false);
+assert.strictEqual(valid.dashboardLayouts.ADMIN.summary,false);
+assert.strictEqual(Object.prototype.hasOwnProperty.call(valid.dashboardLayouts.ADMIN,"arbitraryWidget"),false);
+assert.throws(()=>normalizeConfig({designTokens:{primary:"red"}}));
+assert.throws(()=>normalizeConfig({designTokens:{primary:"url(javascript:alert(1))"}}));
+console.log("Design version contract tests passed.");

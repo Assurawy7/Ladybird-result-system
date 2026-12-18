@@ -6,6 +6,8 @@ const { createPortalMemoryStore } = require("./helpers/portal-memory-store");
 const STAFF = { tSA: { id: "sa", role: "SUPER_ADMIN", name: "Boss" }, tAD: { id: "ad", role: "ADMIN", name: "Adm" }, tTA: { id: "tA", role: "TEACHER", name: "Form A" }, tTB: { id: "tB", role: "TEACHER", name: "Form B" }, tPN: { id: "pn", role: "PRINCIPAL", name: "Prin" } };
 let store = null, boom = false, notMigrated = false; const fails = {};
 const clock = () => new Date("2026-12-10T09:00:00Z");
+// HTTP attendance handlers use the real service clock; keep the test register inside the teacher correction window.
+const ATT_DATE = new Date().toISOString().slice(0, 10);
 { const o = Module._load; Module._load = function (rq, ...a) {
   if (rq === "./_auth") return {
     hashPassword: async (p) => "H:" + p, verifyPassword: async (p, h) => h === "H:" + p, getClientIp: (e) => (e.headers || {})["x-nf-client-connection-ip"] || "9.9.9.9",
@@ -46,8 +48,12 @@ const cookieOf = (r) => { const c = r.headers["Set-Cookie"]; return c ? c.split(
   t("H7 changing the password over HTTP: wrong current 401, weak 400, good 200", (await post("auth", pc, { action: "change-password", currentPassword: "nope", newPassword: "A-good-pass-1" })).statusCode === 401 && (await post("auth", pc, { action: "change-password", currentPassword: created.temporaryPassword, newPassword: "short" })).statusCode === 400 && (await post("auth", pc, { action: "change-password", currentPassword: created.temporaryPassword, newPassword: "A-good-pass-1" })).statusCode === 200);
   r = await get("api", pc, { action: "children" });
   t("H8 afterwards the parent sees their child (and only that child)", r.statusCode === 200 && j(r).children.length === 1 && j(r).children[0].name === "Aisha Bello" && j(r).children[0].classLabel === "JSS 1A");
+  const ownTimetable = await get("api", pc, { action: "timetable", studentId: "s1" });
+  t("H8a a parent can request only their linked child's class timetable", ownTimetable.statusCode === 200 && Array.isArray(j(ownTimetable).slots));
+  const otherTimetable = await get("api", pc, { action: "timetable", studentId: "s4" });
+  t("H8b a parent cannot request another family's class timetable by guessing a student ID", otherTimetable.statusCode === 404);
   t("H9 a staff cookie does nothing on the parent API (staff and parents are separate worlds)", (await get("api", "ladybird_session=tSA", { action: "children" })).statusCode === 401 && (await get("api", "ladybird_session=tAD", { action: "fees", studentId: "s1" })).statusCode === 401);
-  t("H10 and a parent cookie does nothing on staff endpoints", (await get("admin", pc, { action: "parents" })).statusCode === 401 && (await get("att", pc, { action: "register", classArmId: "jss1a", date: "2026-12-10" })).statusCode === 401);
+  t("H10 and a parent cookie does nothing on staff endpoints", (await get("admin", pc, { action: "parents" })).statusCode === 401 && (await get("att", pc, { action: "register", classArmId: "jss1a", date: ATT_DATE })).statusCode === 401);
 
   // ---- isolation over HTTP
   const other = await get("api", pc, { action: "fees", studentId: "s4" }), ghost = await get("api", pc, { action: "fees", studentId: "ghost" });
@@ -78,20 +84,20 @@ const cookieOf = (r) => { const c = r.headers["Set-Cookie"]; return c ? c.split(
   t("H21 sign-out clears the cookie and ends the session", r.statusCode === 200 && /Expires=Thu, 01 Jan 1970/.test(r.headers["Set-Cookie"]) && (await get("api", pc2, { action: "children" })).statusCode === 401);
 
   // ---- attendance over HTTP
-  const reg = await get("att", "ladybird_session=tTA", { action: "register", classArmId: "jss1a", date: "2026-12-10" });
+  const reg = await get("att", "ladybird_session=tTA", { action: "register", classArmId: "jss1a", date: ATT_DATE });
   t("H22 attendance: the Form Teacher opens their register", reg.statusCode === 200 && j(reg).students.length === 3 && j(reg).exists === false);
   const marks = j(reg).students.map((s) => ({ studentId: s.id, status: s.id === "s1" ? "A" : "P" }));
-  r = await post("att", "ladybird_session=tTA", { action: "save", classArmId: "jss1a", date: "2026-12-10", marks });
+  r = await post("att", "ladybird_session=tTA", { action: "save", classArmId: "jss1a", date: ATT_DATE, marks });
   t("H23 ...saves it; the absent child's parent gets an alert", r.statusCode === 200 && j(r).created === true);
   const login2 = await post("auth", "", { action: "login", identifier: created.username, password: "Another-pass-2" });
   t("H24 the parent's alert appears (absence of their child only)", (await get("api", cookieOf(login2), { action: "notifications" })).body.indexOf("Aisha Bello was marked absent") > -1);
-  t("H25 attendance permissions over HTTP: signed-out 401, other class's teacher 403, cross-site 403, bad action 400", (await get("att", "", { action: "register", classArmId: "jss1a", date: "2026-12-10" })).statusCode === 401 && (await get("att", "ladybird_session=tTB", { action: "register", classArmId: "jss1a", date: "2026-12-10" })).statusCode === 403 && (await post("att", "ladybird_session=tTA", { action: "save", classArmId: "jss1a", date: "2026-12-10", marks }, { origin: "https://evil.example.net" })).statusCode === 403 && (await post("att", "ladybird_session=tTA", { action: "delete" })).statusCode === 400);
-  t("H26 term summary + summary endpoints work for the Form Teacher", j(await get("att", "ladybird_session=tTA", { action: "term-summary", classArmId: "jss1a" })).totalDays === 1 && j(await get("att", "ladybird_session=tTA", { action: "summary", classArmId: "jss1a", from: "2026-12-01", to: "2026-12-31" })).registers === 1);
+  t("H25 attendance permissions over HTTP: signed-out 401, other class's teacher 403, cross-site 403, bad action 400", (await get("att", "", { action: "register", classArmId: "jss1a", date: ATT_DATE })).statusCode === 401 && (await get("att", "ladybird_session=tTB", { action: "register", classArmId: "jss1a", date: ATT_DATE })).statusCode === 403 && (await post("att", "ladybird_session=tTA", { action: "save", classArmId: "jss1a", date: ATT_DATE, marks }, { origin: "https://evil.example.net" })).statusCode === 403 && (await post("att", "ladybird_session=tTA", { action: "delete" })).statusCode === 400);
+  t("H26 term summary + summary endpoints work for the Form Teacher", j(await get("att", "ladybird_session=tTA", { action: "term-summary", classArmId: "jss1a" })).totalDays === 1 && j(await get("att", "ladybird_session=tTA", { action: "summary", classArmId: "jss1a", from: ATT_DATE, to: ATT_DATE })).registers === 1);
 
   // ---- failures
   notMigrated = true; r = await get("api", pc2.replace(/.*/, "ladybird_portal=" + "b".repeat(64)), { action: "children" });
   t("H27 if migration 0004 is missing: a friendly 503, not a crash", r.statusCode === 503 && j(r).code === "NOT_MIGRATED" && /migration 0004/.test(j(r).error)); notMigrated = false;
-  boom = true; r = await get("att", "ladybird_session=tTA", { action: "register", classArmId: "jss1a", date: "2026-12-10" });
+  boom = true; r = await get("att", "ladybird_session=tTA", { action: "register", classArmId: "jss1a", date: ATT_DATE });
   t("H28 an unexpected error is a generic 500 with NO internal detail", r.statusCode === 500 && !/hunter2|db\.internal|password/.test(r.body)); boom = false;
   console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error("HARNESS ERROR", e); process.exit(2); });

@@ -1,0 +1,42 @@
+"use strict";
+const assert=require("assert");
+const fs=require("fs");
+const os=require("os");
+const path=require("path");
+const {restoreSchool}=require("../scripts/restore-school");
+const {sha256File}=require("../scripts/backup-school");
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),"ladybird-restore-test-"));
+ (async()=>{try{
+ const file=path.join(dir,"school.dump");
+ fs.writeFileSync(file,Buffer.alloc(256,9));
+ const manifest={format:"ladybird-postgresql-custom",databaseHost:"source.example.test",databaseName:"ladybird_school",file:path.basename(file),sizeBytes:256,sha256:await sha256File(file)};
+ fs.writeFileSync(file+".manifest.json",JSON.stringify(manifest));
+ const env={CONFIRM_ISOLATED_RESTORE:"YES",RESTORE_TARGET_DATABASE_URL:"postgresql://restore_user:secret@target.example.test:5432/ladybird_restore_drill?sslmode=require"};
+ const calls=[];
+ const run=(cmd,args,options)=>{
+  calls.push({cmd,args,options});
+  if(cmd==="pg_restore"&&args[0]==="--list")return {status:0,stdout:"; archive list\n"};
+  if(cmd==="psql")return {status:0,stdout:"0\n"};
+  if(cmd==="pg_restore")return {status:0,stdout:""};
+  throw new Error("unexpected command "+cmd);
+ };
+ const result=await restoreSchool({file,env,run});
+ assert.strictEqual(result.ok,true);
+ assert.strictEqual(result.targetDatabase,"ladybird_restore_drill");
+ assert.strictEqual(calls.filter(x=>x.cmd==="pg_restore").length,2);
+ const restoreCall=calls.find(x=>x.cmd==="pg_restore"&&x.args.includes("--single-transaction"));
+ assert.ok(restoreCall);
+ assert.ok(!restoreCall.args.join(" ").includes("secret"));
+ assert.strictEqual(restoreCall.options.env.PGPASSWORD,"secret");
+ await assert.rejects(()=>restoreSchool({file,env:Object.assign({},env,{CONFIRM_ISOLATED_RESTORE:"NO"}),run}),/CONFIRM_ISOLATED_RESTORE/);
+ await assert.rejects(()=>restoreSchool({file,env:Object.assign({},env,{RESTORE_TARGET_DATABASE_URL:"postgresql://u:p@source.example.test:5432/ladybird_school"}),run}),/source database/);
+ await assert.rejects(()=>restoreSchool({file,env:Object.assign({},env,{RESTORE_TARGET_DATABASE_URL:"postgresql://u:p@alias-of-source.example.test:5432/ladybird_school"}),run}),/matches the source database/);
+ await assert.rejects(()=>restoreSchool({file,env:Object.assign({},env,{RESTORE_TARGET_DATABASE_URL:"postgresql://u:p@target.example.test:5432/live_school"}),run}),/clearly identify/);
+ let restored=false;
+ const occupied=(cmd,args,options)=>{if(cmd==="pg_restore"&&args[0]==="--list")return {status:0,stdout:"archive"};if(cmd==="psql")return {status:0,stdout:"2"};if(cmd==="pg_restore")restored=true;return {status:0,stdout:""};};
+ await assert.rejects(()=>restoreSchool({file,env,run:occupied}),/not empty/);
+ assert.strictEqual(restored,false);
+ fs.appendFileSync(file,"tamper");
+ await assert.rejects(()=>restoreSchool({file,env,run}),/checksum mismatch/);
+}finally{fs.rmSync(dir,{recursive:true,force:true});}
+console.log("Isolated restore safety tests: 8 passed.");})().catch(e=>{console.error(e.stack||e);process.exit(1);});

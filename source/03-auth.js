@@ -34,12 +34,21 @@ function currentUser(){ return state.currentUser; }
    server. Callers (see bindLoginEvents() in source/06-login.js) already
    handle this as a Promise. */
 function tryLogin(username, password){
+  // Every login attempt owns the auth generation it started under. Logout or
+  // a newer login invalidates it, including while state/media requests are in flight.
+  var loginGeneration = _authGeneration;
   return apiLogin(username, password).then(function(res){
+    if (loginGeneration !== _authGeneration){
+      return { ok:false, error:"This login attempt was cancelled. Please sign in again." };
+    }
     if (!res.ok){
       return { ok:false, error: res.error || "Login failed." };
     }
     var authedUser = res.user; // { id, name, role, username } - server-verified
-    return refreshFullStateAfterLogin(authedUser).then(function(){
+    return refreshFullStateAfterLogin(authedUser, loginGeneration).then(function(){
+      if (loginGeneration !== _authGeneration){
+        return { ok:false, error:"This login attempt was cancelled. Please sign in again." };
+      }
       persistLocalSession(authedUser);
       addAudit(state, "Login", authedUser.username);
       state.view = "dashboard";
@@ -53,14 +62,12 @@ function tryLogin(username, password){
 }
 
 function logout(){
-  addAudit(state, "Logout", state.currentUser ? state.currentUser.username : "");
-  scheduleSave();
+  // Revoke the server session and invalidate callbacks from the old session.
+  // Local private data is cleared immediately; durable queued operations remain.
+  _authGeneration++;
   stopLiveSync();
-  apiLogout().catch(function(){ /* clear local state regardless */ });
-  state.currentUser = null;
-  state.view = "login";
-  clearLocalSession();
-  mediaCacheClear();   // photos stored on this device are removed when someone logs out (shared computers)
+  apiLogout().catch(function(){ /* privacy cleanup must still happen */ });
+  clearPrivateStateAfterAuthLoss();
   renderApp();
 }
 
