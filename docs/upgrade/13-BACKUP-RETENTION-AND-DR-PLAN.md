@@ -59,7 +59,7 @@ A successful checksum and archive listing do not prove that a database can be re
 - Record the source backup checksum, target database identity, restore duration, verification results and any exceptions.
 - Destroy the disposable target only after evidence has been retained and the operator confirms that no further investigation is needed.
 
-The guarded restore script currently has mocked refusal-path tests. A real PostgreSQL restore drill remains outstanding and must be performed only in an operator-provisioned disposable environment.
+The guarded restore script has mocked refusal-path tests and a real PostgreSQL pg_dump → checksum/archive verification → isolated pg_restore integration test in CI. That CI drill uses disposable CI databases and is not a production-school restore rehearsal. A separate operator-provisioned rehearsal using the approved encrypted off-site backup remains outstanding.
 
 ## 6. Recovery objectives and incident roles
 
