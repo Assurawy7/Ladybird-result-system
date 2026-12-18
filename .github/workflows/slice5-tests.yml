@@ -153,7 +153,7 @@ jobs:
     timeout-minutes: 12
     services:
       postgres:
-        image: postgres:16
+        image: postgres:18
         env:
           POSTGRES_DB: ladybird_restore_test
           POSTGRES_USER: postgres
