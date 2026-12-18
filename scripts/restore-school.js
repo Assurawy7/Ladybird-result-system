@@ -40,7 +40,7 @@ function restoreSchool(opts){
 }
 if(require.main===module){
   try{
-    const result=restoreSchool({file:process.argv[2]});
+    const result=await restoreSchool({file:process.argv[2]});
     console.log("Isolated restore drill completed.");
     console.log("Target: "+result.targetHost+"/"+result.targetDatabase);
     console.log("Backup SHA-256: "+result.backupSha256);
