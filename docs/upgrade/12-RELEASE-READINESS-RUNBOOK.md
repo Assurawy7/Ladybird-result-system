@@ -100,3 +100,8 @@ For each school, retain a change record containing:
 - Start/end time, operator, approver, exceptions and final acceptance.
 
 Keep evidence access-controlled and retain it under the school's approved records policy.
+
+
+### Migration 0011 — Design Studio versions
+
+After migrations 0008, 0009 and 0010, apply `0011_design_studio_versions.sql` in the same controlled release window. It creates append-only design version records and a single published-version pointer. Verify the immutability trigger, publication pointer and restore-as-new-version behavior using the disposable PostgreSQL test before any school database is considered. Never apply this migration to production until a fresh verified backup exists and the operator has explicit approval.
