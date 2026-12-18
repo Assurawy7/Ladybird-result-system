@@ -44,7 +44,7 @@ Status: in progress. This branch is isolated on `feature/slice-8-operations-read
 
 ## Release procedure
 
-- `docs/upgrade/12-RELEASE-READINESS-RUNBOOK.md` defines per-school release gates, backup and migration sequence, pilot deployment checks, stop conditions and recovery evidence. It is a procedure draft, not permission to execute production changes.
+- `docs/upgrade/12-RELEASE-READINESS-RUNBOOK.md` defines per-school release gates, backup and migration sequence, pilot deployment checks, stop conditions and recovery evidence. It is a procedure draft, not permission to execute production changes.\n- `docs/upgrade/13-BACKUP-RETENTION-AND-DR-PLAN.md` proposes per-school backup cadence/retention, encryption and off-site storage controls, integrity monitoring, restore rehearsal, incident roles and owner-approved RPO/RTO. It is a policy proposal; it does not enable automation or authorize production access.
 
 ## Verification status
 
