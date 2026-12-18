@@ -21,7 +21,7 @@ exports.handler = async (event) => {
   const out = { ok: true, app: "ladybird", version: pkg.version, provider: provider(), commit: commit(), time: new Date().toISOString() };
   if ((event.queryStringParameters || {}).deep === "1") {
     try { const { query } = require("./_db"); await query("SELECT 1"); out.db = true; }
-    catch (e) { out.db = false; out.ok = false; }
+    catch (e) { out.db = false; out.ok = false; out.dbErrorCode = process.env.DATABASE_URL ? "database_unavailable" : "database_not_configured"; }
   }
   return { statusCode: out.ok ? 200 : 503, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }, body: JSON.stringify(out) };
 };
