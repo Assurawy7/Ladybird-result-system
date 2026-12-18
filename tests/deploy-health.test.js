@@ -57,5 +57,9 @@ const healthy = { "build-info.json": { status: 200, body: { version: "2.0.0", co
   t("H18 a Vercel school pointing to a Netlify deployment is flagged as provider mismatch", r.status === "unhealthy" && /provider mismatch/.test(r.detail));
   r = await D.checkSchool(good(), { fetch: net(Object.assign({}, healthy, { "functions/health": {status:200,body:{ok:true,db:true,provider:"netlify",app:"another-app"}}})), expectSha:"" });
   t("H19 an endpoint serving a different application identity is rejected", r.status === "unhealthy" && /application identity/.test(r.detail));
+  r = await D.checkSchool(good(), { fetch: net(Object.assign({}, healthy, { "functions/health": {status:503,body:{ok:false,db:false,dbErrorCode:"database_not_configured"}}})), expectSha:"" });
+  t("H20 missing deployment database configuration is reported distinctly", r.status === "unhealthy" && /database not configured/.test(r.detail));
+  r = await D.checkSchool(good(), { fetch: net(Object.assign({}, healthy, { "functions/health": {status:503,body:{ok:false,db:false,dbErrorCode:"database_unavailable"}}})), expectSha:"" });
+  t("H21 configured database connection failure is reported without exposing secrets", r.status === "unhealthy" && /database connection failed/.test(r.detail) && !/postgres|password|token/i.test(r.detail));
   console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })();
