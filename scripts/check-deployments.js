@@ -93,7 +93,7 @@ async function checkSchool(school, opts) {
       r.detail = "unexpected application identity: " + String(health.body.app);
       return r;
     }
-    if (health.status !== 200 || health.body.ok !== true) { r.status = "unhealthy"; r.detail = r.dbOk === false ? "database check failed" : "health returned HTTP " + health.status; return r; }
+    if (health.status !== 200 || health.body.ok !== true) { r.status = "unhealthy"; r.detail = r.dbOk === false ? (health.body.dbErrorCode === "database_not_configured" ? "database not configured on this deployment" : health.body.dbErrorCode === "database_unavailable" ? "database connection failed" : "database check failed") : "health returned HTTP " + health.status; return r; }
     if (expect && r.commit !== expect) { r.status = "stale"; r.detail = "live commit " + (r.commit || "unknown") + " is not the pushed commit " + expect; return r; }
     r.status = "ok"; r.detail = expect ? "up to date" : "healthy";
     return r;
