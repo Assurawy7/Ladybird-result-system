@@ -93,7 +93,7 @@ async function verifyBackup(file,opts){
   return {ok:true,sha256:actual,sizeBytes:fs.statSync(file).size,databaseName:manifest.databaseName};
 }
 if(require.main===module){
-  try{
+  (async()=>{try{
     const result=await backupSchool();
     const checked=await verifyBackup(result.file);
     console.log("Backup created and archive-verified.");
@@ -102,6 +102,6 @@ if(require.main===module){
     console.log("SHA-256: "+checked.sha256);
     console.log("Manifest: "+result.manifestPath);
     console.log("Note: archive verification is not a substitute for an isolated restore drill.");
-  }catch(e){console.error(e.message);process.exit(1);}
+  }catch(e){console.error(e.message);process.exit(1);}})();
 }
 module.exports={parseDatabaseUrl,safeFilePart,sha256File,backupSchool,verifyBackup};
