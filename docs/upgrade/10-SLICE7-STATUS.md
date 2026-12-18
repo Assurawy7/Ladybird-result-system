@@ -1,38 +1,35 @@
 # Slice 7 — Design Studio and report/receipt designer
 
-Status: foundation in progress. This slice is additive and isolated on `feature/slice-7-design-studio`, based on the Slice 6 integration branch. It does not change `main`, merge earlier slices, run migrations, or deploy production.
+Status: implementation advanced; awaiting current-head CI and browser acceptance. This slice remains stacked on Slice 6 and is not a production release.
 
-## Implemented foundation
+## Implemented
 
-- Added a Design Studio tab to Settings.
-- Added five named, fixed theme presets (Classic Navy & Gold, Emerald & Gold, Royal Purple, Corporate Slate, Modern Teal).
-- Added editable primary/accent/page/surface/text colours with strict six-digit hexadecimal validation.
-- Added allow-listed corner radius and typography choices. No arbitrary CSS, HTML, script, remote font, or URL input is accepted.
-- Added local preview, save, and default-preview reset actions.
-- Saved tokens are stored additively under the existing `state.school.designTokens` profile property.
-- Saved design tokens are applied when the app renders.
-- UI access and save actions are restricted to SUPER_ADMIN and ADMIN.
-- Added responsive controls and regression tests for validation, CSS application, persistence and role denial.
-- Added an allow-listed teacher dashboard layout designer for the staff workspace, form-class cards and teaching workload. Visibility changes are presentation-only and do not grant access to data or actions.
+- Five named, fixed theme presets and validated six-digit colour tokens.
+- Allow-listed radius and typography settings; arbitrary CSS, HTML, scripts, remote fonts and URLs are rejected.
+- Local preview, save, reset, role-specific dashboard layout controls and report-card section toggles.
+- Receipt design controls for accent, density, motto and contact visibility.
+- Server-side Design Studio API with ADMIN/SUPER_ADMIN authorization independent of UI checks.
+- Append-only relational design-version history, a single published-version pointer, and restore-as-a-new-version workflow.
+- Migration `0011_design_studio_versions.sql`; migration is additive and remains unapplied to production.
+- Design version contract tests, disposable PostgreSQL immutability/restore tests, and Vercel route registration test.
+- Existing report templates and report calculations are not replaced.
 
-## Not yet complete
+## Remaining acceptance work
 
-1. Server-enforced design permissions and immutable published design versions.
-2. Validate role-specific dashboard widget visibility against the real Admin, Proprietor and Accountant dashboard renderers; current Designer controls and allow-lists exist for all four roles, but end-to-end browser verification is still required.
-3. Report-card section/layout designer: added allow-listed toggles for performance summary, subject results, grading key, skills/behaviour grids and comments. Missing flags remain visible for backward compatibility.
-4. Receipt designer controls are implemented; complete real-browser A4 receipt print/PDF acceptance across compact/standard layouts and hidden optional content.
-5. Version history, publish/restore workflow backed by append-only relational records.
-6. Browser visual regression, mobile acceptance, accessibility and print tests, including keyboard operation and persisted theme reload.
-7. Full regression CI verification on the latest branch head, including the dashboard designer changes.
+1. Run the latest full CI for both Slice 7 and Slice 8 heads; fix every failure.
+2. Verify the design API, publishing, history and restore flow in a real browser with Admin and Super Admin accounts.
+3. Verify role-specific dashboard widget visibility against the actual Admin, Proprietor and Accountant renderers.
+4. Complete A4/PDF receipt acceptance for compact/standard layouts and optional content.
+5. Complete mobile, keyboard accessibility, persisted theme reload and visual regression checks.
+6. Complete report-card layout acceptance across all existing templates and short/long subject lists.
 
-## Security and compatibility
+## Security and data safety
 
-- The existing report templates and report-card generation remain unchanged.
-- The design module only writes a validated allow-list of tokens; it never accepts executable markup or custom CSS.
-- Existing schools without `designTokens` use the current Ladybird defaults.
-- No database migration has been created or applied for this foundation.
-- Because the existing school-state save path is the persistence layer, UI role checks alone are not a substitute for the server-side authorization review required before release. The final version-history/publish workflow must use server-enforced permissions.
+- Design writes are validated server-side and require ADMIN or SUPER_ADMIN.
+- Version records are immutable at the database level; restore creates a new version and atomically moves the publication pointer.
+- Existing schools without design tokens retain current defaults.
+- Migration 0011 is not applied to any production database. Do not apply it until the consolidated migration plan, verified backup and explicit production approval are in place.
 
 ## Release boundary
 
-This is not release-ready. Keep the branch isolated and do not merge, deploy, or apply production migrations until Slice 5–8 work and the consolidated release checks are complete.
+Do not merge or deploy until the full Slice 5–8 release gates and latest-head CI pass.
