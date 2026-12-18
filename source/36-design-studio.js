@@ -21,6 +21,39 @@ var LADYBIRD_DESIGN_PRESETS = [
   {id:"slate",name:"Corporate Slate",tokens:{primary:"#40546B",accent:"#B18B49",page:"#F2F4F6",surface:"#FFFFFF",text:"#1F2933",radius:"10px",font:"system"}},
   {id:"teal",name:"Modern Teal",tokens:{primary:"#087E83",accent:"#D0A84C",page:"#F0F7F7",surface:"#FFFFFF",text:"#173638",radius:"18px",font:"system"}}
 ];
+var LADYBIRD_DASHBOARD_WIDGETS={TEACHER:[{id:"workspace"},{id:"classes"},{id:"workload"}],ADMIN:[{id:"summary"},{id:"completion"},{id:"grades"}],PROPRIETOR:[{id:"students"},{id:"staff"},{id:"classes"}],ACCOUNTANT:[{id:"students"},{id:"classes"}]};
+function normalizeLadybirdDashboardLayouts(input){
+ input=input&&typeof input==="object"?input:{};
+ var out={};Object.keys(LADYBIRD_DASHBOARD_WIDGETS).forEach(function(role){
+  var source=input[role]&&typeof input[role]==="object"?input[role]:{};out[role]={};
+  LADYBIRD_DASHBOARD_WIDGETS[role].forEach(function(w){out[role][w.id]=source[w.id]!==false;});
+ });return out;
+}
+function ladybirdDashboardWidgetVisible(role,id){
+ var layouts=normalizeLadybirdDashboardLayouts(state.school&&state.school.dashboardLayouts);
+ return !layouts[role]||layouts[role][id]!==false;
+}
+function renderLadybirdDashboardDesigner(){
+ var layouts=normalizeLadybirdDashboardLayouts(state.school&&state.school.dashboardLayouts);
+ return Object.keys(LADYBIRD_DASHBOARD_WIDGETS).map(function(role){
+  var checks=LADYBIRD_DASHBOARD_WIDGETS[role].map(function(w){
+   return '<label class="checkbox-row"><input type="checkbox" data-dashboard-role="'+role+'" data-dashboard-widget="'+w.id+'" '+(layouts[role][w.id]?'checked':'')+'/> '+w.id+'</label>';
+  }).join("");
+  return '<div class="card"><div class="card-header"><h4>'+role+' dashboard</h4></div>'+checks+'</div>';
+ }).join("");
+}
+function saveLadybirdDashboardLayouts(){
+ assertPermission(state.currentUser&&(state.currentUser.role==="SUPER_ADMIN"||state.currentUser.role==="ADMIN"),"Only Admin/Super Admin can customize dashboard layouts.");
+ var layouts=normalizeLadybirdDashboardLayouts(state.school&&state.school.dashboardLayouts);
+ qsa("[data-dashboard-role][data-dashboard-widget]").forEach(function(input){
+  var role=input.getAttribute("data-dashboard-role"),widget=input.getAttribute("data-dashboard-widget");
+  if(layouts[role]&&Object.prototype.hasOwnProperty.call(layouts[role],widget))layouts[role][widget]=!!input.checked;
+ });
+ if(!state.school||typeof state.school!=="object")state.school={};
+ state.school.dashboardLayouts=layouts;addAudit(state,"Dashboard layouts updated","Role-specific allow-listed widgets");
+ scheduleSave();toast("Dashboard layouts saved.");renderApp();
+}
+
 var LADYBIRD_DESIGN_KEYS = ["primary","accent","page","surface","text"];
 
 function ladybirdHex(value, fallback){
@@ -65,7 +98,7 @@ function renderDesignStudio(){
     '<div class="design-token-grid">'+colors+'</div>'+
     '<div class="form-grid" style="margin-top:12px"><div><label class="field-label" for="design-radius">Corner style</label><select class="field-input" id="design-radius"><option value="10px"'+(t.radius==="10px"?" selected":"")+'>Compact</option><option value="14px"'+(t.radius==="14px"?" selected":"")+'>Standard</option><option value="18px"'+(t.radius==="18px"?" selected":"")+'>Rounded</option></select></div><div><label class="field-label" for="design-font">Typography</label><select class="field-input" id="design-font"><option value="system"'+(t.font==="system"?" selected":"")+'>System Sans</option><option value="serif"'+(t.font==="serif"?" selected":"")+'>Classic Serif</option></select></div></div>'+
     '<div class="card design-receipt-settings"><div class="card-header"><div><h4>Receipt appearance</h4><p class="muted small">Control the official payment receipt layout.</p></div></div><div class="form-grid"><div><label class="field-label" for="design-receipt-accent">Receipt accent</label><input class="field-input" type="color" id="design-receipt-accent" value="'+receipt.accent+'"/></div><div><label class="field-label" for="design-receipt-density">Receipt spacing</label><select class="field-input" id="design-receipt-density"><option value="standard"'+(receipt.density==="standard"?" selected":"")+' >Standard</option><option value="compact"'+(receipt.density==="compact"?" selected":"")+' >Compact</option></select></div></div><div class="form-grid"><label><input type="checkbox" id="design-receipt-motto"'+(receipt.showMotto?" checked":"")+'/> Show school motto</label><label><input type="checkbox" id="design-receipt-contact"'+(receipt.showContact?" checked":"")+'/> Show school contact details</label></div></div>'+
-    '<div class="design-live-preview" id="design-live-preview"><strong>School preview</strong><span>Dashboard cards and report interfaces use your selected colours.</span><button type="button" class="btn btn-sm" tabindex="-1">Sample action</button></div>'+
+    '<div class="design-live-preview" id="design-live-preview"><strong>School preview</strong><span>Dashboard cards and report interfaces use your selected colours.</span><button type="button" class="btn btn-sm" tabindex="-1">Sample action</button></div>'+renderLadybirdDashboardDesigner()+'<button class="btn btn-secondary" onclick="saveLadybirdDashboardLayouts()">Save dashboard layouts</button>'+
     '<div class="card-footer design-actions"><button class="btn btn-secondary" onclick="previewLadybirdDesign()">Preview changes</button><button class="btn btn-primary" onclick="saveLadybirdDesign()">Save school design</button><button class="btn btn-ghost" onclick="resetLadybirdDesign()">Reset defaults</button></div>'+
     '<p class="muted small">Safety: this studio accepts only validated colour values and fixed typography/radius choices. Custom CSS, HTML, remote fonts and scripts are not supported.</p></div>';
 }

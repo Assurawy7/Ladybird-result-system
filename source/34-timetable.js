@@ -11,7 +11,7 @@ function renderTimetableView(){
   }).join("");
   var manager = state.currentUser && ["SUPER_ADMIN","ADMIN"].indexOf(state.currentUser.role)>-1;
   return '<div class="page-header"><h2>Timetable</h2><p>Published teaching schedule. Your access is limited to your authorized teaching assignments.</p></div>'+
-    '<div class="card"><div class="card-header"><h3>'+(v?escapeHtml(v.title||"Published timetable"):"Published timetable")+'</h3><span class="status-badge '+(v?'status-active':'status-inactive')+'">'+(v?'Published':'Not published')+'</span></div>'+
+    (v&&rows?'<button class="btn btn-secondary" type="button" onclick="printTimetable()">Print / Save as PDF</button>':'')+'<div class="card"><div class="card-header"><h3>'+(v?escapeHtml(v.title||"Published timetable"):"Published timetable")+'</h3><span class="status-badge '+(v?'status-active':'status-inactive')+'">'+(v?'Published':'Not published')+'</span></div>'+
     (rows?'<div class="table-wrap"><table class="data-table"><thead><tr><th>Day</th><th>Period</th><th>Time</th><th>Class</th><th>Subject</th><th>Teacher</th><th>Room</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="empty-state"><h3>No published timetable yet</h3><p>Your school timetable will appear here after an administrator publishes it.</p></div>')+'</div>'+
     (manager?renderTimetableManager():'');
 }
@@ -92,4 +92,22 @@ function saveTimetableDraft(){
   .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not save timetable draft.");return j;});})
   .then(function(j){toast("Draft saved with "+j.slots+" periods.");_ttEditingId=null;root.innerHTML="";addTimetableEditorRow();var heading=document.getElementById("tt-editor-heading");if(heading)heading.textContent="Create timetable draft";loadTimetableDrafts();})
   .catch(function(e){toast(e.message||"Could not save timetable draft.","error");});
+}
+
+/* Print only the currently authorized, server-filtered timetable view. */
+function printTimetable(){
+  var data=_ttData||{}, slots=data.slots||[];
+  if(!data.version||!slots.length){toast("There is no published timetable to print.","warn");return;}
+  var area=document.getElementById("print-area");
+  if(!area){toast("The print area is unavailable.","error");return;}
+  var days=["","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+  var rows=slots.map(function(s){
+    var cl=byId(state.classArms,s.classArmId)||{},sub=byId(state.subjects,s.subjectId)||{},teacher=byId(state.users,s.teacherId)||{};
+    return "<tr><td>"+escapeHtml(days[s.dayOfWeek]||"")+"</td><td>"+escapeHtml(s.periodNo)+"</td><td>"+escapeHtml(s.startsAt)+"–"+escapeHtml(s.endsAt)+"</td><td>"+escapeHtml(cl.name||"")+"</td><td>"+escapeHtml(sub.name||"")+"</td><td>"+escapeHtml(teacher.name||"")+"</td><td>"+escapeHtml(s.room||"")+"</td></tr>";
+  }).join("");
+  var previous=area.innerHTML, restored=false;
+  function restore(){if(restored)return;restored=true;area.innerHTML=previous;window.removeEventListener("afterprint",restore);}
+  area.innerHTML='<section class="timetable-print-sheet"><h1>'+escapeHtml(data.version.title||"Published timetable")+'</h1><p>'+escapeHtml((state.school&&state.school.name)||"")+'</p><table><thead><tr><th>Day</th><th>Period</th><th>Time</th><th>Class</th><th>Subject</th><th>Teacher</th><th>Room</th></tr></thead><tbody>'+rows+'</tbody></table></section>';
+  window.addEventListener("afterprint",restore);
+  try{window.print();}catch(e){restore();toast("Could not open the print dialog.","error");}
 }
