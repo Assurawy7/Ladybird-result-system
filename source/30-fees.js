@@ -18,6 +18,19 @@ var FEES_ROLES = {
 };
 function feesCan(kind){ return !!state.currentUser && FEES_ROLES[kind].indexOf(state.currentUser.role) > -1; }
 
+/* Receipt presentation is school-configurable, but deliberately allow-listed.
+   Invalid or legacy values fall back to a safe, readable receipt design. */
+function normalizeLadybirdReceiptDesign(input){
+  input = input && typeof input === "object" && !Array.isArray(input) ? input : {};
+  var accent = typeof input.accent === "string" && /^#[0-9a-fA-F]{6}$/.test(input.accent) ? input.accent.toUpperCase() : "#14213D";
+  return {
+    accent:accent,
+    density:input.density === "compact" ? "compact" : "standard",
+    showMotto:input.showMotto !== false,
+    showContact:input.showContact !== false
+  };
+}
+
 var FEES = { tab:"overview", ctx:"", loading:{}, summary:null, debtors:null, pending:null, cats:null, structs:null,
              invoices:null, filter:{ classArmId:"", status:"", search:"" }, report:null, repForm:null, detail:null, opId:null, receipt:null };
 
