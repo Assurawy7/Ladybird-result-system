@@ -18,11 +18,11 @@ Status: foundation in progress. This slice is additive and isolated on `feature/
 ## Not yet complete
 
 1. Server-enforced design permissions and immutable published design versions.
-2. Extend the dashboard layout designer to Admin, Proprietor and Accountant dashboards. Admin summary/completion/grade widgets and Proprietor/Accountant overview cards now use role-specific visibility settings; Teacher controls remain available.
+2. Validate role-specific dashboard widget visibility against the real Admin, Proprietor and Accountant dashboard renderers; current Designer controls and allow-lists exist for all four roles, but end-to-end browser verification is still required.
 3. Report-card section/layout designer: added allow-listed toggles for performance summary, subject results, grading key, skills/behaviour grids and comments. Missing flags remain visible for backward compatibility.
-4. Receipt designer and A4 print/PDF preview acceptance.
+4. Receipt designer controls are implemented; complete real-browser A4 receipt print/PDF acceptance across compact/standard layouts and hidden optional content.
 5. Version history, publish/restore workflow backed by append-only relational records.
-6. Browser visual regression, mobile acceptance, accessibility and print tests.
+6. Browser visual regression, mobile acceptance, accessibility and print tests, including keyboard operation and persisted theme reload.
 7. Full regression CI verification on the latest branch head, including the dashboard designer changes.
 
 ## Security and compatibility
