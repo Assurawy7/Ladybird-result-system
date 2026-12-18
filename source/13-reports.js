@@ -115,6 +115,8 @@ function domainGridHtml(title, domains, ratings){
     '<table class="rc-domain-table"><thead><tr><th class="rc-domain-title">'+escapeHtml(title)+'</th>'+headerCols+'</tr></thead><tbody>'+rows+'</tbody></table></div>';
 }
 
+function rcTemplateSectionEnabled(template,key){ return !template || template[key] !== false; }
+
 function generateReportCardHtml(studentId, classArmId, sessionId, termId, forcedTemplateId){
   var stu = byId(state.students, studentId);
   var classArm = byId(state.classArms, classArmId);
@@ -263,16 +265,16 @@ function generateReportCardHtml(studentId, classArmId, sessionId, termId, forced
           cell("Form Teacher", escapeHtml(ftName||"—"), 4)+
           cell("Section", escapeHtml(sectionLabel||"—"), 4)+
         '</div>'+
-        '<div class="rc-summary"><div class="rc-tiles rc-tiles-perf">'+perfTiles+'</div>'+(attTiles?'<div class="rc-tiles rc-tiles-att">'+attTiles+'</div>':'')+'</div>'+
-        '<div class="rc-results"><table class="rc-subject-table"><thead><tr><th class="rc-subject-head">Subject</th>'+compHeaderCols+'<th>Total</th><th>Grade</th><th>Class Avg</th><th>Position</th>'+(showRemark?'<th>Remark</th>':'')+'</tr></thead><tbody>'+subjectRows+'</tbody></table></div>'+
-        (gradingLegend ? '<div class="rc-legend">'+gradingLegend+'</div>' : '')+
-        domainsHtml+
-        '<div class="rc-comments">'+
+        (rcTemplateSectionEnabled(template,"showSummary") ? '<div class="rc-summary"><div class="rc-tiles rc-tiles-perf">'+perfTiles+'</div>'+(attTiles?'<div class="rc-tiles rc-tiles-att">'+attTiles+'</div>':'')+'</div>' : '')+
+        (rcTemplateSectionEnabled(template,"showResults") ? '<div class="rc-results"><table class="rc-subject-table"><thead><tr><th class="rc-subject-head">Subject</th>'+compHeaderCols+'<th>Total</th><th>Grade</th><th>Class Avg</th><th>Position</th>'+(showRemark?'<th>Remark</th>':'')+'</tr></thead><tbody>'+subjectRows+'</tbody></table></div>' : '')+
+        (rcTemplateSectionEnabled(template,"showGradingKey") && gradingLegend ? '<div class="rc-legend">'+gradingLegend+'</div>' : '')+
+        (rcTemplateSectionEnabled(template,"showDomains") ? domainsHtml : '')+
+        (rcTemplateSectionEnabled(template,"showComments") ? '<div class="rc-comments">'+
           '<div class="rc-comment"><span class="rc-label">Form Teacher\'s Comment</span><p>'+escapeHtml(comments.formTeacherComment||"—")+'</p>'+
             signBlock(ftImg, ftName, "Form Teacher's Signature")+'</div>'+
           '<div class="rc-comment"><span class="rc-label">Principal\'s Comment</span><p>'+escapeHtml(comments.principalComment||"—")+'</p>'+
             signBlock(prImg, principalSig&&principalSig.name, "Principal's Signature", stampSrc?'<img src="'+stampSrc+'" class="rc-stamp" alt=""/>':'')+'</div>'+
-        '</div>'+
+        '</div>' : '')+
         (template.showFees ? '<div class="rc-fees"><span class="rc-fees-title">Fees for Next Term</span><span>School Fee: <b>'+formatNaira(comments.nextFees||0)+'</b></span><span>Exam Fee: <b>'+formatNaira(comments.examFee||0)+'</b></span><span class="rc-fees-total">Total: <b>'+formatNaira(totalFees)+'</b></span></div>' : '')+
         '<div class="rc-footer"><span>Not valid without the Principal\'s signature or the school stamp.</span><span>'+escapeHtml(state.school.name)+'</span></div>'+
       '</div>'+

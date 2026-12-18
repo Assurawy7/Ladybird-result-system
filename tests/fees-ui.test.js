@@ -108,6 +108,12 @@ const posts = () => net.calls.filter((c) => c.method === "POST");
   t("UI21 receipt shows student, class, reference, method, amount, amount in words, and balance after payment", /GTB-5521/.test(rc) && /Bank transfer/.test(rc) && /\u20A625,000\.00/.test(rc) && /Twenty-Five Thousand Naira Only/.test(rc) && /\u20A660,000\.00/.test(rc) && /Outstanding balance after this payment/.test(rc) && new RegExp(first.studentName.split(" ")[0]).test(rc));
   run("feesPrintReceipt()");
   t("UI22 Print sends the receipt to the print area (A4 sheet)", /receipt-sheet/.test(ctx.__printed || ""));
+
+  run('state.school.receiptDesign={accent:"#AABBCC",density:"compact",showMotto:false,showContact:false};');
+  const designed=run("feesReceiptHtml(FEES.receipt)");
+  t("UI23 receipt designer applies safe accent and compact density classes",/--receipt-accent:#AABBCC/.test(designed)&&/rcpt-compact/.test(designed));
+  t("UI24 receipt designer hides optional motto/contact but preserves payment details",!/rcpt-motto/.test(designed)&&!/rcpt-contact/.test(designed)&&/GTB-5521/.test(designed)&&/RCT-/.test(designed));
+  run('state.school.receiptDesign=null;');
   const dup = net.calls.filter((c) => c.body && c.body.action === "payment-record").length;
   E({ "fp-amount": "5000", "fp-method": "CASH", "fp-ref": "", "fp-date": "2026-12-01", "fp-note": "", "fp-msg": { style: {} }, "fp-save": {} });
   run('FEES.detail = null; feesOpenInvoice("' + first.id + '")'); await tick(); run("feesOpenPayment()"); const opId2 = run("FEES.opId");
