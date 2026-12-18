@@ -15,12 +15,12 @@ const sourceName="ladybird_source_restore_test";
 const targetName="ladybird_restore_drill_test";
 const sourceUrl=new URL(baseUrl);sourceUrl.pathname="/"+sourceName;
 const targetUrl=new URL(baseUrl);targetUrl.pathname="/"+targetName;
-const run=(cmd,args,env)=>{const r=spawnSync(cmd,args,{env:Object.assign({},process.env,env||{}),encoding:"utf8",maxBuffer:16*1024*1024});if(r.error||r.status!==0)throw new Error(cmd+" failed: "+String(r.stderr||r.error||"").slice(0,500));return r.stdout||"";};
+const run=(cmd,args,options)=>{const opts=Object.assign({encoding:"utf8",maxBuffer:16*1024*1024},options||{});opts.env=Object.assign({},process.env,opts.env||base.env);const r=spawnSync(cmd,args,opts);if(r.error||r.status!==0)throw new Error(cmd+" failed: "+String(r.stderr||r.error||"").slice(0,500));return r.stdout||"";};
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),"ladybird-real-restore-"));
 let sourceCreated=false,targetCreated=false;
 try{
- run("createdb",[sourceName],base.env);sourceCreated=true;
- run("createdb",[targetName],base.env);targetCreated=true;
+ run("createdb",[sourceName],{env:base.env});sourceCreated=true;
+ run("createdb",[targetName],{env:base.env});targetCreated=true;
  const source=parseDatabaseUrl(sourceUrl.toString());
  run("psql",["--no-psqlrc","--set","ON_ERROR_STOP=1","--dbname="+sourceName,"--command","CREATE TABLE restore_probe(id integer PRIMARY KEY, note text NOT NULL); INSERT INTO restore_probe VALUES (1,'backup verified'),(2,'restore verified');"],source.env);
  const backup=backupSchool({env:{DATABASE_URL:sourceUrl.toString()},dir});
@@ -33,7 +33,7 @@ try{
  assert.strictEqual(note,"backup verified,restore verified");
  console.log("Real PostgreSQL backup/restore drill: passed (2 rows verified in isolated target).");
 }finally{
- if(targetCreated)try{run("dropdb",[targetName],base.env);}catch(e){console.error("Could not drop disposable target DB.");}
- if(sourceCreated)try{run("dropdb",[sourceName],base.env);}catch(e){console.error("Could not drop disposable source DB.");}
+ if(targetCreated)try{run("dropdb",[targetName],{env:base.env});}catch(e){console.error("Could not drop disposable target DB.");}
+ if(sourceCreated)try{run("dropdb",[sourceName],{env:base.env});}catch(e){console.error("Could not drop disposable source DB.");}
  fs.rmSync(dir,{recursive:true,force:true});
 }
