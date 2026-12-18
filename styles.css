@@ -1035,3 +1035,15 @@ th.sticky-col{background:linear-gradient(180deg,#F9FBFF 0%,#EDF2FA 100%);z-index
 @media(max-width:640px){
   .sync-status-chip{min-height:30px;padding:0 8px;font-size:10px;max-width:112px;overflow:hidden;text-overflow:ellipsis}
 }
+
+/* Slice 6: A4 timetable print/PDF sheet (isolated inside the shared print root). */
+@media print{
+  #print-area .timetable-print-sheet{display:block;width:210mm;min-height:297mm;margin:0;padding:12mm 13mm;background:#fff;color:#17243a;font-family:Arial,sans-serif;}
+  #print-area .timetable-print-sheet h1{font-size:20pt;text-align:center;margin:0 0 5mm;color:#142d50;}
+  #print-area .timetable-print-sheet>p{text-align:center;font-size:10pt;margin:0 0 8mm;color:#53627a;}
+  #print-area .timetable-print-sheet table{width:100%;border-collapse:collapse;table-layout:auto;font-size:9pt;}
+  #print-area .timetable-print-sheet th{background:#eaf0f8!important;color:#18345a;font-weight:700;text-align:left;}
+  #print-area .timetable-print-sheet th,#print-area .timetable-print-sheet td{border:1px solid #9eabc0;padding:2.4mm 2mm;vertical-align:top;}
+  #print-area .timetable-print-sheet tr{break-inside:avoid;page-break-inside:avoid;}
+  #print-area .timetable-print-sheet *{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+}
