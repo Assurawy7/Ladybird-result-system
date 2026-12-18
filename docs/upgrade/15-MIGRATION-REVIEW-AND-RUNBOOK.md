@@ -17,7 +17,7 @@ Do not assume 0001-0007 are applied or recorded on School 1: **find out first (s
 
 ## B. Order of operations (per school, never in parallel with another school)
 
-**Step 0 - protect.** Freeze auto-publish for `main` on the school's host. Keep the last known-good deploy available for rollback.
+**Step 0 - protect.** Pushing to `main` triggers a build wherever `main` is the production branch. Before the push, note the school's current published deploy (that is your rollback target) and, if you want a manual gate, pause auto-publish on the host. The save guard makes the new code safe to deploy before migration 0008, but confirm health after the deploy.
 
 **Step 1 - READ-ONLY inspection** (safe; opens a READ ONLY transaction, prints host and database name only):
 ```bash
@@ -38,7 +38,7 @@ CONFIRM_ISOLATED_RESTORE=YES RESTORE_TARGET_DATABASE_URL='<empty scratch DB url>
 ```
 Do not proceed without a backup that restored cleanly. Neon branching of the production branch is an additional, faster safety net.
 
-**Step 3 - dry run (read-only after this branch's fix):**
+**Step 3 - dry run (read-only after the fix in this release):**
 ```bash
 node --env-file=.env.local scripts/migrate.js --dry-run
 ```
@@ -54,7 +54,7 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f db/migrations/0008_sync_operation_
 ```
 Apply **0008 before** enabling the new code on that school (the save guard tolerates the reverse order, but do not rely on it).
 
-**Step 5 - deploy** the integrated branch to that school only, then run the health check (`npm run check:deployments`) and have a teacher save a score.
+**Step 5 - deploy** `main` to that school only, then run the health check (`npm run check:deployments`) and have a teacher save a score.
 Repeat for the next school.
 
 ## C. Rollback

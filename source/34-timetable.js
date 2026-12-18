@@ -26,6 +26,19 @@ function loadTimetableDrafts(){
   .then(function(j){var el=document.getElementById("tt-drafts");if(!el)return;el.innerHTML=(j.drafts||[]).map(function(d){return '<div class="list-row"><strong>'+escapeHtml(d.title)+'</strong><span>'+d.slots+' periods</span><button class="btn btn-secondary btn-sm" onclick="editTimetableDraft(&quot;'+escapeHtml(d.id)+'&quot;)">Edit</button> <button class="btn btn-primary btn-sm" onclick="publishTimetableDraft(&quot;'+escapeHtml(d.id)+'&quot;)">Publish</button></div>';}).join("")||'<p class="muted">No draft timetables.</p>';})
   .catch(function(e){toast(e.message||"Could not load drafts.","error");});
 }
+function loadTimetableVersions(){
+  fetch("/.netlify/functions/timetable?action=versions",{credentials:"same-origin"}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load versions.");return j;});})
+  .then(function(j){var el=document.getElementById("tt-versions");if(!el)return;var list=j.versions||[];
+    el.innerHTML=list.length?list.map(function(v){return '<div class="list-row"><strong>'+escapeHtml(v.title||"School timetable")+'</strong><span>'+escapeHtml(v.status)+' · '+v.slots+' periods'+(v.published_at?' · published '+escapeHtml(String(v.published_at).slice(0,10)):'')+'</span><button class="btn btn-secondary btn-sm" onclick="restoreTimetableVersion(\''+escapeHtml(v.id)+'\')">Restore as new draft</button></div>';}).join(""):'<p class="muted">No published versions yet.</p>';})
+  .catch(function(e){toast(e.message||"Could not load versions.","error");});
+}
+function restoreTimetableVersion(id){
+  if(!window.confirm("Copy this version into a new draft? The published timetable is not changed until you publish the draft."))return;
+  fetch("/.netlify/functions/timetable",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"restore-version",versionId:id})})
+  .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Restore failed.");return j;});})
+  .then(function(){toast("Restored as a new draft. Review it, then publish when ready.");loadTimetableDrafts();})
+  .catch(function(e){toast(e.message||"Could not restore this version.","error");});
+}
 function publishTimetableDraft(id){
   if(!window.confirm("Publish this timetable? Published versions cannot be edited."))return;
   fetch("/.netlify/functions/timetable",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"publish",versionId:id})})
@@ -44,6 +57,7 @@ function renderTimetableManager(){
     '<div id="tt-editor-rows"></div>'+
     '<div class="form-actions"><button class="btn btn-secondary" onclick="addTimetableEditorRow()">Add period</button> <button class="btn btn-primary" onclick="saveTimetableDraft()">Save draft</button></div></div>'+
     '<div class="card"><div class="card-header"><h3>Timetable drafts</h3><button class="btn btn-ghost btn-sm" onclick="loadTimetableDrafts()">Refresh drafts</button></div><div id="tt-drafts"><p class="muted">Load drafts to manage timetable versions.</p></div></div>'+
+    '<div class="card"><div class="card-header"><h3>Previous timetable versions</h3><button class="btn btn-ghost btn-sm" onclick="loadTimetableVersions()">Load versions</button></div><div id="tt-versions"><p class="muted">Published versions stay unchanged. Restoring one copies it into a new draft for you to review and publish.</p></div></div>'+
     '<script>/* rows are initialized after the page render */</script>';
 }
 function timetableOptions(items, label){

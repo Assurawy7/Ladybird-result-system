@@ -11,6 +11,7 @@ exports.handler=async event=>{
   if(event.httpMethod==="GET"){
    const q=event.queryStringParameters||{};
    if(q.action==="drafts")return out(200,Object.assign({ok:true},await T.listDrafts(actor)));
+   if(q.action==="versions")return out(200,Object.assign({ok:true},await T.listVersions(actor)));
    if(q.action==="draft"&&q.id)return out(200,Object.assign({ok:true},await T.getDraft(actor,q.id)));
    return out(200,Object.assign({ok:true},await T.getTimetable(actor)));
   }
@@ -19,6 +20,7 @@ exports.handler=async event=>{
    let b;try{b=JSON.parse(event.body||"{}")}catch(_){return out(400,{ok:false,error:"Invalid request."})}
    if(!b||typeof b!=="object"||Array.isArray(b))return out(400,{ok:false,error:"Invalid request."});
    if(b.action==="save-draft")return out(200,Object.assign({ok:true},await T.saveDraft(actor,b)));
+   if(b.action==="restore-version")return out(200,Object.assign({ok:true},await T.restoreVersion(actor,b)));
    if(b.action==="publish")return out(200,Object.assign({ok:true},await T.publish(actor,b)));
    return out(400,{ok:false,error:"Unknown action."});
   }

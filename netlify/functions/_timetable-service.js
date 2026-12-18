@@ -111,4 +111,33 @@ async function listDrafts(actor) {
   const r=await query("SELECT v.id,v.title,v.status,v.created_at,count(s.id)::int AS slots FROM tt_versions v LEFT JOIN tt_slots s ON s.version_id=v.id WHERE v.status='DRAFT' GROUP BY v.id ORDER BY v.created_at DESC");
   return {drafts:r.rows};
 }
-module.exports={getTimetable,getClassTimetable,saveDraft,getDraft,publish,listDrafts};
+/* Previous-version history and restore. A published version is immutable (migration 0009 trigger), so "restore"
+   never edits it: it clones the chosen version into a NEW draft. The clone goes through saveDraft, so every class,
+   subject, active-teacher, assignment and clash rule is re-checked against today's school data before it can be
+   published. Nothing already published is changed. */
+async function listVersions(actor) {
+  if(!MANAGERS.includes(actor.role)) throw forbidden();
+  const r=await query("SELECT v.id,v.title,v.status,v.created_at,v.published_at,count(s.id)::int AS slots FROM tt_versions v LEFT JOIN tt_slots s ON s.version_id=v.id WHERE v.status IN ('PUBLISHED','ARCHIVED') GROUP BY v.id ORDER BY v.published_at DESC NULLS LAST, v.created_at DESC LIMIT 30");
+  return {versions:r.rows};
+}
+async function restoreVersion(actor, input) {
+  if(!MANAGERS.includes(actor.role)) throw forbidden();
+  const id=clean(input.versionId,100);
+  if(!id) throw bad("Choose the timetable version to restore.");
+  const v=await query("SELECT id,title,status FROM tt_versions WHERE id=$1",[id]);
+  if(!v.rows.length) throw new FeesError(404,"Timetable version not found.","NOT_FOUND");
+  if(v.rows[0].status==="DRAFT") throw new FeesError(409,"That is already a draft. Open it from the drafts list.","ALREADY_DRAFT");
+  const s=await query("SELECT id,day_of_week,period_no,starts_at::text,ends_at::text,class_arm_id,subject_id,teacher_id,room FROM tt_slots WHERE version_id=$1 ORDER BY day_of_week,period_no,class_arm_id",[id]);
+  if(!s.rows.length) throw bad("That version has no periods to restore.");
+  const slots=s.rows.map(mapSlot).map(function(x){delete x.id;return x;});   // fresh slot ids: the originals are primary keys
+  let saved;
+  try {
+    saved=await saveDraft(actor,{title:("Restored: "+(v.rows[0].title||"School timetable")).slice(0,100),slots});
+  } catch(e) {
+    if(e instanceof FeesError && e.status===400) throw new FeesError(409,"This version can no longer be restored as it is: "+e.message+" Create a new draft instead.","RESTORE_INVALID");
+    throw e;
+  }
+  await query("INSERT INTO audit_events(actor_id,actor_role,category,action,subject,details) VALUES($1,$2,'TIMETABLE','DRAFT_RESTORED_FROM',$3,$4::jsonb)",[actor.id,actor.role,saved.versionId,JSON.stringify({sourceVersionId:id,sourceStatus:v.rows[0].status,slots:saved.slots})]);
+  return Object.assign({restoredFrom:id},saved);
+}
+module.exports={getTimetable,getClassTimetable,saveDraft,getDraft,publish,listDrafts,listVersions,restoreVersion};
