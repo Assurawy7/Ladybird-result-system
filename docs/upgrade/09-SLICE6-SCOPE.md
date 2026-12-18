@@ -2,7 +2,7 @@
 
 Status: in progress. The timetable schema, authenticated endpoint, manager draft creation/editing/publishing, role-scoped published staff views, and PostgreSQL clash/immutability tests are implemented. The teacher dashboard now includes a staff workspace with today's timetable and quick links. Internal staff messaging has an additive schema, authenticated role-scoped API, in-app inbox/compose UI, read/archive actions, audit records, a delivery ledger, assignment-scope tests, handler authorization tests, and disposable-PostgreSQL tests.
 
-External SMS/email/WhatsApp delivery is not enabled. Provider adapters, a verified staff contact-channel store, A4/print acceptance, broader staff landing-area work, and full end-to-end browser permission tests remain outstanding. Parent portal class timetable access is now implemented and tested; a separate student portal is not part of the current portal surface. Slice 5 and Slice 6 are not release-ready; migrations remain unapplied.
+External SMS/email/WhatsApp delivery is not enabled. Provider adapters, a verified staff contact-channel store, Automated real-browser A4 PDF page-size acceptance, broader staff landing-area work, and full end-to-end browser permission tests remain outstanding. Parent portal class timetable access is now implemented and tested; a separate student portal is not part of the current portal surface. Slice 5 and Slice 6 are not release-ready; migrations remain unapplied.
 
 ## Non-negotiable constraints
 
@@ -22,7 +22,7 @@ External SMS/email/WhatsApp delivery is not enabled. Provider adapters, a verifi
 4. Published versions and slots are immutable; editing is restricted to drafts.
 5. Staff views are role-scoped: administrators and academic leadership see whole-school published schedules; teachers see their own assigned slots and their form class.
 6. The teacher dashboard shows today's timetable and quick links to timetable, attendance (for form teachers), reports, and staff messages.
-7. Parent portal timetable access now resolves the class from the authenticated parent-child link and shows only that class's published slots. A4/print acceptance remains outstanding.
+7. Parent portal timetable access now resolves the class from the authenticated parent-child link and shows only that class's published slots. A published timetable now has a role-scoped Print / Save as PDF action using the shared isolated print root and an A4 layout; automated real-browser PDF page-size acceptance remains outstanding.
 
 ## Workstream B — teaching-staff portal
 
@@ -55,7 +55,7 @@ Student, teacher, class-arm, and subject IDs remain soft references to the exist
 
 - Unit/handler tests for every permission boundary and validation rule.
 - PostgreSQL integration tests against disposable localhost databases for transactions, timetable clash constraints, published-version immutability, message recipient/read isolation, delivery idempotency, and rollback.
-- Browser tests for mobile timetable editing/viewing, teacher/form-teacher scoping, published-version immutability, message audience restrictions, and delivery status.
+- Browser tests for mobile timetable editing/viewing, teacher/form-teacher scoping, published-version immutability, message audience restrictions, and delivery status. The timetable print lifecycle has a regression test; actual Chromium PDF page geometry is still a manual/automated acceptance item.
 - Regression gate: full existing `npm test` plus new Slice 6 suites.
 - Verify that schools without the new migrations or external provider configuration continue existing functionality safely; do not release handlers that require unapplied tables.
 - Report passed, failed, not executed, and manual-verification items separately.
