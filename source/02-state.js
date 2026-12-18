@@ -453,11 +453,17 @@ function loadState(callback){
 /* Called after a successful login (see tryLogin() in source/03-auth.js) to
    pull the REAL full state now that we're authenticated - before login we
    only ever had the public school-branding subset. */
-function refreshFullStateAfterLogin(authedUser){
+function refreshFullStateAfterLogin(authedUser, expectedGeneration){
+  var loginGeneration = Number.isInteger(expectedGeneration) ? expectedGeneration : _authGeneration;
+  if (loginGeneration !== _authGeneration) return Promise.reject(new Error("Login attempt was superseded."));
   return apiGetState(-1).then(function(res){
+    if (loginGeneration !== _authGeneration) throw new Error("Login attempt was superseded.");
     if (!res.ok) throw new Error(res.error || "Could not load school data.");
     var incoming = res.state || {};
     return prefetchMedia(incoming).then(function(){
+      // Logout or a newer login may happen while media is loading. Never let
+      // an older authentication response repopulate the private school state.
+      if (loginGeneration !== _authGeneration) throw new Error("Login attempt was superseded.");
       _serverBase = deltaClone(incoming);
       rehydrateMediaFields(incoming);
       var keepView = state ? state.view : "dashboard";
