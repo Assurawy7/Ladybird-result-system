@@ -6,14 +6,12 @@ const source=fs.readFileSync(require("path").join(__dirname,"../source/02a-offli
 let resolveOld, rejectOld;
 const chip={textContent:"",style:{},title:"",attrs:{},classList:{toggle(){}},setAttribute(k,v){this.attrs[k]=v;}};
 const context={
-  state:{currentUser:{id:"user-a"},school:{id:"school-1}},
+  state:{currentUser:{id:"user-a"},school:{id:"school-1"}},
   document:{getElementById:id=>id==="sync-status-chip"?chip:null},
   Promise,Date,Math,Number,String,Object,Array,JSON,Set,console
 };
 vm.createContext(context);
 vm.runInContext(source,context);
-// Replace the implementation AFTER evaluating the source: the source declares
-// its own ladybirdGetSyncStatus function, which otherwise shadows the test stub.
 context.ladybirdGetSyncStatus=()=>new Promise((resolve,reject)=>{resolveOld=resolve;rejectOld=reject;});
 (async()=>{
   context.ladybirdRefreshSyncStatus();
