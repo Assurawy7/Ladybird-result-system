@@ -325,11 +325,13 @@ function apiGetState(since){
    (photos as "@media" markers). Saves send only the difference from it - see 02b-delta.js.
    null = unknown yet (first-ever setup of an empty school / offline). */
 var _serverBase = null;
+var _authGeneration = 0;
 function deltaClone(v){ return JSON.parse(JSON.stringify(v)); }
 
-function apiSaveState(payload, baseRevision, patch){
+function apiSaveState(payload, baseRevision, patch, opId){
   // patch = only what this person changed (source/02b-delta.js); the whole record is sent only for first-time setup
   var body = patch ? { patch: patch, baseRevision: baseRevision } : { state: payload, baseRevision: baseRevision };
+  if (opId) body.opId = opId;
   return apiCall("/state-save", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body) });
 }
 function apiGetMedia(key, etag){
@@ -656,6 +658,16 @@ function loadState(callback){
         state.viewParams = {};
         cacheStateLocally();
         startLiveSync();
+        // Resume durable work after a refresh/restart, but only after the
+        // server has authenticated this same user and loaded the school scope.
+        if (typeof ladybirdNextQueuedOperation === "function" && navigator.onLine !== false){
+          ladybirdNextQueuedOperation().then(function(op){
+            if (op && state && state.currentUser && String(state.currentUser.id) === String(op.userId)){
+              _pendingSave = true;
+              persistNow();
+            }
+          }).catch(function(err){ console.warn("Offline queue could not be resumed yet.", err); });
+        }
       });
     });
   }).then(function(){
@@ -691,11 +703,17 @@ function loadState(callback){
 /* Called after a successful login (see tryLogin() in source/03-auth.js) to
    pull the REAL full state now that we're authenticated - before login we
    only ever had the public school-branding subset. */
-function refreshFullStateAfterLogin(authedUser){
+function refreshFullStateAfterLogin(authedUser, expectedGeneration){
+  var loginGeneration = Number.isInteger(expectedGeneration) ? expectedGeneration : _authGeneration;
+  if (loginGeneration !== _authGeneration) return Promise.reject(new Error("Login attempt was superseded."));
   return apiGetState(-1).then(function(res){
+    if (loginGeneration !== _authGeneration) throw new Error("Login attempt was superseded.");
     if (!res.ok) throw new Error(res.error || "Could not load school data.");
     var incoming = res.state || {};
     return prefetchMedia(incoming).then(function(){
+      // Logout or a newer login may happen while media is loading. Never let
+      // an older authentication response repopulate the private school state.
+      if (loginGeneration !== _authGeneration) throw new Error("Login attempt was superseded.");
       _serverBase = deltaClone(incoming);
       rehydrateMediaFields(incoming);
       var keepView = state ? state.view : "dashboard";
@@ -707,6 +725,14 @@ function refreshFullStateAfterLogin(authedUser){
       _lastKnownRev = res.revision;
       cacheStateLocally();
       startLiveSync();
+      if (typeof ladybirdNextQueuedOperation === "function" && navigator.onLine !== false){
+        ladybirdNextQueuedOperation().then(function(op){
+          if (op && state && state.currentUser && String(state.currentUser.id) === String(op.userId)){
+            _pendingSave = true;
+            persistNow();
+          }
+        }).catch(function(err){ console.warn("Offline queue could not be resumed after login.", err); });
+      }
     });
   });
 }
@@ -840,12 +866,37 @@ function pollOnce(){
     .then(function(){ _pollInFlight = false; });
 }
 
-function sessionExpired(){
-  stopLiveSync();
+function clearPrivateStateAfterAuthLoss(){
+  // Retain only public school branding. The separate IndexedDB sync queue is
+  // intentionally untouched so pending changes and their audit patches can
+  // be recovered only after the same user authenticates again.
+  if (saveTimer){ clearTimeout(saveTimer); saveTimer = null; }
+  if (_retryTimer){ clearTimeout(_retryTimer); _retryTimer = null; }
+  _pendingSave = false;
+  _editedDuringFlight = false;
   _serverBase = null;
-  if (state) { state.currentUser = null; state.view = "login"; state.viewParams = {}; }
+  var school = state && state.school || {};
+  state = {
+    school:{ name:String(school.name || ""), motto:String(school.motto || "") },
+    publicInfo:{ demo:false },
+    students:[], scores:[], users:[], subjects:[], classArms:[], sections:[],
+    departments:[], sessions:[], terms:[], teacherAssignments:[],
+    formTeacherAssignments:[], commentTemplates:[], signatures:[],
+    affectiveDomains:[], psychomotorDomains:[], customFieldDefs:[],
+    reportTemplates:[], auditLog:[], notifications:[],
+    classSubjectStatus:{}, subjectProgress:{}, classApproval:{}, studentComments:{},
+    domainScores:{}, attendance:{}, fees:[], parents:[],
+    currentUser:null, view:"login", viewParams:{}, offlineMode:navigator.onLine === false
+  };
   clearLocalSession();
-  toast("Your session has expired - please sign in again.", "warn");
+  if (typeof mediaCacheClear === "function") mediaCacheClear();
+}
+
+function sessionExpired(){
+  _authGeneration++;
+  stopLiveSync();
+  clearPrivateStateAfterAuthLoss();
+  toast("Your session has expired - please sign in again. Saved offline changes remain protected for recovery after sign-in.", "warn");
   renderApp();
 }
 
@@ -870,66 +921,151 @@ function setSaveIndicator(text){
 
 function persistNow(){
   if (!state) return Promise.resolve();
+  var saveAuthGeneration = _authGeneration;
   if (saveTimer){ clearTimeout(saveTimer); saveTimer = null; }
   if (_saveInFlight){ _pendingSave = true; _editedDuringFlight = true; return Promise.resolve(); }
   syncMediaFromState(state);
-  var payload;
-  try{ payload = JSON.parse(JSON.stringify(state)); }
+  var currentPayload;
+  try{ currentPayload = JSON.parse(JSON.stringify(state)); }
   catch(e){ console.error("Could not serialize state for saving", e); return Promise.resolve(); }
-  delete payload.currentUser; delete payload.view; delete payload.viewParams;
-  applyMediaMarkers(payload);
+  delete currentPayload.currentUser; delete currentPayload.view; delete currentPayload.viewParams;
+  applyMediaMarkers(currentPayload);
 
   // Send only what THIS device changed since it last heard from the server.
   // (No baseline yet = first-ever setup of an empty school: send everything.)
-  var patch = null;
+  var currentPatch = null;
   if (_serverBase){
-    patch = deltaBuild(_serverBase, payload);
-    if (!patch){
-      if (!saveTimer) setSaveIndicator("All changes saved");
-      return Promise.resolve();   // nothing changed compared with the server's copy
-    }
+    currentPatch = deltaBuild(_serverBase, currentPayload);
   }
 
   _saveInFlight = true;
-  _editedDuringFlight = false; // anything changed from now on is newer than this payload
+  _editedDuringFlight = false; // edits after this point are newer than the selected operation
 
-  return apiSaveState(payload, _lastKnownRev, patch).then(function(result){
+  var queuedOperation = null;
+  var sendPayload = currentPayload, sendPatch = currentPatch, sendRevision = _lastKnownRev, opId = null;
+  var preparation;
+  if (_serverBase && typeof ladybirdNextQueuedOperation === "function" && typeof ladybirdQueueOperation === "function"){
+    preparation = ladybirdNextQueuedOperation().then(function(existing){
+      if (existing){
+        queuedOperation = existing;
+        sendPayload = existing.snapshot;
+        sendPatch = existing.payload;
+        sendRevision = existing.baseRevision;
+        opId = existing.opId;
+        if (!sendPayload || !sendPatch){
+          throw new Error("A saved offline operation is incomplete and has been retained for recovery.");
+        }
+        // Preserve edits made after the queued snapshot; they will be saved as a
+        // separate delta only after this immutable operation is acknowledged.
+        if (deltaBuild(sendPayload, currentPayload)) _editedDuringFlight = true;
+        return true;
+      }
+      if (!currentPatch){
+        _saveInFlight = false;
+        if (!saveTimer) setSaveIndicator("All changes saved");
+        return false;
+      }
+      return ladybirdQueueOperation({
+        type:"school-state-patch",
+        recordId:"school-state",
+        payload:currentPatch,
+        snapshot:currentPayload,
+        baseRevision:_lastKnownRev
+      }).then(function(created){
+        queuedOperation = created;
+        opId = created.opId;
+        return true;
+      });
+    });
+  } else {
+    preparation = Promise.resolve(true);
+  }
+
+  return preparation.then(function(shouldSend){
+    if (!shouldSend) return null;
+    return apiSaveState(sendPayload, sendRevision, sendPatch, opId);
+  }).then(function(result){
+    if (!result || !result.ok || !result.replayed) return result;
+    // A previous request may have committed while its response was lost.
+    // The ledger intentionally stores a compact response, so fetch the
+    // authoritative current school state before advancing the local baseline.
+    return apiGetState(-1).then(function(fresh){
+      if (!fresh || !fresh.ok || !fresh.state) throw new Error("The saved operation was replayed, but the latest school state could not be refreshed. It remains queued for safe retry.");
+      result._replayState = fresh.state;
+      result._replayRevision = fresh.revision;
+      return result;
+    });
+  }).then(function(result){
+    if (saveAuthGeneration !== _authGeneration){
+      _saveInFlight = false;
+      // A request may have committed just before logout/expiry. Acknowledge
+      // its exact queued operation, but never restore private state from its response.
+      if (result && result.ok && queuedOperation && typeof ladybirdUpdateQueuedOperation === "function"){
+        ladybirdUpdateQueuedOperation(queuedOperation.opId, { status:"synced", syncedAt:Date.now(), lastError:null }).catch(function(){});
+      }
+      // A different user may have signed in and edited while the old request
+      // was still in flight. Resume that user's pending save after releasing
+      // the previous request lock; never apply the old response to their state.
+      if (state && state.currentUser && _pendingSave){
+        _pendingSave = false;
+        persistNow();
+      }
+      return;
+    }
+    if (!result) return;
     _saveInFlight = false;
     if (!result.ok){
       if (result._httpStatus === 401){ sessionExpired(); return; }
       if (result._httpStatus === 403 || result._httpStatus === 422){
-        // 403 = not allowed. 422 (upgrade) = the school server refused the content, e.g. a duplicate admission number:
-        // show its message and stop - retrying the same content would never succeed.
+        if (queuedOperation && typeof ladybirdUpdateQueuedOperation === "function"){
+          ladybirdUpdateQueuedOperation(queuedOperation.opId, { status:"failed", lastError:result.error || "Server rejected this change." }).catch(function(){});
+        }
         toast(result.error || "You don't have permission to save that change.", "error");
         setSaveIndicator(result._httpStatus === 422 ? "Not saved - please correct and try again" : "Not saved - no permission");
         return;
       }
+      if (queuedOperation && typeof ladybirdUpdateQueuedOperation === "function"){
+        ladybirdUpdateQueuedOperation(queuedOperation.opId, { status:"retry", attempts:(queuedOperation.attempts||0)+1, lastError:result.error || "Temporary save failure." }).catch(function(){});
+      }
       if (Date.now() - _lastSaveFailToastAt > 30000){
         _lastSaveFailToastAt = Date.now();
-        toast("Could not save to the school server - will keep retrying. Please keep this page open.", "error");
+        toast("Could not save to the school server - your change is kept on this device for retry.", "error");
       }
-      setSaveIndicator("Not saved yet - retrying…");
+      setSaveIndicator(queuedOperation ? "Saved on this device — waiting to sync" : "Not saved yet — keep this page open");
       _pendingSave = true;
       scheduleRetry();
       return;
     }
 
+    // Acknowledge only after the server has confirmed the operation. If this
+    // local acknowledgement fails, replay is still safe because the server
+    // returns the stored response for this exact operation ID.
+    if (queuedOperation && typeof ladybirdUpdateQueuedOperation === "function"){
+      ladybirdUpdateQueuedOperation(queuedOperation.opId, { status:"synced", syncedAt:Date.now(), lastError:null })
+        .catch(function(ackError){ console.error("Could not acknowledge local sync queue item; safe replay will recover it.", ackError); });
+    }
+
     var newerLocalEdits = _editedDuringFlight || !!saveTimer;
-    if (result.notice) toast(result.notice, "warn");   // e.g. a student with fee records was not deleted
+    if (result.notice) toast(result.notice, "warn");
+    if (result._replayState){
+      // The server already committed this exact operation before the client
+      // restarted/retried. Advance the baseline to the authoritative state,
+      // then save any edits made after the queued snapshot as a new delta.
+      _lastKnownRev = result._replayRevision;
+      _serverBase = deltaClone(result._replayState);
+      if (deltaBuild(_serverBase, currentPayload)) newerLocalEdits = true;
+      result.revision = result._replayRevision;
+      result.state = result._replayState;
+      result.merged = true;
+    }
 
     if (!result.merged){
       _lastKnownRev = result.revision;
-      _serverBase = payload;   // the server now has exactly what we sent
+      _serverBase = deltaClone(sendPayload);   // exactly the snapshot represented by the acknowledged operation
     } else if (newerLocalEdits){
-      // Others changed things AND the person kept editing while this save was
-      // on its way. Replacing the screen now would erase those newer edits.
-      // Keep the old base revision (so the next save is merged again by the
-      // server) and save again right away; the merged result is applied once
-      // the person has stopped editing.
       _pendingSave = true;
     } else if (userIsBusy()){
-      // Person is typing/has a form open: don't touch the screen. The next
-      // poll applies the server's copy as soon as they finish.
+      // Person is typing/has a form open: don't replace the screen.
     } else {
       _lastKnownRev = result.revision;
       _serverBase = deltaClone(result.state);
@@ -948,12 +1084,21 @@ function persistNow(){
     }
   }).catch(function(err){
     _saveInFlight = false;
+    if (saveAuthGeneration !== _authGeneration){
+      // The old request finished after logout/expiry. Do not schedule retries
+      // or surface its private error under the signed-out screen.
+      if (state && state.currentUser && _pendingSave){ _pendingSave = false; persistNow(); }
+      return;
+    }
     console.error("Save failed", err);
+    if (queuedOperation && typeof ladybirdUpdateQueuedOperation === "function"){
+      ladybirdUpdateQueuedOperation(queuedOperation.opId, { status:"retry", attempts:(queuedOperation.attempts||0)+1, lastError:err.message || "Network or local storage failure." }).catch(function(){});
+    }
     if (Date.now() - _lastSaveFailToastAt > 30000){
       _lastSaveFailToastAt = Date.now();
-      toast("Could not save to the school server - will keep retrying. Please keep this page open.", "error");
+      toast("Could not save to the school server - your change is kept on this device for retry.", "error");
     }
-    setSaveIndicator("Not saved yet - retrying…");
+    setSaveIndicator(queuedOperation ? "Saved on this device — waiting to sync" : "Not saved yet — keep this page open");
     _pendingSave = true;
     scheduleRetry();
   });
@@ -1093,6 +1238,280 @@ function goto(view, params){
   state.viewParams = params || {};
   renderApp();
   window.scrollTo(0,0);
+}
+/* ==========================================================================
+   02a - PERSISTENT OFFLINE QUEUE (Slice 5)
+   Durable, user-scoped queue integrated with the state-save patch path.
+   Server operation IDs provide safe replay after a lost response. Failed
+   items remain recoverable; dedicated feature endpoints are not queued here.
+   No credentials, session cookies or password material are stored here.
+   ========================================================================== */
+"use strict";
+
+var LADYBIRD_SYNC_DB = "ladybird-sync";
+var LADYBIRD_SYNC_DB_VERSION = 1;
+var _ladybirdSyncDbPromise = null;
+
+function ladybirdSyncIdentity(){
+  var user = state && state.currentUser;
+  if (!user || !user.id) return null;
+  var school = state && state.school || {};
+  var tenantId = String(school.id || school.schoolId || school.slug || "default");
+  return { userId:String(user.id), tenantId:tenantId };
+}
+
+function ladybirdOpenSyncDb(){
+  if (_ladybirdSyncDbPromise) return _ladybirdSyncDbPromise;
+  _ladybirdSyncDbPromise = new Promise(function(resolve){
+    if (typeof indexedDB === "undefined") return resolve(null);
+    var req;
+    try { req = indexedDB.open(LADYBIRD_SYNC_DB, LADYBIRD_SYNC_DB_VERSION); }
+    catch (e) { return resolve(null); }
+    req.onupgradeneeded = function(){
+      var db = req.result;
+      if (!db.objectStoreNames.contains("ops")){
+        var ops = db.createObjectStore("ops", { keyPath:"opId" });
+        ops.createIndex("by_status_created", ["status","createdAt"], { unique:false });
+        ops.createIndex("by_user_tenant", ["userId","tenantId"], { unique:false });
+      }
+      if (!db.objectStoreNames.contains("snapshots")){
+        db.createObjectStore("snapshots", { keyPath:"scopeKey" });
+      }
+      if (!db.objectStoreNames.contains("drafts")){
+        var drafts = db.createObjectStore("drafts", { keyPath:"draftId" });
+        drafts.createIndex("by_user_tenant", ["userId","tenantId"], { unique:false });
+      }
+      if (!db.objectStoreNames.contains("meta")){
+        db.createObjectStore("meta", { keyPath:"key" });
+      }
+    };
+    req.onsuccess = function(){ resolve(req.result); };
+    req.onerror = req.onblocked = function(){ resolve(null); };
+  });
+  return _ladybirdSyncDbPromise;
+}
+
+function ladybirdSyncTransaction(storeNames, mode, work){
+  return ladybirdOpenSyncDb().then(function(db){
+    if (!db) return Promise.reject(new Error("Persistent offline storage is unavailable on this device."));
+    return new Promise(function(resolve,reject){
+      var tx, result;
+      try {
+        tx = db.transaction(storeNames, mode);
+        result = work(tx);
+      } catch (e) { reject(e); return; }
+      tx.oncomplete = function(){ resolve(result); };
+      tx.onerror = tx.onabort = function(){ reject(tx.error || new Error("Offline storage transaction failed.")); };
+    });
+  });
+}
+
+function ladybirdQueueOperation(operation){
+  var identity = ladybirdSyncIdentity();
+  if (!identity) return Promise.reject(new Error("Sign in before saving offline work."));
+  if (!operation || !operation.type || !operation.recordId){
+    return Promise.reject(new Error("Offline operation is missing its type or record identifier."));
+  }
+  var op = {
+    opId:operation.opId || (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : "op-" + Date.now() + "-" + Math.random().toString(36).slice(2)),
+    userId:identity.userId,
+    tenantId:identity.tenantId,
+    type:String(operation.type),
+    recordId:String(operation.recordId),
+    payload:operation.payload,
+    snapshot:operation.snapshot || null,
+    baseRevision:Number.isFinite(Number(operation.baseRevision)) ? Number(operation.baseRevision) : null,
+    createdAt:Date.now(),
+    status:"queued",
+    attempts:0,
+    lastError:null
+  };
+  return ladybirdSyncTransaction(["ops"], "readwrite", function(tx){
+    tx.objectStore("ops").add(op);
+    return op;
+  }).then(function(saved){
+    if (typeof ladybirdRefreshSyncStatus === "function") ladybirdRefreshSyncStatus();
+    return saved;
+  });
+}
+
+function ladybirdListQueuedOperations(){
+  var identity = ladybirdSyncIdentity();
+  if (!identity) return Promise.resolve([]);
+  return ladybirdSyncTransaction(["ops"], "readonly", function(tx){
+    return new Promise(function(resolve,reject){
+      var req = tx.objectStore("ops").index("by_user_tenant").getAll([identity.userId,identity.tenantId]);
+      req.onsuccess = function(){
+        resolve((req.result || []).filter(function(op){ return op.status === "queued" || op.status === "retry" || op.status === "sending"; })
+          .sort(function(a,b){ return a.createdAt-b.createdAt; }));
+      };
+      req.onerror = function(){ reject(req.error || new Error("Could not read offline queue.")); };
+    });
+  });
+}
+
+function ladybirdUpdateQueuedOperation(opId, changes){
+  var identity = ladybirdSyncIdentity();
+  if (!identity) return Promise.resolve(false);
+  return ladybirdSyncTransaction(["ops"], "readwrite", function(tx){
+    var store = tx.objectStore("ops");
+    return new Promise(function(resolve,reject){
+      var req = store.get(opId);
+      req.onsuccess = function(){
+        var current = req.result;
+        // A late callback from a previous login must never mutate another
+        // user's or school's durable queue entry.
+        if (!current || current.userId !== identity.userId || current.tenantId !== identity.tenantId){
+          resolve(false);
+          return;
+        }
+        // Only lifecycle metadata may change. The operation itself is
+        // immutable: its ID, scope, patch, snapshot, target and base revision
+        // must remain byte-for-byte equivalent across every retry.
+        var allowed = changes || {};
+        var next = Object.assign({}, current);
+        if (Object.prototype.hasOwnProperty.call(allowed, "status")){
+          if (["queued","retry","sending","failed","synced"].indexOf(allowed.status) < 0){
+            resolve(false);
+            return;
+          }
+          next.status = allowed.status;
+        }
+        if (Object.prototype.hasOwnProperty.call(allowed, "attempts")){
+          var attempts = Number(allowed.attempts);
+          if (!Number.isInteger(attempts) || attempts < 0){ resolve(false); return; }
+          next.attempts = attempts;
+        }
+        if (Object.prototype.hasOwnProperty.call(allowed, "lastError")){
+          next.lastError = allowed.lastError == null ? null : String(allowed.lastError);
+        }
+        if (Object.prototype.hasOwnProperty.call(allowed, "syncedAt")){
+          var syncedAt = Number(allowed.syncedAt);
+          if (!Number.isFinite(syncedAt) || syncedAt < 0){ resolve(false); return; }
+          next.syncedAt = syncedAt;
+        }
+        // Once the server confirms an operation, retain only its small audit
+        // metadata locally; large patches/snapshots are no longer needed.
+        if (next.status === "synced"){
+          delete next.payload;
+          delete next.snapshot;
+        }
+        store.put(next);
+        resolve(true);
+      };
+      req.onerror = function(){ reject(req.error || new Error("Could not update offline queue operation.")); };
+    });
+  }).then(function(updated){
+    if (updated && typeof ladybirdRefreshSyncStatus === "function") ladybirdRefreshSyncStatus();
+    return updated;
+  });
+}
+
+function ladybirdSaveOfflineSnapshot(revision, snapshot){
+  var identity = ladybirdSyncIdentity();
+  if (!identity) return Promise.resolve(false);
+  var scopeKey = identity.tenantId + ":" + identity.userId;
+  return ladybirdSyncTransaction(["snapshots","meta"], "readwrite", function(tx){
+    tx.objectStore("snapshots").put({
+      scopeKey:scopeKey, userId:identity.userId, tenantId:identity.tenantId,
+      revision:Number(revision)||0, savedAt:Date.now(), state:snapshot
+    });
+    tx.objectStore("meta").put({ key:"last-snapshot:" + scopeKey, at:Date.now(), revision:Number(revision)||0 });
+    return true;
+  });
+}
+
+function ladybirdLoadOfflineSnapshot(){
+  var identity = ladybirdSyncIdentity();
+  if (!identity) return Promise.resolve(null);
+  var scopeKey = identity.tenantId + ":" + identity.userId;
+  return ladybirdSyncTransaction(["snapshots"], "readonly", function(tx){
+    return new Promise(function(resolve,reject){
+      var req = tx.objectStore("snapshots").get(scopeKey);
+      req.onsuccess = function(){ resolve(req.result || null); };
+      req.onerror = function(){ reject(req.error || new Error("Could not load offline snapshot.")); };
+    });
+  });
+}
+
+
+/* Return the oldest recoverable operation for this signed-in user/school.
+   A queued operation is immutable: retries must send its original patch,
+   revision and operation ID, never a newly calculated replacement. */
+function ladybirdNextQueuedOperation(){
+  return ladybirdListQueuedOperations().then(function(items){ return items.length ? items[0] : null; });
+}
+
+
+/* Read queue metadata for the currently authenticated user/school. Failed
+   entries are included here for visibility but are never auto-replayed. */
+function ladybirdGetSyncStatus(){
+  var identity = ladybirdSyncIdentity();
+  if (!identity) return Promise.resolve({ pending:0, failed:0, sending:0, items:[] });
+  return ladybirdSyncTransaction(["ops"], "readonly", function(tx){
+    return new Promise(function(resolve,reject){
+      var req = tx.objectStore("ops").index("by_user_tenant").getAll([identity.userId,identity.tenantId]);
+      req.onsuccess = function(){
+        var items = req.result || [];
+        var active = items.filter(function(op){ return op.status==="queued" || op.status==="retry" || op.status==="sending"; });
+        resolve({
+          pending:active.length,
+          failed:items.filter(function(op){ return op.status==="failed"; }).length,
+          sending:items.filter(function(op){ return op.status==="sending"; }).length,
+          items:items.filter(function(op){ return op.status!=="synced"; }).sort(function(a,b){ return a.createdAt-b.createdAt; })
+        });
+      };
+      req.onerror = function(){ reject(req.error || new Error("Could not read offline sync status.")); };
+    });
+  });
+}
+
+/* Manual recovery is explicit: failed operations remain untouched until the
+   signed-in user chooses retry. The immutable payload and operation ID stay
+   intact, preserving server-side idempotency. */
+function ladybirdRetryFailedOperations(){
+  return ladybirdSyncTransaction(["ops"], "readwrite", function(tx){
+    var identity = ladybirdSyncIdentity();
+    if (!identity) throw new Error("Sign in before retrying saved work.");
+    var store = tx.objectStore("ops");
+    var req = store.index("by_user_tenant").getAll([identity.userId,identity.tenantId]);
+    req.onsuccess = function(){
+      var oldest = (req.result || []).filter(function(op){ return op.status==="failed"; }).sort(function(a,b){ return a.createdAt-b.createdAt; })[0];
+      if (oldest){ oldest.status="retry"; oldest.lastError=null; store.put(oldest); }
+    };
+    return true;
+  }).then(function(){
+    _pendingSave = true;
+    return persistNow();
+  });
+}
+
+function ladybirdRefreshSyncStatus(){
+  var chip = document.getElementById("sync-status-chip");
+  var identity = ladybirdSyncIdentity();
+  if (!chip || !identity || typeof ladybirdGetSyncStatus !== "function") return;
+  // Async reads belong to the identity that started them. A response from a
+  // previous login must not overwrite the new account's sync indicator.
+  function identityIsCurrent(){
+    var currentIdentity = ladybirdSyncIdentity();
+    return !!currentIdentity && currentIdentity.userId === identity.userId &&
+      currentIdentity.tenantId === identity.tenantId;
+  }
+  chip.style.display = "";
+  chip.textContent = "Checking sync…";
+  ladybirdGetSyncStatus().then(function(status){
+    var current = document.getElementById("sync-status-chip");
+    if (!current || !identityIsCurrent()) return;
+    var label = status.pending ? (status.pending + " pending") : "Synced";
+    if (status.failed) label += " · " + status.failed + " failed";
+    current.textContent = label;
+    current.classList.toggle("has-sync-issues", !!(status.pending || status.failed));
+    current.title = status.failed ? "Tap to review and retry failed offline saves." : (status.pending ? "Tap to retry pending synchronization." : "All saved changes are synchronized.");
+    current.setAttribute("aria-label", current.title);
+  }).catch(function(){
+    var current = document.getElementById("sync-status-chip");
+    if (current && identityIsCurrent()) current.textContent = "Sync status unavailable";
+  });
 }
 /* ==========================================================================
    02b - DELTA SAVES (the fix for "someone else's update erased mine")
@@ -1266,12 +1685,21 @@ function currentUser(){ return state.currentUser; }
    server. Callers (see bindLoginEvents() in source/06-login.js) already
    handle this as a Promise. */
 function tryLogin(username, password){
+  // Every login attempt owns the auth generation it started under. Logout or
+  // a newer login invalidates it, including while state/media requests are in flight.
+  var loginGeneration = _authGeneration;
   return apiLogin(username, password).then(function(res){
+    if (loginGeneration !== _authGeneration){
+      return { ok:false, error:"This login attempt was cancelled. Please sign in again." };
+    }
     if (!res.ok){
       return { ok:false, error: res.error || "Login failed." };
     }
     var authedUser = res.user; // { id, name, role, username } - server-verified
-    return refreshFullStateAfterLogin(authedUser).then(function(){
+    return refreshFullStateAfterLogin(authedUser, loginGeneration).then(function(){
+      if (loginGeneration !== _authGeneration){
+        return { ok:false, error:"This login attempt was cancelled. Please sign in again." };
+      }
       persistLocalSession(authedUser);
       addAudit(state, "Login", authedUser.username);
       state.view = "dashboard";
@@ -1285,14 +1713,12 @@ function tryLogin(username, password){
 }
 
 function logout(){
-  addAudit(state, "Logout", state.currentUser ? state.currentUser.username : "");
-  scheduleSave();
+  // Revoke the server session and invalidate callbacks from the old session.
+  // Local private data is cleared immediately; durable queued operations remain.
+  _authGeneration++;
   stopLiveSync();
-  apiLogout().catch(function(){ /* clear local state regardless */ });
-  state.currentUser = null;
-  state.view = "login";
-  clearLocalSession();
-  mediaCacheClear();   // photos stored on this device are removed when someone logs out (shared computers)
+  apiLogout().catch(function(){ /* privacy cleanup must still happen */ });
+  clearPrivateStateAfterAuthLoss();
   renderApp();
 }
 
@@ -1740,6 +2166,8 @@ var NAV_ITEMS = [
   { id:"approvals", label:"Approvals", icon:"stamp", roles:["SUPER_ADMIN","ADMIN","PRINCIPAL","ACADEMIC_SUPERVISOR"] },
   { id:"reports", label:"Report Cards", icon:"doc", roles:"ALL" },
   { id:"attendance", label:"Attendance", icon:"calendar", roles:["SUPER_ADMIN","ADMIN","PRINCIPAL","ACADEMIC_SUPERVISOR","TEACHER"], needsForm:true },
+  { id:"timetable", label:"Timetable", icon:"calendar", roles:["SUPER_ADMIN","ADMIN","PRINCIPAL","ACADEMIC_SUPERVISOR","TEACHER"] },
+  { id:"staff-messages", label:"Staff Messages", icon:"users", roles:["SUPER_ADMIN","ADMIN","PRINCIPAL","ACADEMIC_SUPERVISOR","TEACHER","ACCOUNTANT","PROPRIETOR"] },
   { id:"parents", label:"Parents", icon:"users", roles:["SUPER_ADMIN","ADMIN","PRINCIPAL","TEACHER"], needsForm:true },
   { id:"fees", label:"Fees", icon:"wallet", roles:["SUPER_ADMIN","ADMIN","ACCOUNTANT","PROPRIETOR"] },
   { id:"analytics", label:"Analytics", icon:"chart", roles:["SUPER_ADMIN","ADMIN","PRINCIPAL","ACADEMIC_SUPERVISOR"] },
@@ -1747,8 +2175,8 @@ var NAV_ITEMS = [
   { id:"audit", label:"Audit Log", icon:"clock", roles:["SUPER_ADMIN","ADMIN"] }
 ];
 
-var ADMIN_MOBILE_PRIORITY = ["dashboard","approvals","reports","teachers","students","attendance","parents","fees","settings","analytics","audit"];
-var TEACHER_MOBILE_PRIORITY = ["dashboard","students","score-entry","form-review","reports","settings"];
+var ADMIN_MOBILE_PRIORITY = ["dashboard","approvals","reports","teachers","staff-messages","students","attendance","parents","fees","settings","analytics","audit"];
+var TEACHER_MOBILE_PRIORITY = ["dashboard","score-entry","form-review","timetable","staff-messages","students","reports","settings"];
 
 function mobileNavIdsFor(user){
   var visible = navVisibleFor(user);
@@ -1796,6 +2224,7 @@ function ICONS(name){
 
 function renderApp(){
   try { if (state && state.school && state.school.name) document.title = state.school.name + " - Results"; } catch (e) { /* title is cosmetic */ }
+  if (typeof applyLadybirdDesign === "function" && state && state.school) applyLadybirdDesign(state.school.designTokens);
   var root = el("app-root");
   if (!state.currentUser || state.view==="login"){
     root.innerHTML = renderLoginView();
@@ -1807,6 +2236,7 @@ function renderApp(){
   content.innerHTML = renderCurrentView();
   bindGlobalEvents();
   if (typeof afterRenderHook === "function") afterRenderHook();
+  if (typeof ladybirdRefreshSyncStatus === "function") ladybirdRefreshSyncStatus();
 }
 
 function renderShell(){
@@ -1841,6 +2271,7 @@ function renderShell(){
       '</div>'+
     '</div>'+
     '<div class="topbar-right">'+
+      '<button class="sync-status-chip" id="sync-status-chip" data-action="sync-retry" type="button" aria-live="polite" title="Offline synchronization status" style="display:none">Sync status</button>'+
       '<select class="pill-select hide-mobile" data-action="change-session">'+sessionOptions+'</select>'+
       '<select class="pill-select hide-mobile" data-action="change-term">'+termOptions+'</select>'+
       '<div class="user-menu">'+
@@ -1884,6 +2315,8 @@ function renderCurrentView(){
       case "reports": return renderReportsView();
       case "fees": return renderFeesView();
       case "attendance": return renderAttendanceView();
+      case "timetable": return renderTimetableView();
+      case "staff-messages": return renderStaffMessagesView();
       case "parents": return renderParentsView();
       case "analytics": return renderAnalyticsView();
       case "settings": return renderSettingsView();
@@ -1929,6 +2362,17 @@ var GLOBAL_ACTIONS = {
     d.style.display = d.style.display==="none" ? "block" : "none";
   },
   "logout": function(){ logout(); },
+  "sync-retry": function(){
+    if (typeof ladybirdGetSyncStatus !== "function") return;
+    ladybirdGetSyncStatus().then(function(status){
+      if (status.failed){
+        if (!window.confirm("Resume offline synchronization? There are " + status.failed + " failed save(s). Pending work is processed oldest-first; each retry preserves its original change and operation ID.")) return;
+        return ladybirdRetryFailedOperations().then(function(){ toast("Retry started. Checking the school server…"); ladybirdRefreshSyncStatus(); });
+      }
+      if (status.pending){ _pendingSave = true; persistNow(); toast("Pending changes are being synchronized."); }
+      else toast("There are no pending offline changes.");
+    }).catch(function(err){ toast(err.message || "Could not read offline sync status.", "error"); });
+  },
   "change-session": function(t){
     state.currentSessionId = t.value;
     var firstTerm = state.terms.filter(function(x){return x.sessionId===t.value;})[0];
@@ -2145,6 +2589,40 @@ function renderAdminDashboard(){
   '</div>';
 }
 
+var _staffDashSchedule = null, _staffDashScheduleLoading = false, _staffDashScheduleUserId = null, _staffDashScheduleRequestId = 0;
+function ensureStaffDashSchedule(){
+  var uid=state.currentUser&&state.currentUser.id;
+  if(_staffDashScheduleUserId!==uid){_staffDashScheduleUserId=uid;_staffDashSchedule=null;_staffDashScheduleLoading=false;_staffDashScheduleRequestId++;}
+  if(_staffDashSchedule!==null||_staffDashScheduleLoading)return;
+  _staffDashScheduleLoading=true;
+  var requestId=++_staffDashScheduleRequestId;
+  fetch("/.netlify/functions/timetable",{credentials:"same-origin"})
+    .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load today's timetable.");return j;});})
+    .then(function(j){if(requestId===_staffDashScheduleRequestId&&state.currentUser&&state.currentUser.id===uid)_staffDashSchedule=j;})
+    .catch(function(){if(requestId===_staffDashScheduleRequestId&&state.currentUser&&state.currentUser.id===uid)_staffDashSchedule={version:null,slots:[]};})
+    .finally(function(){if(requestId===_staffDashScheduleRequestId){_staffDashScheduleLoading=false;if(state&&state.view==="dashboard"&&state.currentUser&&state.currentUser.id===uid)renderApp();}});
+}
+function renderStaffWorkspace(){
+  ensureStaffDashSchedule();
+  var user=state.currentUser, day=(new Date().getDay()||7);
+  var slots=_staffDashSchedule&&_staffDashSchedule.slots||[];
+  var today=slots.filter(function(s){return Number(s.dayOfWeek)===day;}).sort(function(a,b){return a.periodNo-b.periodNo;});
+  var rows=today.map(function(s){
+    var cl=byId(state.classArms,s.classArmId)||{}, su=byId(state.subjects,s.subjectId)||{};
+    return '<tr><td>'+escapeHtml(s.startsAt)+'–'+escapeHtml(s.endsAt)+'</td><td>'+escapeHtml(su.name||"")+'</td><td>'+escapeHtml(cl.name||"")+'</td><td>'+escapeHtml(s.room||"—")+'</td></tr>';
+  }).join("");
+  var hasForm=myFormClassArmIds(user.id).length>0;
+  return '<div class="card"><div class="card-header"><h3>Staff workspace</h3><span class="muted">Your daily teaching hub</span></div>'+
+    '<div class="form-actions"><button class="btn btn-secondary btn-sm" data-action="goto" data-view="timetable">My timetable</button>'+
+    (hasForm?'<button class="btn btn-secondary btn-sm" data-action="goto" data-view="attendance">Class attendance</button>':'')+
+    '<button class="btn btn-secondary btn-sm" data-action="goto" data-view="staff-messages">Staff messages</button>'+
+    '<button class="btn btn-secondary btn-sm" data-action="goto" data-view="reports">My reports</button></div>'+
+    '<h4>Today&#39;s timetable</h4>'+
+    (today.length?'<div class="table-wrap"><table class="data-table"><thead><tr><th>Time</th><th>Subject</th><th>Class</th><th>Room</th></tr></thead><tbody>'+rows+'</tbody></table></div>':
+      '<p class="muted">'+(_staffDashScheduleLoading?'Loading today&#39;s timetable…':(_staffDashSchedule&&_staffDashSchedule.version?'No periods assigned for today.':'No published timetable yet.'))+'</p>')+
+    '</div>';
+}
+
 function renderTeacherDashboard(){
   var user = state.currentUser;
   var sessionId = state.currentSessionId, termId = state.currentTermId;
@@ -2189,6 +2667,7 @@ function renderTeacherDashboard(){
 
   return ''+
   '<div class="page-header"><h2>Welcome back, '+escapeHtml(user.name.split(" ")[0])+'</h2><p>'+escapeHtml(sessionName(sessionId))+' &middot; '+escapeHtml(termName(termId))+'</p></div>'+
+  renderStaffWorkspace()+
   (formCards ? formCards : '')+
   '<div class="card">'+
     '<div class="card-header"><h3>My Teaching Workload</h3></div>'+
@@ -4301,6 +4780,8 @@ function domainGridHtml(title, domains, ratings){
     '<table class="rc-domain-table"><thead><tr><th class="rc-domain-title">'+escapeHtml(title)+'</th>'+headerCols+'</tr></thead><tbody>'+rows+'</tbody></table></div>';
 }
 
+function rcTemplateSectionEnabled(template,key){ return !template || template[key] !== false; }
+
 function generateReportCardHtml(studentId, classArmId, sessionId, termId, forcedTemplateId){
   var stu = byId(state.students, studentId);
   var classArm = byId(state.classArms, classArmId);
@@ -4449,16 +4930,16 @@ function generateReportCardHtml(studentId, classArmId, sessionId, termId, forced
           cell("Form Teacher", escapeHtml(ftName||"—"), 4)+
           cell("Section", escapeHtml(sectionLabel||"—"), 4)+
         '</div>'+
-        '<div class="rc-summary"><div class="rc-tiles rc-tiles-perf">'+perfTiles+'</div>'+(attTiles?'<div class="rc-tiles rc-tiles-att">'+attTiles+'</div>':'')+'</div>'+
-        '<div class="rc-results"><table class="rc-subject-table"><thead><tr><th class="rc-subject-head">Subject</th>'+compHeaderCols+'<th>Total</th><th>Grade</th><th>Class Avg</th><th>Position</th>'+(showRemark?'<th>Remark</th>':'')+'</tr></thead><tbody>'+subjectRows+'</tbody></table></div>'+
-        (gradingLegend ? '<div class="rc-legend">'+gradingLegend+'</div>' : '')+
-        domainsHtml+
-        '<div class="rc-comments">'+
+        (rcTemplateSectionEnabled(template,"showSummary") ? '<div class="rc-summary"><div class="rc-tiles rc-tiles-perf">'+perfTiles+'</div>'+(attTiles?'<div class="rc-tiles rc-tiles-att">'+attTiles+'</div>':'')+'</div>' : '')+
+        (rcTemplateSectionEnabled(template,"showResults") ? '<div class="rc-results"><table class="rc-subject-table"><thead><tr><th class="rc-subject-head">Subject</th>'+compHeaderCols+'<th>Total</th><th>Grade</th><th>Class Avg</th><th>Position</th>'+(showRemark?'<th>Remark</th>':'')+'</tr></thead><tbody>'+subjectRows+'</tbody></table></div>' : '')+
+        (rcTemplateSectionEnabled(template,"showGradingKey") && gradingLegend ? '<div class="rc-legend">'+gradingLegend+'</div>' : '')+
+        (rcTemplateSectionEnabled(template,"showDomains") ? domainsHtml : '')+
+        (rcTemplateSectionEnabled(template,"showComments") ? '<div class="rc-comments">'+
           '<div class="rc-comment"><span class="rc-label">Form Teacher\'s Comment</span><p>'+escapeHtml(comments.formTeacherComment||"—")+'</p>'+
             signBlock(ftImg, ftName, "Form Teacher's Signature")+'</div>'+
           '<div class="rc-comment"><span class="rc-label">Principal\'s Comment</span><p>'+escapeHtml(comments.principalComment||"—")+'</p>'+
             signBlock(prImg, principalSig&&principalSig.name, "Principal's Signature", stampSrc?'<img src="'+stampSrc+'" class="rc-stamp" alt=""/>':'')+'</div>'+
-        '</div>'+
+        '</div>' : '')+
         (template.showFees ? '<div class="rc-fees"><span class="rc-fees-title">Fees for Next Term</span><span>School Fee: <b>'+formatNaira(comments.nextFees||0)+'</b></span><span>Exam Fee: <b>'+formatNaira(comments.examFee||0)+'</b></span><span class="rc-fees-total">Total: <b>'+formatNaira(totalFees)+'</b></span></div>' : '')+
         '<div class="rc-footer"><span>Not valid without the Principal\'s signature or the school stamp.</span><span>'+escapeHtml(state.school.name)+'</span></div>'+
       '</div>'+
@@ -4701,6 +5182,7 @@ var SETTINGS_TABS = [
   ["comments","Comments &amp; Signatures"],
   ["domains","Affective / Psychomotor"],
   ["templates","Report Templates"],
+  ["design","Design Studio"],
   ["fields","Custom Fields"],
   ["school","School Profile"],
   ["sessions","Sessions &amp; Terms"],
@@ -4727,6 +5209,7 @@ function renderSettingsView(){
     case "comments": body = renderCommentsSignaturesSettings(); break;
     case "domains": body = renderDomainsSettings(); break;
     case "templates": body = renderTemplatesSettings(); break;
+    case "design": body = renderDesignStudio(); break;
     case "fields": body = renderCustomFieldsSettings(); break;
     case "school": body = renderSchoolProfileSettings(); break;
     case "sessions": body = renderSessionsSettings(); break;
@@ -5346,6 +5829,11 @@ function renderTemplatesSettings(){
         checkToggle(t.id,'showAttendance','Show attendance',t.showAttendance)+
         checkToggle(t.id,'showAffective','Show skills/behaviours',t.showAffective)+
         checkToggle(t.id,'showFees','Show fees',t.showFees)+
+        checkToggle(t.id,'showSummary','Show performance summary',t.showSummary!==false)+
+        checkToggle(t.id,'showResults','Show subject results',t.showResults!==false)+
+        checkToggle(t.id,'showGradingKey','Show grading key',t.showGradingKey!==false)+
+        checkToggle(t.id,'showDomains','Show skills and behaviour grids',t.showDomains!==false)+
+        checkToggle(t.id,'showComments','Show teacher/principal comments',t.showComments!==false)+
       '</div>'+
       '<div class="card-footer">'+
         '<label class="checkbox-row"><input type="radio" name="default-template-'+t.sectionIds[0]+'" '+(t.isDefault?'checked':'')+' onchange="setDefaultTemplate(\''+t.id+'\')"/> Set as default for this section</label>'+
@@ -5391,7 +5879,7 @@ function addReportTemplate(){
   var sectionIds = qsa(".new-template-section:checked").map(function(c){return c.value;});
   if (!name || !sectionIds.length){ toast("Enter a name and select at least one section.", "error"); return; }
   state.reportTemplates.push({ id: uid("rt"), name:name, sectionIds:sectionIds, style:style,
-    showPhoto:true, showAttendance:true, showAffective:true, showFees:true, isDefault:false, active:true });
+    showPhoto:true, showAttendance:true, showAffective:true, showFees:true, showSummary:true, showResults:true, showGradingKey:true, showDomains:true, showComments:true, isDefault:false, active:true });
   addAudit(state, "Report template created", name);
   toast("Template created.");
   scheduleSave(); renderApp();
@@ -5707,6 +6195,19 @@ var FEES_ROLES = {
   report:  ["SUPER_ADMIN","ADMIN","ACCOUNTANT","PROPRIETOR"]
 };
 function feesCan(kind){ return !!state.currentUser && FEES_ROLES[kind].indexOf(state.currentUser.role) > -1; }
+
+/* Receipt presentation is school-configurable, but deliberately allow-listed.
+   Invalid or legacy values fall back to a safe, readable receipt design. */
+function normalizeLadybirdReceiptDesign(input){
+  input = input && typeof input === "object" && !Array.isArray(input) ? input : {};
+  var accent = typeof input.accent === "string" && /^#[0-9a-fA-F]{6}$/.test(input.accent) ? input.accent.toUpperCase() : "#14213D";
+  return {
+    accent:accent,
+    density:input.density === "compact" ? "compact" : "standard",
+    showMotto:input.showMotto !== false,
+    showContact:input.showContact !== false
+  };
+}
 
 var FEES = { tab:"overview", ctx:"", loading:{}, summary:null, debtors:null, pending:null, cats:null, structs:null,
              invoices:null, filter:{ classArmId:"", status:"", search:"" }, report:null, repForm:null, detail:null, opId:null, receipt:null };
@@ -6057,9 +6558,11 @@ function feesReceiptHtml(r){
   var p = r.payment, i = r.invoice, sc = state.school || {};
   var logo = (typeof rcImgSrc === "function") ? rcImgSrc(sc.logo) : "";
   var contact = [sc.address, sc.phone, sc.email].filter(Boolean).map(escapeHtml).join(" &middot; ");
+  var rd = (typeof normalizeLadybirdReceiptDesign==="function") ? normalizeLadybirdReceiptDesign(sc.receiptDesign) : {accent:"#14213d",density:"standard",showMotto:true,showContact:true};
+  var receiptStyle = " style=\"--receipt-accent:"+rd.accent+"\"";
   var rows = r.items.map(function(x){ return '<tr><td>'+escapeHtml(x.description)+'</td><td class="num">'+feesFmt(x.amountKobo)+'</td></tr>'; }).join("");
-  return '<div class="receipt-sheet'+(p.reversal?' is-reversed':'')+'">'+
-    '<div class="rcpt-head">'+(logo?'<img class="rcpt-logo" src="'+escapeHtml(logo)+'" alt=""/>':'')+'<div><div class="rcpt-school">'+escapeHtml(sc.name||"")+'</div>'+(sc.motto?'<div class="rcpt-motto">'+escapeHtml(sc.motto)+'</div>':'')+'<div class="rcpt-contact">'+contact+'</div></div></div>'+
+  return '<div class="receipt-sheet'+(p.reversal?' is-reversed':'')+(rd.density==='compact'?' rcpt-compact':'')+'"'+receiptStyle+'>' +
+    '<div class="rcpt-head">'+(logo?'<img class="rcpt-logo" src="'+escapeHtml(logo)+'" alt=""/>':'')+'<div><div class="rcpt-school">'+escapeHtml(sc.name||"")+'</div>'+(rd.showMotto&&sc.motto?'<div class="rcpt-motto">'+escapeHtml(sc.motto)+'</div>':'')+(rd.showContact&&contact?'<div class="rcpt-contact">'+contact+'</div>':'')+'</div></div>'+
     '<div class="rcpt-title"><span>OFFICIAL RECEIPT</span><span>'+escapeHtml(p.receiptNo)+'</span></div>'+
     (p.reversal ? '<div class="rcpt-reversed">THIS RECEIPT HAS BEEN REVERSED AND IS NOT VALID<br/><small>'+escapeHtml(p.reversal.reason)+'</small></div>' : '')+
     '<table class="rcpt-info"><tr><td>Received from</td><td><b>'+escapeHtml(i.studentName)+'</b></td><td>Date</td><td>'+feesDateNice(p.paidOn)+'</td></tr>'+
@@ -6693,3 +7196,321 @@ function printArchivedClass(archiveId){
     });
   });
 }
+/* Slice 6 — timetable staff view. Server is authoritative for all access and validation. */
+var _ttData = null, _ttLoading = false, _ttEditingId = null;
+function renderTimetableView(){
+  if (!_ttData && !_ttLoading) loadTimetable();
+  if (_ttLoading) return '<div class="page-header"><h2>Timetable</h2><p>Loading the published school timetable…</p></div>';
+  var v = _ttData && _ttData.version, slots = (_ttData && _ttData.slots) || [];
+  var days = ["","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+  var rows = slots.map(function(s){
+    var cl=byId(state.classArms,s.classArmId)||{}, sub=byId(state.subjects,s.subjectId)||{}, teacher=byId(state.users,s.teacherId)||{};
+    return '<tr><td>'+escapeHtml(days[s.dayOfWeek]||"")+'</td><td>'+s.periodNo+'</td><td>'+escapeHtml(s.startsAt)+'–'+escapeHtml(s.endsAt)+'</td><td>'+escapeHtml(cl.name||"")+'</td><td>'+escapeHtml(sub.name||"")+'</td><td>'+escapeHtml(teacher.name||"")+'</td><td>'+escapeHtml(s.room||"")+'</td></tr>';
+  }).join("");
+  var manager = state.currentUser && ["SUPER_ADMIN","ADMIN"].indexOf(state.currentUser.role)>-1;
+  return '<div class="page-header"><h2>Timetable</h2><p>Published teaching schedule. Your access is limited to your authorized teaching assignments.</p></div>'+
+    '<div class="card"><div class="card-header"><h3>'+(v?escapeHtml(v.title||"Published timetable"):"Published timetable")+'</h3><span class="status-badge '+(v?'status-active':'status-inactive')+'">'+(v?'Published':'Not published')+'</span></div>'+
+    (rows?'<div class="table-wrap"><table class="data-table"><thead><tr><th>Day</th><th>Period</th><th>Time</th><th>Class</th><th>Subject</th><th>Teacher</th><th>Room</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="empty-state"><h3>No published timetable yet</h3><p>Your school timetable will appear here after an administrator publishes it.</p></div>')+'</div>'+
+    (manager?renderTimetableManager():'');
+}
+function loadTimetable(){
+  _ttLoading=true;
+  fetch("/.netlify/functions/timetable",{credentials:"same-origin"}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load timetable.");return j;});})
+  .then(function(j){_ttData=j;}).catch(function(e){toast(e.message||"Could not load timetable.","error");_ttData={version:null,slots:[]};})
+  .finally(function(){_ttLoading=false;if(state&&state.view==="timetable")renderApp();});
+}
+function loadTimetableDrafts(){
+  fetch("/.netlify/functions/timetable?action=drafts",{credentials:"same-origin"}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load drafts.");return j;});})
+  .then(function(j){var el=document.getElementById("tt-drafts");if(!el)return;el.innerHTML=(j.drafts||[]).map(function(d){return '<div class="list-row"><strong>'+escapeHtml(d.title)+'</strong><span>'+d.slots+' periods</span><button class="btn btn-secondary btn-sm" onclick="editTimetableDraft(&quot;'+escapeHtml(d.id)+'&quot;)">Edit</button> <button class="btn btn-primary btn-sm" onclick="publishTimetableDraft(&quot;'+escapeHtml(d.id)+'&quot;)">Publish</button></div>';}).join("")||'<p class="muted">No draft timetables.</p>';})
+  .catch(function(e){toast(e.message||"Could not load drafts.","error");});
+}
+function publishTimetableDraft(id){
+  if(!window.confirm("Publish this timetable? Published versions cannot be edited."))return;
+  fetch("/.netlify/functions/timetable",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"publish",versionId:id})})
+  .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Publish failed.");return j;});})
+  .then(function(){toast("Timetable published.");_ttData=null;loadTimetable();})
+  .catch(function(e){toast(e.message||"Could not publish timetable.","error");});
+}
+
+
+/* Manager-only timetable draft editor. The server revalidates every selected
+   class, subject, teacher assignment and clash before storing the draft. */
+function renderTimetableManager(){
+  setTimeout(function(){var root=document.getElementById("tt-editor-rows");if(root&&!root.children.length)addTimetableEditorRow();},0);
+  return '<div class="card"><div class="card-header"><h3 id="tt-editor-heading">Create timetable draft</h3><span class="muted">Drafts are private until published</span></div>'+
+    '<label>Timetable title<input id="tt-title" class="form-control" maxlength="100" value="School timetable"></label>'+
+    '<div id="tt-editor-rows"></div>'+
+    '<div class="form-actions"><button class="btn btn-secondary" onclick="addTimetableEditorRow()">Add period</button> <button class="btn btn-primary" onclick="saveTimetableDraft()">Save draft</button></div></div>'+
+    '<div class="card"><div class="card-header"><h3>Timetable drafts</h3><button class="btn btn-ghost btn-sm" onclick="loadTimetableDrafts()">Refresh drafts</button></div><div id="tt-drafts"><p class="muted">Load drafts to manage timetable versions.</p></div></div>'+
+    '<script>/* rows are initialized after the page render */</script>';
+}
+function timetableOptions(items, label){
+  return (items||[]).map(function(x){return '<option value="'+escapeHtml(x.id)+'">'+escapeHtml(x.name||x.fullName||x.username||x.id)+'</option>';}).join('');
+}
+function addTimetableEditorRow(initial){
+  var root=document.getElementById("tt-editor-rows");if(!root)return;
+  var row=document.createElement("div");row.className="tt-editor-row card";
+  row.innerHTML='<div class="form-grid">'+
+    '<label>Day<select data-tt="day"><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="7">Sunday</option></select></label>'+
+    '<label>Period<input data-tt="period" type="number" min="1" max="20" value="1"></label>'+
+    '<label>Start<input data-tt="start" type="time" value="08:00"></label>'+
+    '<label>End<input data-tt="end" type="time" value="08:40"></label>'+
+    '<label>Class<select data-tt="class"><option value="">Select class</option>'+timetableOptions(state.classArms)+'</select></label>'+
+    '<label>Subject<select data-tt="subject"><option value="">Select subject</option>'+timetableOptions(state.subjects)+'</select></label>'+
+    '<label>Teacher<select data-tt="teacher"><option value="">Select teacher</option>'+timetableOptions((state.users||[]).filter(function(u){return u.active&&u.role==="TEACHER";}))+'</select></label>'+
+    '<label>Room<input data-tt="room" maxlength="40" placeholder="Optional"></label></div>'+
+    '<button type="button" class="btn btn-ghost btn-sm" onclick="this.parentNode.remove()">Remove period</button>';
+  root.appendChild(row);
+  if(initial){
+    var values={day:initial.dayOfWeek,period:initial.periodNo,start:initial.startsAt,end:initial.endsAt,class:initial.classArmId,subject:initial.subjectId,teacher:initial.teacherId,room:initial.room||""};
+    Object.keys(values).forEach(function(k){var field=row.querySelector('[data-tt="'+k+'"]');if(field)field.value=values[k];});
+  }
+}
+function editTimetableDraft(id){
+  fetch("/.netlify/functions/timetable?action=draft&id="+encodeURIComponent(id),{credentials:"same-origin"})
+    .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load draft.");return j;});})
+    .then(function(j){
+      _ttEditingId=id;
+      var root=document.getElementById("tt-editor-rows");if(!root)return;
+      root.innerHTML="";
+      var title=document.getElementById("tt-title");if(title)title.value=j.draft.title||"School timetable";
+      (j.slots||[]).forEach(function(slot){addTimetableEditorRow(slot);});
+      if(!j.slots||!j.slots.length)addTimetableEditorRow();
+      var heading=document.getElementById("tt-editor-heading");if(heading)heading.textContent="Edit timetable draft";
+      toast("Draft loaded for editing.");
+    }).catch(function(e){toast(e.message||"Could not load draft.","error");});
+}
+function saveTimetableDraft(){
+  var root=document.getElementById("tt-editor-rows"), rows=root?Array.prototype.slice.call(root.querySelectorAll(".tt-editor-row")):[];
+  if(!rows.length){toast("Add at least one timetable period.","warn");return;}
+  var slots=rows.map(function(row){function val(k){var x=row.querySelector('[data-tt="'+k+'"]');return x?x.value:"";}
+    return {dayOfWeek:Number(val("day")),periodNo:Number(val("period")),startsAt:val("start"),endsAt:val("end"),classArmId:val("class"),subjectId:val("subject"),teacherId:val("teacher"),room:val("room")};
+  });
+  fetch("/.netlify/functions/timetable",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"save-draft",versionId:_ttEditingId||undefined,title:(document.getElementById("tt-title")||{}).value||"School timetable",slots:slots})})
+  .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not save timetable draft.");return j;});})
+  .then(function(j){toast("Draft saved with "+j.slots+" periods.");_ttEditingId=null;root.innerHTML="";addTimetableEditorRow();var heading=document.getElementById("tt-editor-heading");if(heading)heading.textContent="Create timetable draft";loadTimetableDrafts();})
+  .catch(function(e){toast(e.message||"Could not save timetable draft.","error");});
+}
+/* Slice 6 — scoped internal staff messaging. External channels remain
+   unavailable until a provider adapter and credentials are configured. */
+var _staffMsgState={loaded:false,loading:false,messages:[],recipients:[],sent:[],userId:null,requestId:0,error:null};
+function renderStaffMessagesView(){
+  var uid=state.currentUser&&state.currentUser.id;
+  if(_staffMsgState.userId!==uid){_staffMsgState={loaded:false,loading:false,messages:[],recipients:[],sent:[],userId:uid,requestId:_staffMsgState.requestId+1,error:null};}
+  if(!_staffMsgState.loaded&&!_staffMsgState.loading)loadStaffMessages();
+  var user=state.currentUser||{}, all=["SUPER_ADMIN","ADMIN","PRINCIPAL","ACADEMIC_SUPERVISOR"].indexOf(user.role)>-1;
+  var options=_staffMsgState.recipients.map(function(r){return '<option value="'+escapeHtml(r.id)+'">'+escapeHtml(r.name)+' — '+escapeHtml(r.role.replace(/_/g," "))+'</option>';}).join("");
+  var messages=_staffMsgState.messages.map(function(m){
+    var date=m.createdAt?new Date(m.createdAt).toLocaleString():"";
+    return '<article class="card"><div class="card-header"><div><h3>'+escapeHtml(m.subject)+'</h3><p class="muted">From '+escapeHtml(m.senderName)+' · '+escapeHtml(date)+'</p></div><span class="status-badge '+(m.readAt?'status-active':'status-pending')+'">'+(m.readAt?'Read':'New')+'</span></div><p>'+escapeHtml(m.body).replace(/\n/g,"<br>")+'</p><div class="form-actions">'+(!m.readAt?'<button class="btn btn-secondary btn-sm" onclick="staffMessageAction(\''+m.id+'\',\'read\')">Mark read</button>':'')+'<button class="btn btn-ghost btn-sm" onclick="staffMessageAction(\''+m.id+'\',\'archive\')">Archive</button></div></article>';
+  }).join("");
+  if(_staffMsgState.error)return '<div class="page-header"><h2>Staff Messages</h2><p>Private internal staff communication.</p></div><div class="card"><div class="empty-state"><h3>Messaging is unavailable</h3><p>'+escapeHtml(_staffMsgState.error)+'</p><button class="btn btn-secondary" onclick="loadStaffMessages()">Try again</button></div></div>';
+  return '<div class="page-header"><h2>Staff Messages</h2><p>Private internal messages between authorized school staff. External SMS, email and WhatsApp delivery are not enabled yet.</p></div>'+
+    '<div class="card"><div class="card-header"><h3>Compose message</h3><span class="muted">In-app delivery</span></div>'+
+    (all?'<label class="form-check"><input type="checkbox" id="sm-all-staff" onchange="toggleStaffMessageAudience(this.checked)"> Send to all active staff</label>':'')+
+    '<label>Recipients<select id="sm-recipients" class="form-control" multiple size="5">'+options+'</select></label>'+
+    '<label>Subject<input id="sm-subject" class="form-control" maxlength="160" placeholder="Message subject"></label>'+
+    '<label>Message<textarea id="sm-body" class="form-control" rows="5" maxlength="5000" placeholder="Write your message…"></textarea></label>'+
+    '<div class="form-actions"><button class="btn btn-primary" onclick="sendStaffMessage()">Send message</button><button class="btn btn-secondary" onclick="loadStaffMessages()">Refresh inbox</button></div></div>'+
+    '<div class="card"><div class="card-header"><h3>Inbox</h3><span class="muted">'+_staffMsgState.messages.length+' messages</span></div>'+
+    (messages||'<div class="empty-state"><h3>No messages yet</h3><p>Messages sent to you will appear here.</p></div>')+'</div>';
+}
+function toggleStaffMessageAudience(all){var select=document.getElementById("sm-recipients");if(select)select.disabled=!!all;}
+function loadStaffMessages(){
+  var uid=state.currentUser&&state.currentUser.id, requestId=++_staffMsgState.requestId;
+  _staffMsgState.userId=uid;_staffMsgState.loading=true;_staffMsgState.error=null;_staffMsgState.loaded=false;
+  Promise.all([
+    fetch("/.netlify/functions/staff-messages",{credentials:"same-origin"}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load inbox.");return j;});}),
+    fetch("/.netlify/functions/staff-messages?action=recipients",{credentials:"same-origin"}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load staff recipients.");return j;});})
+  ]).then(function(results){if(requestId===_staffMsgState.requestId&&state.currentUser&&state.currentUser.id===uid){_staffMsgState.messages=results[0].messages||[];_staffMsgState.recipients=results[1].recipients||[];_staffMsgState.loaded=true;}})
+  .catch(function(e){if(requestId===_staffMsgState.requestId){_staffMsgState.error=e.message||"Could not load staff messages.";_staffMsgState.loaded=true;toast(_staffMsgState.error,"error");}})
+  .finally(function(){if(requestId===_staffMsgState.requestId){_staffMsgState.loading=false;if(state&&state.view==="staff-messages"&&state.currentUser&&state.currentUser.id===uid)renderApp();}});
+}
+function sendStaffMessage(){
+  var subject=(document.getElementById("sm-subject")||{}).value||"", body=(document.getElementById("sm-body")||{}).value||"";
+  var all=!!((document.getElementById("sm-all-staff")||{}).checked), select=document.getElementById("sm-recipients");
+  var recipientIds=select?Array.prototype.filter.call(select.options,function(o){return o.selected;}).map(function(o){return o.value;}):[];
+  if(!all&&!recipientIds.length){toast("Select at least one staff recipient.","warn");return;}
+  fetch("/.netlify/functions/staff-messages",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"send",audience:all?"ALL_STAFF":undefined,recipientIds:recipientIds,subject:subject,body:body})})
+  .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not send message.");return j;});})
+  .then(function(j){toast("Message delivered in-app to "+j.recipients+" staff member(s).");_staffMsgState.loaded=false;loadStaffMessages();})
+  .catch(function(e){toast(e.message||"Could not send message.","error");});
+}
+function staffMessageAction(id,action){
+  fetch("/.netlify/functions/staff-messages",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:action,messageId:id})})
+  .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not update message.");return j;});})
+  .then(function(){_staffMsgState.loaded=false;loadStaffMessages();})
+  .catch(function(e){toast(e.message||"Could not update message.","error");});
+}
+/* ==========================================================================
+   36 - SLICE 7: SCHOOL DESIGN STUDIO
+   Safe, allow-listed school theme customization. No arbitrary CSS, HTML,
+   fonts, URLs, or script injection. Changes are saved in the existing
+   school profile record and remain additive to the existing app shell.
+   ========================================================================== */
+
+var LADYBIRD_DESIGN_DEFAULTS = {
+  primary:"#2150BE",
+  accent:"#C9A24B",
+  page:"#F1F4FA",
+  surface:"#FFFFFF",
+  text:"#142033",
+  radius:"14px",
+  font:"system"
+};
+var LADYBIRD_DESIGN_PRESETS = [
+  {id:"classic",name:"Classic Navy & Gold",tokens:{primary:"#2150BE",accent:"#C9A24B",page:"#F1F4FA",surface:"#FFFFFF",text:"#142033",radius:"14px",font:"system"}},
+  {id:"emerald",name:"Emerald & Gold",tokens:{primary:"#176B52",accent:"#C9A24B",page:"#F3F7F4",surface:"#FFFFFF",text:"#18342B",radius:"14px",font:"system"}},
+  {id:"royal",name:"Royal Purple",tokens:{primary:"#6041A6",accent:"#D6B35F",page:"#F6F3FA",surface:"#FFFFFF",text:"#282039",radius:"14px",font:"serif"}},
+  {id:"slate",name:"Corporate Slate",tokens:{primary:"#40546B",accent:"#B18B49",page:"#F2F4F6",surface:"#FFFFFF",text:"#1F2933",radius:"10px",font:"system"}},
+  {id:"teal",name:"Modern Teal",tokens:{primary:"#087E83",accent:"#D0A84C",page:"#F0F7F7",surface:"#FFFFFF",text:"#173638",radius:"18px",font:"system"}}
+];
+var LADYBIRD_DESIGN_KEYS = ["primary","accent","page","surface","text"];
+
+function ladybirdHex(value, fallback){
+  return /^#[0-9a-fA-F]{6}$/.test(String(value||"")) ? String(value).toUpperCase() : fallback;
+}
+function normalizeLadybirdDesign(input){
+  input = input && typeof input==="object" ? input : {};
+  var out = {};
+  LADYBIRD_DESIGN_KEYS.forEach(function(k){ out[k]=ladybirdHex(input[k],LADYBIRD_DESIGN_DEFAULTS[k]); });
+  out.radius = ["10px","14px","18px"].indexOf(input.radius)>-1 ? input.radius : LADYBIRD_DESIGN_DEFAULTS.radius;
+  out.font = ["system","serif"].indexOf(input.font)>-1 ? input.font : LADYBIRD_DESIGN_DEFAULTS.font;
+  return out;
+}
+function applyLadybirdDesign(input){
+  var t = normalizeLadybirdDesign(input);
+  var root = document.documentElement;
+  root.style.setProperty("--royal-600",t.primary);
+  root.style.setProperty("--royal-500",t.primary);
+  root.style.setProperty("--gold-500",t.accent);
+  root.style.setProperty("--bg",t.page);
+  root.style.setProperty("--surface",t.surface);
+  root.style.setProperty("--card",t.surface);
+  root.style.setProperty("--text",t.text);
+  root.style.setProperty("--radius",t.radius);
+  root.style.setProperty("--radius-lg",t.radius);
+  root.style.setProperty("font-family",t.font==="serif" ? 'Georgia,"Times New Roman",serif' : '"Inter","Segoe UI",system-ui,sans-serif');
+}
+function currentLadybirdDesign(){
+  return normalizeLadybirdDesign(state.school && state.school.designTokens);
+}
+function renderDesignStudio(){
+  assertPermission(state.currentUser && (state.currentUser.role==="SUPER_ADMIN" || state.currentUser.role==="ADMIN"),"Only Admin/Super Admin can customize school design.");
+  var t=currentLadybirdDesign();
+  var receipt=(typeof normalizeLadybirdReceiptDesign==="function")?normalizeLadybirdReceiptDesign(state.school&&state.school.receiptDesign):{accent:"#14213D",density:"standard",showMotto:true,showContact:true};
+  var colors=LADYBIRD_DESIGN_KEYS.map(function(k){
+    var labels={primary:"Primary colour",accent:"Accent colour",page:"Page background",surface:"Card surface",text:"Text colour"};
+    return '<label class="design-token-field"><span>'+labels[k]+'</span><input type="color" id="design-'+k+'" value="'+t[k]+'"/></label>';
+  }).join("");
+  var presets=LADYBIRD_DESIGN_PRESETS.map(function(p){return '<option value="'+p.id+'">'+p.name+'</option>';}).join("");
+  return '<div class="card design-studio-card"><div class="card-header"><div><h3>School Design Studio</h3><p class="muted small">Customize the school interface using safe, approved design settings.</p></div><span class="status-badge status-active">Preview</span></div>'+
+    '<div class="design-preset-row"><label class="field-label" for="design-preset">Start from a theme</label><select class="field-input" id="design-preset"><option value="">Choose a preset</option>'+presets+'</select><button class="btn btn-secondary btn-sm" onclick="loadLadybirdDesignPreset()">Apply preset</button></div>'+
+    '<div class="design-token-grid">'+colors+'</div>'+
+    '<div class="form-grid" style="margin-top:12px"><div><label class="field-label" for="design-radius">Corner style</label><select class="field-input" id="design-radius"><option value="10px"'+(t.radius==="10px"?" selected":"")+'>Compact</option><option value="14px"'+(t.radius==="14px"?" selected":"")+'>Standard</option><option value="18px"'+(t.radius==="18px"?" selected":"")+'>Rounded</option></select></div><div><label class="field-label" for="design-font">Typography</label><select class="field-input" id="design-font"><option value="system"'+(t.font==="system"?" selected":"")+'>System Sans</option><option value="serif"'+(t.font==="serif"?" selected":"")+'>Classic Serif</option></select></div></div>'+
+    '<div class="card design-receipt-settings"><div class="card-header"><div><h4>Receipt appearance</h4><p class="muted small">Control the official payment receipt layout.</p></div></div><div class="form-grid"><div><label class="field-label" for="design-receipt-accent">Receipt accent</label><input class="field-input" type="color" id="design-receipt-accent" value="'+receipt.accent+'"/></div><div><label class="field-label" for="design-receipt-density">Receipt spacing</label><select class="field-input" id="design-receipt-density"><option value="standard"'+(receipt.density==="standard"?" selected":"")+' >Standard</option><option value="compact"'+(receipt.density==="compact"?" selected":"")+' >Compact</option></select></div></div><div class="form-grid"><label><input type="checkbox" id="design-receipt-motto"'+(receipt.showMotto?" checked":"")+'/> Show school motto</label><label><input type="checkbox" id="design-receipt-contact"'+(receipt.showContact?" checked":"")+'/> Show school contact details</label></div></div>'+
+    '<div class="design-live-preview" id="design-live-preview"><strong>School preview</strong><span>Dashboard cards and report interfaces use your selected colours.</span><button type="button" class="btn btn-sm" tabindex="-1">Sample action</button></div>'+
+    '<div class="card-footer design-actions"><button class="btn btn-secondary" onclick="previewLadybirdDesign()">Preview changes</button><button class="btn btn-primary" onclick="saveLadybirdDesign()">Save school design</button><button class="btn btn-ghost" onclick="resetLadybirdDesign()">Reset defaults</button></div>'+
+    '<p class="muted small">Safety: this studio accepts only validated colour values and fixed typography/radius choices. Custom CSS, HTML, remote fonts and scripts are not supported.</p></div>';
+}
+function readLadybirdDesignForm(){
+  var raw={};
+  LADYBIRD_DESIGN_KEYS.forEach(function(k){var e=el("design-"+k);raw[k]=e?e.value:LADYBIRD_DESIGN_DEFAULTS[k];});
+  raw.radius=el("design-radius")?el("design-radius").value:LADYBIRD_DESIGN_DEFAULTS.radius;
+  raw.font=el("design-font")?el("design-font").value:LADYBIRD_DESIGN_DEFAULTS.font;
+  return normalizeLadybirdDesign(raw);
+}
+function readLadybirdReceiptDesignForm(){
+  var current=(typeof normalizeLadybirdReceiptDesign==="function")?normalizeLadybirdReceiptDesign(state.school&&state.school.receiptDesign):{accent:"#14213D",density:"standard",showMotto:true,showContact:true};
+  return (typeof normalizeLadybirdReceiptDesign==="function")?normalizeLadybirdReceiptDesign({
+    accent:el("design-receipt-accent")?el("design-receipt-accent").value:current.accent,
+    density:el("design-receipt-density")?el("design-receipt-density").value:current.density,
+    showMotto:el("design-receipt-motto")?el("design-receipt-motto").checked:current.showMotto,
+    showContact:el("design-receipt-contact")?el("design-receipt-contact").checked:current.showContact
+  }):current;
+}
+function previewLadybirdDesign(){
+  var t=readLadybirdDesignForm();
+  applyLadybirdDesign(t);
+  var p=el("design-live-preview");
+  if(p){p.style.background=t.surface;p.style.color=t.text;p.style.borderColor=t.accent;p.querySelector("button").style.background=t.primary;p.querySelector("button").style.color="#FFFFFF";}
+  toast("Design preview applied on this device. Save to keep it for the school.");
+}
+function loadLadybirdDesignPreset(){
+  var id=el("design-preset").value;
+  var preset=LADYBIRD_DESIGN_PRESETS.filter(function(p){return p.id===id;})[0];
+  if(!preset){toast("Choose a design preset first.","error");return;}
+  var t=normalizeLadybirdDesign(preset.tokens);
+  LADYBIRD_DESIGN_KEYS.forEach(function(k){el("design-"+k).value=t[k];});
+  el("design-radius").value=t.radius;el("design-font").value=t.font;
+  previewLadybirdDesign();
+}
+function saveLadybirdDesign(){
+  assertPermission(state.currentUser && (state.currentUser.role==="SUPER_ADMIN" || state.currentUser.role==="ADMIN"),"Only Admin/Super Admin can customize school design.");
+  var t=readLadybirdDesignForm();
+  if(!state.school || typeof state.school!=="object") state.school={};
+  state.school.designTokens=t;
+  state.school.receiptDesign=readLadybirdReceiptDesignForm();
+  applyLadybirdDesign(t);
+  addAudit(state,"School design updated","Allow-listed design tokens");
+  scheduleSave();
+  toast("School design saved.");
+}
+function resetLadybirdDesign(){
+  var t=normalizeLadybirdDesign(LADYBIRD_DESIGN_DEFAULTS);
+  LADYBIRD_DESIGN_KEYS.forEach(function(k){var e=el("design-"+k);if(e)e.value=t[k];});
+  if(el("design-radius"))el("design-radius").value=t.radius;
+  if(el("design-font"))el("design-font").value=t.font;
+  if(el("design-receipt-accent"))el("design-receipt-accent").value="#14213D";
+  if(el("design-receipt-density"))el("design-receipt-density").value="standard";
+  if(el("design-receipt-motto"))el("design-receipt-motto").checked=true;
+  if(el("design-receipt-contact"))el("design-receipt-contact").checked=true;
+  state.school.receiptDesign={accent:"#14213D",density:"standard",showMotto:true,showContact:true};
+  applyLadybirdDesign(t);
+  toast("Default design preview restored. Save to make it the school design.");
+}
+/* Slice 7: versioned Design Studio history and restore UI. Loaded after 36-design-studio.js. */
+async function publishCurrentLadybirdDesignVersion(label){
+ var config={designTokens:normalizeLadybirdDesign(state.school&&state.school.designTokens),receiptDesign:normalizeLadybirdReceiptDesign(state.school&&state.school.receiptDesign)};
+ var response=await fetch("/.netlify/functions/design-studio",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({action:"publish",label:label||"School design",config:config})});
+ var data=await response.json().catch(function(){return {};});
+ if(!response.ok||!data.ok)throw new Error(data.error||"Could not publish design version.");
+ state.school.designTokens=data.config.designTokens;
+ state.school.receiptDesign=data.config.receiptDesign;
+ state.school.designVersion={id:data.id,version:data.version,label:data.label};scheduleSave();return data;
+}
+async function loadLadybirdDesignHistory(){
+ var box=el("design-version-history");if(!box)return;box.textContent="Loading…";
+ try{
+  var response=await fetch("/.netlify/functions/design-studio?action=history",{credentials:"same-origin"});var data=await response.json();
+  if(!response.ok||!data.ok)throw new Error(data.error||"History unavailable.");
+  box.textContent="";
+  if(!data.versions.length){box.textContent="No published versions yet.";return;}
+  data.versions.forEach(function(v){
+   var row=document.createElement("div");row.style.cssText="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--border,#ddd)";
+   var label=document.createElement("span");label.textContent="Version "+v.version_number+" · "+v.label+(v.published?" · Current":"");
+   var button=document.createElement("button");button.type="button";button.className="btn btn-secondary btn-sm";button.textContent="Restore";button.disabled=!!v.published;
+   button.addEventListener("click",function(){restoreLadybirdDesignVersion(v.id);});row.appendChild(label);row.appendChild(button);box.appendChild(row);
+  });
+ }catch(e){box.textContent=e.message||"Could not load history.";}
+}
+async function restoreLadybirdDesignVersion(versionId){
+ if(!confirm("Restore this design as a new published version?"))return;
+ try{
+  var response=await fetch("/.netlify/functions/design-studio",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({action:"restore",versionId:versionId})});
+  var data=await response.json();if(!response.ok||!data.ok)throw new Error(data.error||"Restore failed.");
+  state.school.designTokens=data.config.designTokens;
+  state.school.receiptDesign=data.config.receiptDesign;
+  state.school.designVersion={id:data.id,version:data.version,label:data.label};applyLadybirdDesign(data.config.designTokens);scheduleSave();toast("Design restored as version "+data.version+".");renderApp();
+ }catch(e){toast(e.message||"Could not restore design.","error");}
+}
+var _ladybirdRenderDesignStudio=renderDesignStudio;
+renderDesignStudio=function(){
+ return _ladybirdRenderDesignStudio()+'<div class="card"><div class="card-header"><h4>Published design history</h4><button class="btn btn-secondary btn-sm" type="button" onclick="loadLadybirdDesignHistory()">View versions</button></div><div id="design-version-history" class="stack-list"></div></div>';
+};
+var _ladybirdSaveDesign=saveLadybirdDesign;
+saveLadybirdDesign=async function(){
+ _ladybirdSaveDesign();
+ try{var v=await publishCurrentLadybirdDesignVersion("School design update");toast("Published design version "+v.version+".");}
+ catch(e){toast(e.message||"Design saved, but version history could not be updated.","error");}
+};
