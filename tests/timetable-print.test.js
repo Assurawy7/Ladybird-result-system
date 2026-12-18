@@ -28,4 +28,4 @@ assert.strictEqual(listeners.afterprint,undefined);
 context._ttData={version:null,slots:[]};
 context.printTimetable();
 assert.strictEqual(printed,1);
-console.log("Timetable print lifecycle tests: 9 passed.");
+console.log("Timetable print lifecycle tests: 11 passed.");
