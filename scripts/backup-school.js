@@ -94,8 +94,8 @@ async function verifyBackup(file,opts){
 }
 if(require.main===module){
   try{
-    const result=backupSchool();
-    const checked=verifyBackup(result.file);
+    const result=await backupSchool();
+    const checked=await verifyBackup(result.file);
     console.log("Backup created and archive-verified.");
     console.log("File: "+result.file);
     console.log("Size: "+checked.sizeBytes+" bytes");
