@@ -7,7 +7,9 @@ on:
     branches: [feature/slice-5-persistent-offline-sync, feature/slice-6-timetable-staff-comms, feature/slice-7-design-studio, feature/slice-8-operations-readiness]
 
 concurrency:
-  group: slice5-${{ github.event.pull_request.head.ref || github.ref_name }}
+  # Push and pull_request events for the same branch must not cancel one another.
+  # Keep each event's latest run serialized independently so the required PR suite completes.
+  group: slice5-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
