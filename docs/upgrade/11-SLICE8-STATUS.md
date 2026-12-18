@@ -20,13 +20,13 @@ Status: in progress. This branch is isolated on `feature/slice-8-operations-read
 - Connection credentials are passed to the child process through environment variables, not command-line arguments or logs.
 - The script does not automatically run, upload backups, restore databases, or touch school data.
 - `scripts/restore-school.js` adds an explicit isolated restore drill: requires `CONFIRM_ISOLATED_RESTORE=YES`, a target database name marked restore/disposable/drill/test, a different source identity and a different database name (to guard against host aliases), a valid checksum/archive, and a target with zero public tables. Restore uses one PostgreSQL transaction and never uses `--clean` or overwrites existing objects.
-- `tests/restore-school.test.js` mocks all external commands and verifies refusal paths; no real database restore is performed.
+- `tests/restore-school.test.js` mocks refusal paths; `tests/restore-school.pg.test.js` now performs a real `pg_dump` → checksum/archive verification → isolated `pg_restore` against two disposable PostgreSQL databases in CI, then verifies restored rows and drops both temporary databases.
 - Unit checks cover URL parsing, required SSL mode, and credential-safe metadata boundaries.
 
 ## Remaining acceptance work
 
 1. Add a scheduled backup execution strategy with encrypted off-host retention, without putting production DB credentials into unreviewed workflows.
-2. Execute the guarded restore drill only after an operator provisions and explicitly approves a separate empty disposable database; verify row counts, checksums and application health without using School 1 as a test target.
+2. Verify the new real-PostgreSQL restore job passes on the final Slice 8 head. A production-derived backup restore rehearsal and application-level validation remain separate operator tasks and must use an approved, isolated target; never use School 1 as a test target.
 3. Define backup retention, encryption-at-rest, access control, alerting and recovery-point/recovery-time objectives.
 4. Extend multi-school isolation tests across independent DB connections, parent links, branding, role scopes and deployment descriptors.
 5. Verify onboarding against a disposable database and add a guided readiness checklist / handover report.
@@ -48,4 +48,4 @@ Status: in progress. This branch is isolated on `feature/slice-8-operations-read
 
 ## Verification status
 
-The backup helper's unit tests are included in the regression command. A successful `pg_restore --list` check proves archive readability only; it does not prove a successful restore. The guarded restore script and mocked refusal tests are implemented, but a real PostgreSQL backup/restore acceptance remains unexecuted until an operator provisions and explicitly approves a disposable target.
+The backup helper's unit tests are included in the regression command. A successful `pg_restore --list` check proves archive readability only; it does not prove a successful restore. The guarded restore script now has a real disposable-PostgreSQL CI acceptance test in addition to mocked refusal tests. This proves the helper's mechanics against synthetic data only; it does not verify a production backup, a production database, or a production restore.
