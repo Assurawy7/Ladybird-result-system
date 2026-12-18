@@ -17,6 +17,7 @@
 const fs=require("fs");
 const path=require("path");
 const crypto=require("crypto");
+const {createReadStream}=require("fs");
 const {spawnSync}=require("child_process");
 
 function parseDatabaseUrl(value){
@@ -38,11 +39,16 @@ function parseDatabaseUrl(value){
 }
 function safeFilePart(value){ return String(value||"school").replace(/[^A-Za-z0-9_-]/g,"_").slice(0,60)||"school"; }
 function sha256File(file){
-  const h=crypto.createHash("sha256");
-  h.update(fs.readFileSync(file));
-  return h.digest("hex");
+  // Stream large school backups instead of loading the entire dump into RAM.
+  return new Promise((resolve,reject)=>{
+    const h=crypto.createHash("sha256");
+    const stream=createReadStream(file);
+    stream.on("error",reject);
+    stream.on("data",chunk=>h.update(chunk));
+    stream.on("end",()=>resolve(h.digest("hex")));
+  });
 }
-function backupSchool(opts){
+async function backupSchool(opts){
   opts=opts||{};
   const env=opts.env||process.env;
   const parsed=parseDatabaseUrl(env.DATABASE_URL);
@@ -67,19 +73,19 @@ function backupSchool(opts){
     databaseName:parsed.database,
     file:path.basename(file),
     sizeBytes:fs.statSync(file).size,
-    sha256:sha256File(file)
+    sha256:await sha256File(file)
   };
   const manifestPath=file+".manifest.json";
   fs.writeFileSync(manifestPath,JSON.stringify(manifest,null,2)+"\n",{mode:0o600});
   try{fs.chmodSync(manifestPath,0o600);}catch(e){}
   return {file,manifestPath,manifest};
 }
-function verifyBackup(file,opts){
+async function verifyBackup(file,opts){
   opts=opts||{};
   const manifestPath=file+".manifest.json";
   if(!fs.existsSync(file)||!fs.existsSync(manifestPath)) throw new Error("Backup or its manifest is missing.");
   const manifest=JSON.parse(fs.readFileSync(manifestPath,"utf8"));
-  const actual=sha256File(file);
+  const actual=await sha256File(file);
   if(actual!==manifest.sha256) throw new Error("Backup checksum mismatch.");
   const run=opts.run||spawnSync;
   const result=run(opts.pgRestore||"pg_restore",["--list",file],{encoding:"utf8",maxBuffer:16*1024*1024});
