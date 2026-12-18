@@ -26,7 +26,7 @@ try{
  await test("version history cannot be deleted",async()=>rejects(()=>pool.query("DELETE FROM school_design_versions WHERE version_number=1"),"55000"));
  await pool.query("INSERT INTO school_design_versions(id,version_number,created_by,label,config) VALUES('sdv_000000000000000000000002',2,'admin','Restored',$1::jsonb)",[JSON.stringify(config)]);
  await pool.query("UPDATE school_design_publication SET version_id='sdv_000000000000000000000002',published_at=NOW() WHERE singleton_id=1");
- await test("restore publishes a new version without changing history",async()=>{const r=await pool.query("SELECT p.version_id,v.version_number FROM school_design_publication p JOIN school_design_versions v ON v.id=p.version_id");assert(r.rows[0].version_number===2,"restore pointer not updated");const old=await pool.query("SELECT label FROM school_design_versions WHERE version_number=1");assert(old.rows[0].label==="Initial","old version changed")});
+ await test("restore publishes a new version without changing history",async()=>{const r=await pool.query("SELECT p.version_id,v.version_number FROM school_design_publication p JOIN school_design_versions v ON v.id=p.version_id");assert(Number(r.rows[0].version_number)===2,"restore pointer not updated");const old=await pool.query("SELECT label FROM school_design_versions WHERE version_number=1");assert(old.rows[0].label==="Initial","old version changed")});
  console.log("\ndesign version PostgreSQL tests: "+passed+" passed, 0 failed.");
 }catch(e){console.error("FAIL",e.stack||e);process.exitCode=1}
 finally{try{await pool.query("DROP TABLE IF EXISTS school_design_publication CASCADE; DROP TABLE IF EXISTS school_design_versions CASCADE;")}catch(e){console.error("cleanup",e.message)}await pool.end()}
