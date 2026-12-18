@@ -44,7 +44,7 @@ function renderLoginView(){
       '<div class="demo-accounts">'+demoRows+'</div>' : '')+
       '<button class="btn btn-secondary btn-block install-app-btn" style="display:'+(installPromptAvailable?'':'none')+';margin-top:14px" onclick="triggerInstall()">'+ICONS("plus")+' Install App</button>'+
     '</div>'+
-    '<div class="login-footer">Live shared database — changes sync across every device in real time.</div>'+
+    '<div class="login-footer">'+(state.offlineMode ? 'Offline sign-in screen. Connect to the internet and sign in to unlock school records.' : 'Live shared database — changes sync across every device in real time.')+'</div>'+
   '</div>';
 }
 

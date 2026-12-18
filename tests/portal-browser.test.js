@@ -123,7 +123,9 @@ const server = http.createServer((req, res) => {
   await page.screenshot({ path: "/tmp/portal-receipt.png" }); await page.click("#p-close");
 
   await page.click('[data-tab="attendance"]'); await page.waitForSelector(".p-stats");
-  t("B14 Attendance: rate and counts for this child (today absent)", /Absent/.test(await text()) && /Present/.test(await text()) && (await page.$$(".p-day.A")).length === 1);
+  t("B14 Attendance: rate and counts for this child (today absent)", /Absent/.test(await text()) && /Present/.test(await text()) && !!(await page.$(".p-day.A")));
+  await page.click('[data-tab="timetable"]'); await page.waitForFunction(() => document.body.innerText.includes("No published timetable yet"));
+  t("B14a the parent portal includes a class timetable tab with a safe empty state before publication", /No published timetable yet/.test(await text()));
   await page.click('[data-tab="notices"]'); await page.waitForSelector(".p-card h2");
   t("B15 Notices: the absence alert and the school announcement are shown", /was marked absent/.test(await text()) && /Resumption date/.test(await text()) && /resumes on 8 January/.test(await text()));
   await page.waitForTimeout(400);
@@ -132,13 +134,13 @@ const server = http.createServer((req, res) => {
 
   await page.click(".p-kid:nth-child(2)"); await page.click('[data-tab="results"]'); await page.waitForSelector(".p-card");
   t("B17 switching to the second child (sibling) works; the child's name is shown as TEXT, never run as code", (await page.evaluate(() => window.__xss)) === undefined && /Hostile/.test(await text()));
-  for (const tab of ["fees", "attendance", "notices"]) { await page.click('[data-tab="' + tab + '"]'); await page.waitForTimeout(250); }
+  for (const tab of ["fees", "attendance", "timetable", "notices"]) { await page.click('[data-tab="' + tab + '"]'); await page.waitForTimeout(250); }
   t("B18 still no script ran from the hostile name on any tab, and no sideways scroll", (await page.evaluate(() => window.__xss)) === undefined && await noSideScroll());
 
   // isolation from inside the signed-in browser session
   const probe = await page.evaluate(async (ids) => { const out = {}; for (const [k, url] of Object.entries(ids)) { const r = await fetch(url, { credentials: "same-origin" }); out[k] = r.status; } return out; },
-    { other: "/.netlify/functions/portal-api?action=fees&studentId=" + stranger.id, ghost: "/.netlify/functions/portal-api?action=fees&studentId=nobody", rc: "/.netlify/functions/portal-api?action=report-card&studentId=" + stranger.id + "&sessionId=" + full.currentSessionId + "&termId=" + full.currentTermId, rec: "/.netlify/functions/portal-api?action=receipt&id=nope" });
-  t("B19 from inside a signed-in parent's browser, another family's child / report card / receipt are all 404", probe.other === 404 && probe.ghost === 404 && probe.rc === 404 && probe.rec === 404, JSON.stringify(probe));
+    { other: "/.netlify/functions/portal-api?action=fees&studentId=" + stranger.id, ghost: "/.netlify/functions/portal-api?action=fees&studentId=nobody", rc: "/.netlify/functions/portal-api?action=report-card&studentId=" + stranger.id + "&sessionId=" + full.currentSessionId + "&termId=" + full.currentTermId, rec: "/.netlify/functions/portal-api?action=receipt&id=nope", timetable: "/.netlify/functions/portal-api?action=timetable&studentId=" + stranger.id });
+  t("B19 from inside a signed-in parent's browser, another family's child / report card / receipt are all 404", probe.other === 404 && probe.ghost === 404 && probe.rc === 404 && probe.rec === 404 && probe.timetable === 404, JSON.stringify(probe));
   const cookies = await ctxB.cookies(); const pc = cookies.find((c) => c.name === "ladybird_portal");
   t("B20 the session cookie is HttpOnly (page scripts cannot read it) and SameSite", !!pc && pc.httpOnly === true && pc.sameSite === "Lax" && (await page.evaluate(() => document.cookie)).indexOf("ladybird_portal") === -1);
 

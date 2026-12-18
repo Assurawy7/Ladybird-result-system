@@ -53,14 +53,12 @@ function tryLogin(username, password){
 }
 
 function logout(){
-  addAudit(state, "Logout", state.currentUser ? state.currentUser.username : "");
-  scheduleSave();
+  // Revoke the server session and invalidate callbacks from the old session.
+  // Local private data is cleared immediately; durable queued operations remain.
+  _authGeneration++;
   stopLiveSync();
-  apiLogout().catch(function(){ /* clear local state regardless */ });
-  state.currentUser = null;
-  state.view = "login";
-  clearLocalSession();
-  mediaCacheClear();   // photos stored on this device are removed when someone logs out (shared computers)
+  apiLogout().catch(function(){ /* privacy cleanup must still happen */ });
+  clearPrivateStateAfterAuthLoss();
   renderApp();
 }
 

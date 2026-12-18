@@ -101,6 +101,40 @@ function renderAdminDashboard(){
   '</div>';
 }
 
+var _staffDashSchedule = null, _staffDashScheduleLoading = false, _staffDashScheduleUserId = null, _staffDashScheduleRequestId = 0;
+function ensureStaffDashSchedule(){
+  var uid=state.currentUser&&state.currentUser.id;
+  if(_staffDashScheduleUserId!==uid){_staffDashScheduleUserId=uid;_staffDashSchedule=null;_staffDashScheduleLoading=false;_staffDashScheduleRequestId++;}
+  if(_staffDashSchedule!==null||_staffDashScheduleLoading)return;
+  _staffDashScheduleLoading=true;
+  var requestId=++_staffDashScheduleRequestId;
+  fetch("/.netlify/functions/timetable",{credentials:"same-origin"})
+    .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load today's timetable.");return j;});})
+    .then(function(j){if(requestId===_staffDashScheduleRequestId&&state.currentUser&&state.currentUser.id===uid)_staffDashSchedule=j;})
+    .catch(function(){if(requestId===_staffDashScheduleRequestId&&state.currentUser&&state.currentUser.id===uid)_staffDashSchedule={version:null,slots:[]};})
+    .finally(function(){if(requestId===_staffDashScheduleRequestId){_staffDashScheduleLoading=false;if(state&&state.view==="dashboard"&&state.currentUser&&state.currentUser.id===uid)renderApp();}});
+}
+function renderStaffWorkspace(){
+  ensureStaffDashSchedule();
+  var user=state.currentUser, day=(new Date().getDay()||7);
+  var slots=_staffDashSchedule&&_staffDashSchedule.slots||[];
+  var today=slots.filter(function(s){return Number(s.dayOfWeek)===day;}).sort(function(a,b){return a.periodNo-b.periodNo;});
+  var rows=today.map(function(s){
+    var cl=byId(state.classArms,s.classArmId)||{}, su=byId(state.subjects,s.subjectId)||{};
+    return '<tr><td>'+escapeHtml(s.startsAt)+'–'+escapeHtml(s.endsAt)+'</td><td>'+escapeHtml(su.name||"")+'</td><td>'+escapeHtml(cl.name||"")+'</td><td>'+escapeHtml(s.room||"—")+'</td></tr>';
+  }).join("");
+  var hasForm=myFormClassArmIds(user.id).length>0;
+  return '<div class="card"><div class="card-header"><h3>Staff workspace</h3><span class="muted">Your daily teaching hub</span></div>'+
+    '<div class="form-actions"><button class="btn btn-secondary btn-sm" data-action="goto" data-view="timetable">My timetable</button>'+
+    (hasForm?'<button class="btn btn-secondary btn-sm" data-action="goto" data-view="attendance">Class attendance</button>':'')+
+    '<button class="btn btn-secondary btn-sm" data-action="goto" data-view="staff-messages">Staff messages</button>'+
+    '<button class="btn btn-secondary btn-sm" data-action="goto" data-view="reports">My reports</button></div>'+
+    '<h4>Today&#39;s timetable</h4>'+
+    (today.length?'<div class="table-wrap"><table class="data-table"><thead><tr><th>Time</th><th>Subject</th><th>Class</th><th>Room</th></tr></thead><tbody>'+rows+'</tbody></table></div>':
+      '<p class="muted">'+(_staffDashScheduleLoading?'Loading today&#39;s timetable…':(_staffDashSchedule&&_staffDashSchedule.version?'No periods assigned for today.':'No published timetable yet.'))+'</p>')+
+    '</div>';
+}
+
 function renderTeacherDashboard(){
   var user = state.currentUser;
   var sessionId = state.currentSessionId, termId = state.currentTermId;
@@ -145,6 +179,7 @@ function renderTeacherDashboard(){
 
   return ''+
   '<div class="page-header"><h2>Welcome back, '+escapeHtml(user.name.split(" ")[0])+'</h2><p>'+escapeHtml(sessionName(sessionId))+' &middot; '+escapeHtml(termName(termId))+'</p></div>'+
+  renderStaffWorkspace()+
   (formCards ? formCards : '')+
   '<div class="card">'+
     '<div class="card-header"><h3>My Teaching Workload</h3></div>'+
