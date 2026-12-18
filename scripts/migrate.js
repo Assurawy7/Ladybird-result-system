@@ -103,8 +103,19 @@ async function runMigrations(client, opts) {
   const files = listMigrations(dir);
 
   if (opts.baselineSql && !opts.dryRun && !opts.status) await client.query(opts.baselineSql);   // original idempotent schema.sql
-  await ensureTracking(client);
-  const { pending, problems } = plan(files, await appliedMap(client));
+  // --status and --dry-run must be strictly read-only: they never create the
+  // tracking table. If it does not exist yet, nothing has been applied.
+  const readOnly = !!(opts.status || opts.dryRun);
+  let appliedRows;
+  if (readOnly) {
+    const ex = await client.query("SELECT to_regclass('public.schema_migrations') AS t");
+    const exists = !!(ex && ex.rows && ex.rows[0] && ex.rows[0].t);
+    appliedRows = exists ? await appliedMap(client) : {};
+  } else {
+    await ensureTracking(client);
+    appliedRows = await appliedMap(client);
+  }
+  const { pending, problems } = plan(files, appliedRows);
 
   if (opts.status) {
     files.forEach((f) => log((pending.indexOf(f) > -1 ? "PENDING  " : "applied  ") + f.file));

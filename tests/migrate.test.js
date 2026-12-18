@@ -12,7 +12,8 @@ function fakeClient() {
     if (/^BEGIN/.test(sql)) { c.inTx = true; c.pendingApplied = {}; return { rows: [] }; }
     if (/^COMMIT/.test(sql)) { Object.assign(c.applied, c.pendingApplied); c.inTx = false; return { rows: [] }; }
     if (/^ROLLBACK/.test(sql)) { c.pendingApplied = {}; c.inTx = false; return { rows: [] }; }
-    if (/CREATE TABLE IF NOT EXISTS schema_migrations/.test(sql)) return { rows: [] };
+    if (/CREATE TABLE IF NOT EXISTS schema_migrations/.test(sql)) { c.trackingCreated = true; return { rows: [] }; }
+    if (/to_regclass\('public\.schema_migrations'\)/.test(sql)) return { rows: [{ t: (c.trackingCreated || Object.keys(c.applied).length) ? "schema_migrations" : null }] };
     if (/SELECT version, name, checksum FROM schema_migrations/.test(sql)) return { rows: Object.keys(c.applied).sort().map((v) => c.applied[v]) };
     if (/pg_advisory_xact_lock/.test(sql)) return { rows: [] };
     if (/SELECT 1 FROM schema_migrations WHERE version/.test(sql)) return { rows: c.applied[p[0]] ? [{}] : [] };
@@ -47,6 +48,12 @@ const opts = (dir, extra) => Object.assign({ dir, log: quiet, backupDir: path.jo
   t("M8 --dry-run lists pending work and executes none of it", r.pending.length === 2 && c.sqlRun.length === 0 && !fs.existsSync(path.join(d, "bk2")));
   r = await M.runMigrations(c, opts(d, { status: true }));
   t("M9 --status reports without applying", r.pending.length === 2 && c.sqlRun.length === 0);
+  t("M9a --status on a database with no tracking table creates nothing (read-only)", !c.trackingCreated);
+  c = fakeClient(); await M.runMigrations(c, opts(d, { dryRun: true }));
+  t("M9b --dry-run creates nothing either (read-only)", !c.trackingCreated && c.sqlRun.length === 0);
+  c = fakeClient(); await M.runMigrations(c, opts(d)); const afterApply = Object.keys(c.applied).length;
+  r = await M.runMigrations(c, opts(d, { status: true }));
+  t("M9c --status after apply reads the existing tracking table and reports nothing pending", afterApply === 2 && r.pending.length === 0);
 
   // history protection
   c = fakeClient(); await M.runMigrations(c, opts(d));
