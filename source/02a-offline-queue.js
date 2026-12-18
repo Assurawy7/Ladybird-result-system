@@ -247,12 +247,20 @@ function ladybirdRetryFailedOperations(){
 
 function ladybirdRefreshSyncStatus(){
   var chip = document.getElementById("sync-status-chip");
-  if (!chip || !state || !state.currentUser || typeof ladybirdGetSyncStatus !== "function") return;
+  var identity = ladybirdSyncIdentity();
+  if (!chip || !identity || typeof ladybirdGetSyncStatus !== "function") return;
+  // Async reads belong to the identity that started them. A response from a
+  // previous login must not overwrite the new account's sync indicator.
+  function identityIsCurrent(){
+    var currentIdentity = ladybirdSyncIdentity();
+    return !!currentIdentity && currentIdentity.userId === identity.userId &&
+      currentIdentity.tenantId === identity.tenantId;
+  }
   chip.style.display = "";
   chip.textContent = "Checking sync…";
   ladybirdGetSyncStatus().then(function(status){
     var current = document.getElementById("sync-status-chip");
-    if (!current || !state || !state.currentUser) return;
+    if (!current || !identityIsCurrent()) return;
     var label = status.pending ? (status.pending + " pending") : "Synced";
     if (status.failed) label += " · " + status.failed + " failed";
     current.textContent = label;
@@ -261,6 +269,6 @@ function ladybirdRefreshSyncStatus(){
     current.setAttribute("aria-label", current.title);
   }).catch(function(){
     var current = document.getElementById("sync-status-chip");
-    if (current) current.textContent = "Sync status unavailable";
+    if (current && identityIsCurrent()) current.textContent = "Sync status unavailable";
   });
 }
