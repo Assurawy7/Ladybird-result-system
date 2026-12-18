@@ -33,7 +33,7 @@ function harness(overrides){
 (async()=>{
  let passed=0;async function check(name,fn){await fn();passed++;console.log("PASS "+name);}
  await check("offline boot exposes only public branding and empty private collections",async()=>{
-  const c=harness();await new Promise(resolve=>c.loadState(resolve));
+  const c=harness({navigator:{onLine:false}});await new Promise(resolve=>c.loadState(resolve));
   assert.strictEqual(c.state.view,"login");assert.strictEqual(c.state.currentUser,null);
   assert.strictEqual(c.state.school.name,"Ladybird");assert.deepStrictEqual(Array.from(c.state.students),[]);
   assert.deepStrictEqual(Array.from(c.state.scores),[]);assert.strictEqual(c.state.offlineMode,true);
