@@ -39,12 +39,12 @@ function restoreSchool(opts){
   return {ok:true,targetHost:target.host,targetDatabase:target.database,sourceDatabase:manifest.databaseName,backupSha256:checked.sha256};
 }
 if(require.main===module){
-  try{
+  (async()=>{try{
     const result=await restoreSchool({file:process.argv[2]});
     console.log("Isolated restore drill completed.");
     console.log("Target: "+result.targetHost+"/"+result.targetDatabase);
     console.log("Backup SHA-256: "+result.backupSha256);
     console.log("Next: run application health checks and compare expected school records.");
-  }catch(e){console.error(e.message);process.exit(1);}
+  }catch(e){console.error(e.message);process.exit(1);}})();
 }
 module.exports={restoreSchool};
