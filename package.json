@@ -27,7 +27,9 @@
     "test:db:portal": "node tests/db/portal.pg.test.js",
     "test:portal": "node scripts/build.js && node tests/portal-browser.test.js",
     "test:offline-sync-browser": "node tests/offline-sync-browser.test.js",
-    "db:readiness": "node scripts/schema-readiness.js"
+    "db:readiness": "node scripts/schema-readiness.js",
+    "test:invoice": "node scripts/build.js && node tests/fees-invoice-print.test.js",
+    "test:report-options": "node scripts/build.js && node tests/report-card-options.test.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1146.0",
