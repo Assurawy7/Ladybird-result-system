@@ -35,7 +35,7 @@ function fakeClient() {
     throw new Error("UNEXPECTED SQL in fake client: " + sql.slice(0, 80));
   } };
 }
-mock("_db.js", { withTransaction: async (fn) => fn(fakeClient()) });
+mock("_db.js", { withTransaction: async (fn) => fn(fakeClient()), query: async (sql, p) => fakeClient().query(sql, p) });
 mock("_auth.js", { getAuthedUser: async (event) => { const id = (event.headers && event.headers.cookie || "").replace(/^user=/, ""); const u = users.find((x) => x.id === id); return u ? { userId: id, user: u, token: "x" } : null; } });
 mock("_scope.js", { stateForClient: (s) => s });
 mock("_admission.js", { findAdmissionConflicts: () => [] });
@@ -89,6 +89,14 @@ const touchedLedger = () => db.queries.some((q) => /(FROM|INTO)\s+sync_ops_appli
   t("C3 a negative result within the cooldown is not re-queried", (await guard.idempotencyLedgerReady(c, 2000)) === false && reads.length === 1);
   const c2 = { query: async () => ({ rows: [{ column_name: "request_hash" }, { column_name: "response" }] }) };
   t("C4 after the cooldown a re-check can flip to ready once migrated", (await guard.idempotencyLedgerReady(c2, 1000 + 60000)) === true);
+
+  // --- D. the probe must never break a save ---
+  guard._resetForTests(); db = newDb("v8");
+  let boom = 0; const flaky = { query: async () => { boom++; if (boom === 1) throw new Error("permission denied for information_schema"); return { rows: [{ column_name: "request_hash" }, { column_name: "response" }] }; } };
+  t("D1 a failing probe means 'not ready' for that request (legacy save), it does not throw", (await guard.idempotencyLedgerReady(flaky, 1000)) === false);
+  t("D2 the failure is NOT cached: the next request re-probes and then uses the ledger", (await guard.idempotencyLedgerReady(flaky, 1001)) === true);
+  const src = require("fs").readFileSync(path.join(root, "state-save.js"), "utf8");
+  t("D3 state-save probes on the pooled connection, never inside the save transaction", /idempotencyLedgerReady\(\{ query: poolQuery \}\)/.test(src) && !/idempotencyLedgerReady\(client\)/.test(src));
 
   console.log("\n" + pass + " passed, " + fail + " failed");
   process.exit(fail ? 1 : 0);

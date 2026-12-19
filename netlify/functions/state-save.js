@@ -14,7 +14,7 @@
 "use strict";
 
 const crypto = require("crypto");
-const { withTransaction } = require("./_db");
+const { withTransaction, query: poolQuery } = require("./_db");
 const { getAuthedUser } = require("./_auth");
 const { stateForClient } = require("./_scope");   // UPGRADE D1
 const { findAdmissionConflicts } = require("./_admission");   // UPGRADE D7
@@ -124,7 +124,7 @@ exports.handler = async (event) => {
         // An operation ID is checked while the school row is locked. The
         // same request can therefore be replayed after a lost response without
         // applying the patch or incrementing the revision a second time.
-        if (opId) ledgerReady = await idempotencyLedgerReady(client);
+        if (opId) ledgerReady = await idempotencyLedgerReady({ query: poolQuery });
         if (opId && ledgerReady) {
           const prior = await client.query("SELECT user_id, request_hash, response FROM sync_ops_applied WHERE op_id = $1", [opId]);
           if (prior.rows.length) {

@@ -23,20 +23,30 @@ let ready = false;          // positive result is permanent for this instance (s
 let lastNegativeAt = 0;
 let lastNegative = false;
 
-async function idempotencyLedgerReady(client, now) {
+/* `db` is anything with .query(sql, params). state-save passes the pooled query function, NOT the transaction's client:
+   in PostgreSQL a failed statement aborts the surrounding transaction, so the readiness probe must never run inside the save
+   transaction. Any error here means "do not rely on the ledger for this request" (legacy save behaviour); the failure is not cached. */
+let warned = false;
+async function idempotencyLedgerReady(db, now) {
   if (ready) return true;
   const t = typeof now === "number" ? now : Date.now();
   if (lastNegative && t - lastNegativeAt < RECHECK_MS) return false;
-  const r = await client.query(
-    "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'sync_ops_applied' AND column_name = ANY($1::text[])",
-    [REQUIRED_COLUMNS]
-  );
+  let r;
+  try {
+    r = await db.query(
+      "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'sync_ops_applied' AND column_name = ANY($1::text[])",
+      [REQUIRED_COLUMNS]
+    );
+  } catch (e) {
+    if (!warned) { warned = true; console.warn("sync-schema: readiness probe failed; saving without the idempotency ledger for this request: " + (e && e.message)); }
+    return false;
+  }
   const have = new Set((r.rows || []).map((x) => x.column_name));
   if (REQUIRED_COLUMNS.every((c) => have.has(c))) { ready = true; lastNegative = false; return true; }
   lastNegative = true; lastNegativeAt = t;
   return false;
 }
 
-function _resetForTests() { ready = false; lastNegative = false; lastNegativeAt = 0; }
+function _resetForTests() { ready = false; lastNegative = false; lastNegativeAt = 0; warned = false; }
 
 module.exports = { idempotencyLedgerReady, REQUIRED_COLUMNS, _resetForTests };

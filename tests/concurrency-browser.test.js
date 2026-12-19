@@ -24,6 +24,7 @@ const CUR = { DB: null, gate: { open: true } };
         if (/SELECT revision, updated_at FROM school_state/.test(sql)) return { rows: [{ revision: DB.revision, updated_at: "t" + DB.revision }] };
         if (/SELECT state, revision, updated_at FROM school_state/.test(sql)) { DB.reads = (DB.reads || 0) + 1; DB.readBytes = (DB.readBytes || 0) + JSON.stringify(DB.state).length; return { rows: [{ state: JSON.parse(JSON.stringify(DB.state)), revision: DB.revision, updated_at: "t" + DB.revision }] }; }
         if (/jsonb_array_elements/.test(sql)) return { rows: [{}] };
+        if (/information_schema\.columns/.test(sql)) return { rows: [{ column_name: "request_hash" }, { column_name: "response" }] };   // this fake school is fully migrated (migration 0008 applied)
         throw new Error("unexpected sql " + sql.slice(0, 60));
       },
       withTransaction: async (fn) => { const DB = CUR.DB; const snap = { s: JSON.stringify(DB.state), r: DB.revision };
