@@ -11,6 +11,8 @@ exports.handler=async event=>{
   if(event.httpMethod==="GET"){
    const q=event.queryStringParameters||{};
    if(q.action==="recipients")return out(200,Object.assign({ok:true},await M.recipients(actor)));
+   if(q.action==="channels")return out(200,Object.assign({ok:true},M.channels(actor)));
+   if(q.action==="deliveries")return out(200,Object.assign({ok:true},await M.deliveries(actor,q.messageId)));
    if(q.action==="sent")return out(200,Object.assign({ok:true},await M.sent(actor)));
    return out(200,Object.assign({ok:true},await M.inbox(actor,q.archived==="1")));
   }
@@ -19,6 +21,7 @@ exports.handler=async event=>{
    let b;try{b=JSON.parse(event.body||"{}")}catch(_){return out(400,{ok:false,error:"Invalid request."})}
    if(!b||typeof b!=="object"||Array.isArray(b))return out(400,{ok:false,error:"Invalid request."});
    if(b.action==="send")return out(201,Object.assign({ok:true},await M.send(actor,b)));
+   if(b.action==="retry")return out(200,Object.assign({ok:true},await M.retryDeliveries(actor,b.messageId)));
    if(b.action==="read"||b.action==="archive")return out(200,Object.assign({ok:true},await M.updateRecipient(actor,b.messageId,b.action)));
    return out(400,{ok:false,error:"Unknown action."});
   }

@@ -8,10 +8,11 @@ function renderUsersSettings(){
   var wholeSchoolUsers = state.users.filter(function(u){return u.role!=="TEACHER";});
   var rows = wholeSchoolUsers.map(function(u){
     var protectedRow = u.role==="SUPER_ADMIN" || u.id===currentUserId;
-    var actions = protectedRow
+    var contactBtn = (u.role!=="SUPER_ADMIN" || currentUserRole==="SUPER_ADMIN") ? '<button class="btn btn-sm btn-ghost" onclick="openStaffContactForm(\''+u.id+'\')">Contact</button>' : '';
+    var actions = contactBtn + (protectedRow
       ? '<span class="muted small">'+(u.id===currentUserId?"This is you":"Protected")+'</span>'
       : '<button class="btn btn-sm btn-ghost" onclick="toggleUserActive(\''+u.id+'\')">'+(u.active?'Deactivate':'Activate')+'</button>'+
-        '<button class="btn btn-sm btn-ghost" style="color:#8E2A3B" onclick="deleteWholeSchoolUser(\''+u.id+'\')">Delete</button>';
+        '<button class="btn btn-sm btn-ghost" style="color:#8E2A3B" onclick="deleteWholeSchoolUser(\''+u.id+'\')">Delete</button>');
     return '<tr><td>'+escapeHtml(u.name)+'</td><td>'+escapeHtml(u.username)+'</td><td>'+ROLE_LABELS[u.role]+'</td>'+
       '<td><span class="status-badge status-'+(u.active?'active':'inactive')+'">'+(u.active?'Active':'Inactive')+'</span></td>'+
       '<td class="actions-cell">'+actions+'</td></tr>';
@@ -126,4 +127,25 @@ function deleteDemoData(){
   addAudit(state, "Demo data removed", demoStudents.length+" student(s), "+demoUsers.length+" account(s)");
   toast("Demo data removed.");
   scheduleSave(); renderApp();
+}
+
+/* Staff contact details: used only for SMS/email messages sent by school leadership. Other staff never receive them
+   (the server's scoped state exposes only id, name, role, photo and signature of colleagues). */
+function openStaffContactForm(userId){
+  var u = byId(state.users, userId); if (!u) return;
+  openModal('<div class="modal-header"><h3>Contact details</h3><button class="icon-btn" onclick="closeModal()">'+ICONS("x")+'</button></div>'+
+    '<div class="modal-body"><p class="muted">'+escapeHtml(u.name)+' · used only for SMS and email messages sent by school leadership. Other staff cannot see it.</p>'+
+    '<div class="form-grid"><div><label class="field-label">Mobile phone</label><input class="field-input" id="sc-phone" inputmode="tel" placeholder="08012345678" value="'+escapeHtml(u.phone||"")+'"/></div>'+
+    '<div><label class="field-label">Email</label><input class="field-input" id="sc-email" type="email" value="'+escapeHtml(u.email||"")+'"/></div></div></div>'+
+    '<div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="saveStaffContactForm(\''+u.id+'\')">Save</button></div>');
+}
+function saveStaffContactForm(userId){
+  var u = byId(state.users, userId); if (!u) return;
+  var phone = el("sc-phone").value.trim(), email = el("sc-email").value.trim(), digits = phone.replace(/[^\d]/g,"");
+  if (phone && !(/^0\d{10}$/.test(digits) || /^[789]\d{9}$/.test(digits) || /^234\d{10}$/.test(digits) || (phone.charAt(0)==="+" && digits.length>=10 && digits.length<=15))){ toast("Enter a valid phone number, e.g. 08012345678 or +2348012345678.", "error"); return; }
+  if (email && !/^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]+$/.test(email)){ toast("Enter a valid email address.", "error"); return; }
+  if (phone) u.phone = phone; else delete u.phone;
+  if (email) u.email = email; else delete u.email;
+  addAudit(state, "Staff contact updated", u.name);
+  toast("Contact details saved."); closeModal(); scheduleSave(); renderApp();
 }
