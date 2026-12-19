@@ -3209,7 +3209,7 @@ function renderTeacherList(){
     return '<tr><td><span class="avatar-sm">'+escapeHtml(t.name.split(" ").map(function(w){return w[0];}).slice(0,2).join(""))+'</span> '+escapeHtml(t.name)+'</td>'+
       '<td>'+escapeHtml(t.username)+'</td><td>'+subjCount+' subject assignment(s)</td><td>'+formCount+' form class(es)</td>'+
       '<td><span class="status-badge status-'+(t.active?'active':'inactive')+'">'+(t.active?'Active':'Inactive')+'</span></td>'+
-      '<td class="actions-cell"><button class="btn btn-sm btn-ghost" onclick="openTeacherForm(\''+t.id+'\')">Edit</button>'+
+      '<td class="actions-cell"><button class="btn btn-sm btn-ghost" onclick="openTeacherForm(\''+t.id+'\')">Edit</button><button class="btn btn-sm btn-ghost" onclick="openStaffContactForm(\''+t.id+'\')">Contact</button>'+
         '<button class="btn btn-sm btn-ghost" onclick="toggleTeacherActive(\''+t.id+'\')">'+(t.active?'Deactivate':'Activate')+'</button>'+
         '<button class="btn btn-sm btn-ghost" style="color:#8E2A3B" onclick="deleteTeacher(\''+t.id+'\')">Delete</button></td></tr>';
   }).join("");
@@ -4893,12 +4893,14 @@ function generateReportCardHtml(studentId, classArmId, sessionId, termId, forced
     (attendance.late ? tile("Late", attVal(attendance.late), "rc-tile-att") : "") : "";
 
   function signBlock(img, name, caption, extra){
+    if (!rcTemplateSectionEnabled(template,"showSignatures")) return "";   // per-template option: hide the signature blocks
     return '<div class="rc-sign">'+
       '<div class="rc-sign-art">'+(img ? '<img src="'+img+'" class="sig-img" alt=""/>' : '<div class="sig-line"></div>')+(extra||"")+'</div>'+
       '<div class="rc-sign-line"></div>'+
       (name ? '<b class="rc-sign-name">'+escapeHtml(name)+'</b>' : '')+
       '<span class="rc-sign-cap">'+caption+'</span></div>';
   }
+  var hdrNote = String(template && template.headerNote || "").trim().slice(0,140), ftrNote = String(template && template.footerNote || "").trim().slice(0,160);   // institutional remarks (plain text, escaped on output)
   var ftImg = formTeacherSig && formTeacherSig.image ? rcImgSrc(formTeacherSig.image) : "";
   var prImg = principalSig && principalSig.image ? rcImgSrc(principalSig.image) : "";
 
@@ -4918,6 +4920,7 @@ function generateReportCardHtml(studentId, classArmId, sessionId, termId, forced
         '</div>'+
         '<div class="rc-title"><span class="rc-title-main">'+escapeHtml(termName(termId))+' Report Card</span>'+
           '<span class="rc-title-sub">'+escapeHtml(sectionName(classArm.sectionId))+' &middot; '+escapeHtml(sessionName(sessionId))+' Academic Session</span></div>'+
+        (hdrNote ? '<div class="rc-inst-remark">'+escapeHtml(hdrNote)+'</div>' : '')+
         '<div class="rc-info-grid">'+
           cell("Student's Name", escapeHtml(stu.name), 5)+
           cell("Admission No.", escapeHtml(stu.admissionNo||"—"), 3)+
@@ -4941,6 +4944,7 @@ function generateReportCardHtml(studentId, classArmId, sessionId, termId, forced
             signBlock(prImg, principalSig&&principalSig.name, "Principal's Signature", stampSrc?'<img src="'+stampSrc+'" class="rc-stamp" alt=""/>':'')+'</div>'+
         '</div>' : '')+
         (template.showFees ? '<div class="rc-fees"><span class="rc-fees-title">Fees for Next Term</span><span>School Fee: <b>'+formatNaira(comments.nextFees||0)+'</b></span><span>Exam Fee: <b>'+formatNaira(comments.examFee||0)+'</b></span><span class="rc-fees-total">Total: <b>'+formatNaira(totalFees)+'</b></span></div>' : '')+
+        (ftrNote ? '<div class="rc-inst-footer">'+escapeHtml(ftrNote)+'</div>' : '')+
         '<div class="rc-footer"><span>Not valid without the Principal\'s signature or the school stamp.</span><span>'+escapeHtml(state.school.name)+'</span></div>'+
       '</div>'+
     '</div>'+
@@ -5834,9 +5838,15 @@ function renderTemplatesSettings(){
         checkToggle(t.id,'showGradingKey','Show grading key',t.showGradingKey!==false)+
         checkToggle(t.id,'showDomains','Show skills and behaviour grids',t.showDomains!==false)+
         checkToggle(t.id,'showComments','Show teacher/principal comments',t.showComments!==false)+
+        checkToggle(t.id,'showSignatures','Show signature blocks',t.showSignatures!==false)+
+      '</div>'+
+      '<div class="form-grid" style="margin-top:12px">'+
+        '<div><label class="field-label">Header remark <span class="muted small">(optional, shown under the title)</span></label><input class="field-input" maxlength="140" value="'+escapeHtml(t.headerNote||"")+'" onchange="updateTemplateText(\''+t.id+'\',\'headerNote\',this.value)"/></div>'+
+        '<div><label class="field-label">Footer remark <span class="muted small">(optional, shown above the validity line)</span></label><input class="field-input" maxlength="160" value="'+escapeHtml(t.footerNote||"")+'" onchange="updateTemplateText(\''+t.id+'\',\'footerNote\',this.value)"/></div>'+
       '</div>'+
       '<div class="card-footer">'+
         '<label class="checkbox-row"><input type="radio" name="default-template-'+t.sectionIds[0]+'" '+(t.isDefault?'checked':'')+' onchange="setDefaultTemplate(\''+t.id+'\')"/> Set as default for this section</label>'+
+        '<button class="btn btn-sm btn-ghost" onclick="resetTemplateDefaults(\''+t.id+'\')">Restore defaults</button>'+
         '<button class="btn btn-sm btn-ghost" style="color:#8E2A3B" onclick="deleteReportTemplate(\''+t.id+'\')">'+ICONS("trash")+' Delete</button>'+
       '</div>'+
     '</div>';
@@ -5859,6 +5869,25 @@ function checkToggle(templateId, field, label, checked){
 function toggleTemplateFlag(templateId, field, value){
   var t = byId(state.reportTemplates, templateId);
   t[field] = value;
+  scheduleSave(); renderApp();
+}
+/* Free-text remarks are stored as plain text, trimmed and length-capped; the report card escapes them on output. */
+function updateTemplateText(templateId, field, value){
+  if (field !== "headerNote" && field !== "footerNote") return;
+  var t = byId(state.reportTemplates, templateId); if (!t) return;
+  var v = String(value == null ? "" : value).replace(/\s+/g," ").trim().slice(0, field === "headerNote" ? 140 : 160);
+  if (v) t[field] = v; else delete t[field];
+  addAudit(state, "Report template remark changed", t.name+" ("+(field==="headerNote"?"header":"footer")+")");
+  scheduleSave(); renderApp();
+}
+/* Restores the template's section toggles and remarks to the shipped defaults. The theme and the default/active flags are left alone. */
+function resetTemplateDefaults(templateId){
+  var t = byId(state.reportTemplates, templateId); if (!t) return;
+  if (!window.confirm("Restore the default sections and remove the header and footer remarks for \""+t.name+"\"? The visual theme is not changed.")) return;
+  ["showPhoto","showAttendance","showAffective","showFees"].forEach(function(k){ t[k] = true; });
+  ["showSummary","showResults","showGradingKey","showDomains","showComments","showSignatures","headerNote","footerNote"].forEach(function(k){ delete t[k]; });
+  addAudit(state, "Report template restored to defaults", t.name);
+  toast("Template restored to its defaults.");
   scheduleSave(); renderApp();
 }
 function updateTemplateStyle(templateId, style){
@@ -6025,10 +6054,11 @@ function renderUsersSettings(){
   var wholeSchoolUsers = state.users.filter(function(u){return u.role!=="TEACHER";});
   var rows = wholeSchoolUsers.map(function(u){
     var protectedRow = u.role==="SUPER_ADMIN" || u.id===currentUserId;
-    var actions = protectedRow
+    var contactBtn = (u.role!=="SUPER_ADMIN" || currentUserRole==="SUPER_ADMIN") ? '<button class="btn btn-sm btn-ghost" onclick="openStaffContactForm(\''+u.id+'\')">Contact</button>' : '';
+    var actions = contactBtn + (protectedRow
       ? '<span class="muted small">'+(u.id===currentUserId?"This is you":"Protected")+'</span>'
       : '<button class="btn btn-sm btn-ghost" onclick="toggleUserActive(\''+u.id+'\')">'+(u.active?'Deactivate':'Activate')+'</button>'+
-        '<button class="btn btn-sm btn-ghost" style="color:#8E2A3B" onclick="deleteWholeSchoolUser(\''+u.id+'\')">Delete</button>';
+        '<button class="btn btn-sm btn-ghost" style="color:#8E2A3B" onclick="deleteWholeSchoolUser(\''+u.id+'\')">Delete</button>');
     return '<tr><td>'+escapeHtml(u.name)+'</td><td>'+escapeHtml(u.username)+'</td><td>'+ROLE_LABELS[u.role]+'</td>'+
       '<td><span class="status-badge status-'+(u.active?'active':'inactive')+'">'+(u.active?'Active':'Inactive')+'</span></td>'+
       '<td class="actions-cell">'+actions+'</td></tr>';
@@ -6143,6 +6173,27 @@ function deleteDemoData(){
   addAudit(state, "Demo data removed", demoStudents.length+" student(s), "+demoUsers.length+" account(s)");
   toast("Demo data removed.");
   scheduleSave(); renderApp();
+}
+
+/* Staff contact details: used only for SMS/email messages sent by school leadership. Other staff never receive them
+   (the server's scoped state exposes only id, name, role, photo and signature of colleagues). */
+function openStaffContactForm(userId){
+  var u = byId(state.users, userId); if (!u) return;
+  openModal('<div class="modal-header"><h3>Contact details</h3><button class="icon-btn" onclick="closeModal()">'+ICONS("x")+'</button></div>'+
+    '<div class="modal-body"><p class="muted">'+escapeHtml(u.name)+' · used only for SMS and email messages sent by school leadership. Other staff cannot see it.</p>'+
+    '<div class="form-grid"><div><label class="field-label">Mobile phone</label><input class="field-input" id="sc-phone" inputmode="tel" placeholder="08012345678" value="'+escapeHtml(u.phone||"")+'"/></div>'+
+    '<div><label class="field-label">Email</label><input class="field-input" id="sc-email" type="email" value="'+escapeHtml(u.email||"")+'"/></div></div></div>'+
+    '<div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="saveStaffContactForm(\''+u.id+'\')">Save</button></div>');
+}
+function saveStaffContactForm(userId){
+  var u = byId(state.users, userId); if (!u) return;
+  var phone = el("sc-phone").value.trim(), email = el("sc-email").value.trim(), digits = phone.replace(/[^\d]/g,"");
+  if (phone && !(/^0\d{10}$/.test(digits) || /^[789]\d{9}$/.test(digits) || /^234\d{10}$/.test(digits) || (phone.charAt(0)==="+" && digits.length>=10 && digits.length<=15))){ toast("Enter a valid phone number, e.g. 08012345678 or +2348012345678.", "error"); return; }
+  if (email && !/^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]+$/.test(email)){ toast("Enter a valid email address.", "error"); return; }
+  if (phone) u.phone = phone; else delete u.phone;
+  if (email) u.email = email; else delete u.email;
+  addAudit(state, "Staff contact updated", u.name);
+  toast("Contact details saved."); closeModal(); scheduleSave(); renderApp();
 }
 /* ==========================================================================
    23 - BOOT
@@ -6443,7 +6494,7 @@ function feesShowInvoice(){
     '<div class="modal-body"><p class="muted">'+escapeHtml(i.admissionNo)+' &middot; '+escapeHtml(i.classLabel)+' &middot; '+escapeHtml(i.sessionName)+' &middot; '+escapeHtml(i.termName)+(i.dueDate?' &middot; due '+feesDateNice(i.dueDate):'')+'</p>'+
     '<div class="stat-grid stat-grid-compact">'+statCard("Billed",feesFmt(i.totalKobo),"info")+statCard("Paid",feesFmt(i.paidKobo),"good")+statCard("Balance",feesFmt(i.balanceKobo),i.balanceKobo>0?"warn":"good")+'</div>'+
     '<h4 class="fees-h">Fees</h4>'+items+'<h4 class="fees-h">Discounts &amp; waivers</h4>'+adj+'<h4 class="fees-h">Payments</h4>'+pays+'</div>'+
-    '<div class="modal-footer fees-actions">'+actions+'<button class="btn btn-ghost" onclick="closeModal()">Close</button></div>', { wide:true });
+    '<div class="modal-footer fees-actions">'+actions+'<button class="btn btn-secondary" onclick="feesPrintInvoice()">Print invoice</button><button class="btn btn-ghost" onclick="closeModal()">Close</button></div>', { wide:true });
 }
 function feesReopen(){ var id = FEES.detail && FEES.detail.invoice.id; feesReload(["invoices","summary","debtors","pending"]); if (id) feesOpenInvoice(id); else { closeModal(); renderApp(); } }
 
@@ -6586,6 +6637,34 @@ function feesPrint(html){
   var done = false, once = function(){ if (done) return; done = true; window.print(); };
   Promise.all(waits).then(once, once); setTimeout(once, 1500);
 }
+/* Printable INVOICE. Uses the same school branding and the same fee-document design settings as receipts
+   (accent colour, density, motto, contact line), so one Design Studio setting styles both. Only APPROVED discounts and
+   NON-reversed payments are shown, so the figures on paper always equal the invoice's server-computed totals. */
+function feesInvoiceHtml(d){
+  var i = d.invoice, sc = state.school || {};
+  var logo = (typeof rcImgSrc === "function") ? rcImgSrc(sc.logo) : "";
+  var contact = [sc.address, sc.phone, sc.email].filter(Boolean).map(escapeHtml).join(" &middot; ");
+  var rd = (typeof normalizeLadybirdReceiptDesign==="function") ? normalizeLadybirdReceiptDesign(sc.receiptDesign) : {accent:"#14213D",density:"standard",showMotto:true,showContact:true};
+  var voided = i.status === "VOID", paid = !voided && i.balanceKobo <= 0;
+  var items = (d.items||[]).map(function(x){ return '<tr><td>'+escapeHtml(x.description)+(x.category?'<div class="muted">'+escapeHtml(x.category)+'</div>':'')+'</td><td class="num">'+feesFmt(x.amountKobo)+'</td></tr>'; }).join("");
+  var adj = (d.adjustments||[]).filter(function(a){ return a.status === "APPROVED"; }).map(function(a){ return '<tr class="rcpt-sum"><td>'+escapeHtml(String(a.kind||"Adjustment").toLowerCase().replace(/^./,function(c){return c.toUpperCase();}))+(a.reason?': '+escapeHtml(a.reason):'')+'</td><td class="num">-'+feesFmt(a.amountKobo)+'</td></tr>'; }).join("");
+  var pays = (d.payments||[]).filter(function(p){ return !p.reversal; }).map(function(p){ return '<tr><td>'+escapeHtml(p.receiptNo)+' &middot; '+feesDateNice(p.paidOn)+' &middot; '+escapeHtml(feesMethodLabel(p.method))+'</td><td class="num">'+feesFmt(p.amountKobo)+'</td></tr>'; }).join("");
+  return '<div class="receipt-sheet'+(voided?' is-reversed':'')+(rd.density==='compact'?' rcpt-compact':'')+'" style="--receipt-accent:'+rd.accent+'">' +
+    '<div class="rcpt-head">'+(logo?'<img class="rcpt-logo" src="'+escapeHtml(logo)+'" alt=""/>':'')+'<div><div class="rcpt-school">'+escapeHtml(sc.name||"")+'</div>'+(rd.showMotto&&sc.motto?'<div class="rcpt-motto">'+escapeHtml(sc.motto)+'</div>':'')+(rd.showContact&&contact?'<div class="rcpt-contact">'+contact+'</div>':'')+'</div></div>'+
+    '<div class="rcpt-title"><span>INVOICE</span><span>'+escapeHtml(i.invoiceNo)+'</span></div>'+
+    (voided ? '<div class="rcpt-reversed">THIS INVOICE HAS BEEN VOIDED AND IS NOT PAYABLE<br/><small>'+escapeHtml(i.voidReason||"")+'</small></div>' : '')+
+    '<table class="rcpt-info"><tr><td>Billed to</td><td><b>'+escapeHtml(i.studentName)+'</b></td><td>Due date</td><td>'+(i.dueDate?feesDateNice(i.dueDate):'-')+'</td></tr>'+
+    '<tr><td>Admission no.</td><td>'+escapeHtml(i.admissionNo)+'</td><td>Class</td><td>'+escapeHtml(i.classLabel)+'</td></tr>'+
+    '<tr><td>Session / Term</td><td>'+escapeHtml(i.sessionName)+' &middot; '+escapeHtml(i.termName)+'</td><td>Status</td><td>'+(voided?'Void':paid?'Paid in full':String(i.status||"").replace(/_/g," ").toLowerCase().replace(/^./,function(c){return c.toUpperCase();}))+'</td></tr></table>'+
+    '<table class="rcpt-items"><thead><tr><th>Fee description</th><th class="num">Amount</th></tr></thead><tbody>'+items+
+    '<tr class="rcpt-sum"><td>Total fees</td><td class="num">'+feesFmt(i.itemsKobo)+'</td></tr>'+adj+
+    (i.adjustmentsKobo?'<tr class="rcpt-sum"><td>Total after discounts / waivers</td><td class="num">'+feesFmt(i.totalKobo)+'</td></tr>':'')+
+    pays+(pays?'<tr class="rcpt-sum"><td>Total paid</td><td class="num">'+feesFmt(i.paidKobo)+'</td></tr>':'')+
+    '<tr class="rcpt-sum"><td><b>Balance due</b></td><td class="num"><b>'+feesFmt(voided?0:i.balanceKobo)+'</b></td></tr></tbody></table>'+
+    '<div class="rcpt-sign"><div><div class="rcpt-line"></div>Authorised signature</div><div class="rcpt-thanks">Please quote the invoice number with every payment.<br/><small>Receipts are issued for each payment received.</small></div></div>'+
+    '</div>';
+}
+function feesPrintInvoice(){ if (FEES.detail) feesPrint(feesInvoiceHtml(FEES.detail)); }
 function feesPrintReceipt(){ if (FEES.receipt) feesPrint(feesReceiptHtml(FEES.receipt)); }
 
 /* ==========================================================================
@@ -7332,18 +7411,32 @@ function renderStaffMessagesView(){
   if(!_staffMsgState.loaded&&!_staffMsgState.loading)loadStaffMessages();
   var user=state.currentUser||{}, all=["SUPER_ADMIN","ADMIN","PRINCIPAL","ACADEMIC_SUPERVISOR"].indexOf(user.role)>-1;
   var options=_staffMsgState.recipients.map(function(r){return '<option value="'+escapeHtml(r.id)+'">'+escapeHtml(r.name)+' — '+escapeHtml(r.role.replace(/_/g," "))+'</option>';}).join("");
+  var chOn=_staffMsgState.channels||{}, chNames={SMS:"SMS",EMAIL:"Email",WHATSAPP:"WhatsApp"};
+  var chOptions=["SMS","EMAIL","WHATSAPP"].filter(function(c){return chOn[c];}).map(function(c){return '<label class="form-check"><input type="checkbox" class="sm-channel" value="'+c+'"> '+chNames[c]+'</label>';}).join(" ");
+  var sentCards=(_staffMsgState.sent||[]).map(function(m){
+    var d=(_staffMsgState.details||{})[m.id], body="";
+    if(d){
+      var lines=Object.keys(d.summary||{}).filter(function(c){return c!=="IN_APP";}).map(function(c){var x=d.summary[c];return '<li><strong>'+escapeHtml(chNames[c]||c)+':</strong> '+(x.SENT||0)+' sent · '+(x.FAILED||0)+' failed · '+(x.QUEUED||0)+' waiting</li>';}).join("");
+      var bad=(d.deliveries||[]).filter(function(x){return x.channel!=="IN_APP"&&x.status==="FAILED";}).map(function(x){return '<li>'+escapeHtml(x.recipient)+' ('+escapeHtml(chNames[x.channel]||x.channel)+'): '+escapeHtml(String(x.failureReason||"Failed").replace(/^(RETRYABLE|PERMANENT):\s*/,""))+'</li>';}).join("");
+      var pending=Object.keys(d.summary||{}).some(function(c){var x=d.summary[c];return c!=="IN_APP"&&(x.QUEUED||(x.FAILED&&(d.deliveries||[]).some(function(y){return y.channel===c&&y.status==="FAILED"&&/^RETRYABLE/.test(y.failureReason||"");})));});
+      body='<ul>'+(lines||'<li>In-app only.</li>')+'</ul>'+(bad?'<p class="muted">Not delivered:</p><ul>'+bad+'</ul>':'')+(pending?'<button class="btn btn-secondary btn-sm" onclick="retryStaffMessageDelivery(\''+escapeHtml(m.id)+'\')">Send pending / retry failed</button>':'');
+    }
+    return '<article class="card"><div class="card-header"><div><h3>'+escapeHtml(m.subject)+'</h3><p class="muted">'+escapeHtml(m.createdAt?new Date(m.createdAt).toLocaleString():"")+' · '+m.recipients+' recipient(s)</p></div><button class="btn btn-ghost btn-sm" onclick="showStaffMessageDelivery(\''+escapeHtml(m.id)+'\')">Delivery details</button></div>'+body+'</article>';
+  }).join("");
   var messages=_staffMsgState.messages.map(function(m){
     var date=m.createdAt?new Date(m.createdAt).toLocaleString():"";
     return '<article class="card"><div class="card-header"><div><h3>'+escapeHtml(m.subject)+'</h3><p class="muted">From '+escapeHtml(m.senderName)+' · '+escapeHtml(date)+'</p></div><span class="status-badge '+(m.readAt?'status-active':'status-pending')+'">'+(m.readAt?'Read':'New')+'</span></div><p>'+escapeHtml(m.body).replace(/\n/g,"<br>")+'</p><div class="form-actions">'+(!m.readAt?'<button class="btn btn-secondary btn-sm" onclick="staffMessageAction(\''+m.id+'\',\'read\')">Mark read</button>':'')+'<button class="btn btn-ghost btn-sm" onclick="staffMessageAction(\''+m.id+'\',\'archive\')">Archive</button></div></article>';
   }).join("");
   if(_staffMsgState.error)return '<div class="page-header"><h2>Staff Messages</h2><p>Private internal staff communication.</p></div><div class="card"><div class="empty-state"><h3>Messaging is unavailable</h3><p>'+escapeHtml(_staffMsgState.error)+'</p><button class="btn btn-secondary" onclick="loadStaffMessages()">Try again</button></div></div>';
-  return '<div class="page-header"><h2>Staff Messages</h2><p>Private internal messages between authorized school staff. External SMS, email and WhatsApp delivery are not enabled yet.</p></div>'+
+  return '<div class="page-header"><h2>Staff Messages</h2><p>Private internal messages between authorized school staff.'+(chOptions?' School leadership can also send by SMS, email or WhatsApp.':' SMS, email and WhatsApp are not set up for this school.')+'</p></div>'+
     '<div class="card"><div class="card-header"><h3>Compose message</h3><span class="muted">In-app delivery</span></div>'+
+    (chOptions?'<div class="form-group"><strong>Also send by</strong> '+chOptions+'<p class="muted">Each staff member needs a phone number or email on their profile. Messages that cannot be delivered are listed under Sent messages.</p></div>':'')+
     (all?'<label class="form-check"><input type="checkbox" id="sm-all-staff" onchange="toggleStaffMessageAudience(this.checked)"> Send to all active staff</label>':'')+
     '<label>Recipients<select id="sm-recipients" class="form-control" multiple size="5">'+options+'</select></label>'+
     '<label>Subject<input id="sm-subject" class="form-control" maxlength="160" placeholder="Message subject"></label>'+
     '<label>Message<textarea id="sm-body" class="form-control" rows="5" maxlength="5000" placeholder="Write your message…"></textarea></label>'+
     '<div class="form-actions"><button class="btn btn-primary" onclick="sendStaffMessage()">Send message</button><button class="btn btn-secondary" onclick="loadStaffMessages()">Refresh inbox</button></div></div>'+
+    '<div class="card"><div class="card-header"><h3>Sent messages</h3><span class="muted">'+(_staffMsgState.sent||[]).length+'</span></div>'+(sentCards||'<div class="empty-state"><h3>Nothing sent yet</h3><p>Messages you send, and whether they were delivered, appear here.</p></div>')+'</div>'+
     '<div class="card"><div class="card-header"><h3>Inbox</h3><span class="muted">'+_staffMsgState.messages.length+' messages</span></div>'+
     (messages||'<div class="empty-state"><h3>No messages yet</h3><p>Messages sent to you will appear here.</p></div>')+'</div>';
 }
@@ -7353,8 +7446,10 @@ function loadStaffMessages(){
   _staffMsgState.userId=uid;_staffMsgState.loading=true;_staffMsgState.error=null;_staffMsgState.loaded=false;
   Promise.all([
     fetch("/.netlify/functions/staff-messages",{credentials:"same-origin"}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load inbox.");return j;});}),
-    fetch("/.netlify/functions/staff-messages?action=recipients",{credentials:"same-origin"}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load staff recipients.");return j;});})
-  ]).then(function(results){if(requestId===_staffMsgState.requestId&&state.currentUser&&state.currentUser.id===uid){_staffMsgState.messages=results[0].messages||[];_staffMsgState.recipients=results[1].recipients||[];_staffMsgState.loaded=true;}})
+    fetch("/.netlify/functions/staff-messages?action=recipients",{credentials:"same-origin"}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load staff recipients.");return j;});}),
+    fetch("/.netlify/functions/staff-messages?action=sent",{credentials:"same-origin"}).then(function(r){return r.ok?r.json():{messages:[]};}).catch(function(){return {messages:[]};}),
+    fetch("/.netlify/functions/staff-messages?action=channels",{credentials:"same-origin"}).then(function(r){return r.ok?r.json():{channels:{}};}).catch(function(){return {channels:{}};})
+  ]).then(function(results){if(requestId===_staffMsgState.requestId&&state.currentUser&&state.currentUser.id===uid){_staffMsgState.messages=results[0].messages||[];_staffMsgState.recipients=results[1].recipients||[];_staffMsgState.sent=results[2].messages||[];_staffMsgState.channels=results[3].channels||{};_staffMsgState.loaded=true;}})
   .catch(function(e){if(requestId===_staffMsgState.requestId){_staffMsgState.error=e.message||"Could not load staff messages.";_staffMsgState.loaded=true;toast(_staffMsgState.error,"error");}})
   .finally(function(){if(requestId===_staffMsgState.requestId){_staffMsgState.loading=false;if(state&&state.view==="staff-messages"&&state.currentUser&&state.currentUser.id===uid)renderApp();}});
 }
@@ -7363,9 +7458,13 @@ function sendStaffMessage(){
   var all=!!((document.getElementById("sm-all-staff")||{}).checked), select=document.getElementById("sm-recipients");
   var recipientIds=select?Array.prototype.filter.call(select.options,function(o){return o.selected;}).map(function(o){return o.value;}):[];
   if(!all&&!recipientIds.length){toast("Select at least one staff recipient.","warn");return;}
-  fetch("/.netlify/functions/staff-messages",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"send",audience:all?"ALL_STAFF":undefined,recipientIds:recipientIds,subject:subject,body:body})})
+  var channels=Array.prototype.filter.call(document.querySelectorAll(".sm-channel"),function(c){return c.checked;}).map(function(c){return c.value;});
+  fetch("/.netlify/functions/staff-messages",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"send",audience:all?"ALL_STAFF":undefined,recipientIds:recipientIds,subject:subject,body:body,channels:channels})})
   .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not send message.");return j;});})
-  .then(function(j){toast("Message delivered in-app to "+j.recipients+" staff member(s).");_staffMsgState.loaded=false;loadStaffMessages();})
+  .then(function(j){
+    var extra=Object.keys(j.delivery||{}).filter(function(c){return c!=="IN_APP";}).map(function(c){var x=j.delivery[c];return c+": "+(x.SENT||0)+" sent"+(x.FAILED?", "+x.FAILED+" failed":"")+(x.QUEUED?", "+x.QUEUED+" waiting":"");});
+    toast("Delivered in-app to "+j.recipients+" staff member(s)."+(extra.length?" "+extra.join(" · ")+".":""),(j.delivery&&Object.keys(j.delivery).some(function(c){return c!=="IN_APP"&&j.delivery[c].FAILED;}))?"warn":undefined);
+    _staffMsgState.loaded=false;loadStaffMessages();})
   .catch(function(e){toast(e.message||"Could not send message.","error");});
 }
 function staffMessageAction(id,action){
@@ -7373,6 +7472,18 @@ function staffMessageAction(id,action){
   .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not update message.");return j;});})
   .then(function(){_staffMsgState.loaded=false;loadStaffMessages();})
   .catch(function(e){toast(e.message||"Could not update message.","error");});
+}
+function showStaffMessageDelivery(id){
+  fetch("/.netlify/functions/staff-messages?action=deliveries&messageId="+encodeURIComponent(id),{credentials:"same-origin"})
+  .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load delivery details.");return j;});})
+  .then(function(j){_staffMsgState.details=_staffMsgState.details||{};_staffMsgState.details[id]=j;if(state&&state.view==="staff-messages")renderApp();})
+  .catch(function(e){toast(e.message||"Could not load delivery details.","error");});
+}
+function retryStaffMessageDelivery(id){
+  fetch("/.netlify/functions/staff-messages",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"retry",messageId:id})})
+  .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not retry delivery.");return j;});})
+  .then(function(j){toast(j.requeued?"Retried "+j.requeued+" delivery(ies).":"Sent any waiting messages.");showStaffMessageDelivery(id);})
+  .catch(function(e){toast(e.message||"Could not retry delivery.","error");});
 }
 /* ==========================================================================
    36 - SLICE 7: SCHOOL DESIGN STUDIO
