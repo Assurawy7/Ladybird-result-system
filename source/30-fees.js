@@ -265,7 +265,7 @@ function feesShowInvoice(){
     '<div class="modal-body"><p class="muted">'+escapeHtml(i.admissionNo)+' &middot; '+escapeHtml(i.classLabel)+' &middot; '+escapeHtml(i.sessionName)+' &middot; '+escapeHtml(i.termName)+(i.dueDate?' &middot; due '+feesDateNice(i.dueDate):'')+'</p>'+
     '<div class="stat-grid stat-grid-compact">'+statCard("Billed",feesFmt(i.totalKobo),"info")+statCard("Paid",feesFmt(i.paidKobo),"good")+statCard("Balance",feesFmt(i.balanceKobo),i.balanceKobo>0?"warn":"good")+'</div>'+
     '<h4 class="fees-h">Fees</h4>'+items+'<h4 class="fees-h">Discounts &amp; waivers</h4>'+adj+'<h4 class="fees-h">Payments</h4>'+pays+'</div>'+
-    '<div class="modal-footer fees-actions">'+actions+'<button class="btn btn-ghost" onclick="closeModal()">Close</button></div>', { wide:true });
+    '<div class="modal-footer fees-actions">'+actions+'<button class="btn btn-secondary" onclick="feesPrintInvoice()">Print invoice</button><button class="btn btn-ghost" onclick="closeModal()">Close</button></div>', { wide:true });
 }
 function feesReopen(){ var id = FEES.detail && FEES.detail.invoice.id; feesReload(["invoices","summary","debtors","pending"]); if (id) feesOpenInvoice(id); else { closeModal(); renderApp(); } }
 
@@ -408,6 +408,34 @@ function feesPrint(html){
   var done = false, once = function(){ if (done) return; done = true; window.print(); };
   Promise.all(waits).then(once, once); setTimeout(once, 1500);
 }
+/* Printable INVOICE. Uses the same school branding and the same fee-document design settings as receipts
+   (accent colour, density, motto, contact line), so one Design Studio setting styles both. Only APPROVED discounts and
+   NON-reversed payments are shown, so the figures on paper always equal the invoice's server-computed totals. */
+function feesInvoiceHtml(d){
+  var i = d.invoice, sc = state.school || {};
+  var logo = (typeof rcImgSrc === "function") ? rcImgSrc(sc.logo) : "";
+  var contact = [sc.address, sc.phone, sc.email].filter(Boolean).map(escapeHtml).join(" &middot; ");
+  var rd = (typeof normalizeLadybirdReceiptDesign==="function") ? normalizeLadybirdReceiptDesign(sc.receiptDesign) : {accent:"#14213D",density:"standard",showMotto:true,showContact:true};
+  var voided = i.status === "VOID", paid = !voided && i.balanceKobo <= 0;
+  var items = (d.items||[]).map(function(x){ return '<tr><td>'+escapeHtml(x.description)+(x.category?'<div class="muted">'+escapeHtml(x.category)+'</div>':'')+'</td><td class="num">'+feesFmt(x.amountKobo)+'</td></tr>'; }).join("");
+  var adj = (d.adjustments||[]).filter(function(a){ return a.status === "APPROVED"; }).map(function(a){ return '<tr class="rcpt-sum"><td>'+escapeHtml(String(a.kind||"Adjustment").toLowerCase().replace(/^./,function(c){return c.toUpperCase();}))+(a.reason?': '+escapeHtml(a.reason):'')+'</td><td class="num">-'+feesFmt(a.amountKobo)+'</td></tr>'; }).join("");
+  var pays = (d.payments||[]).filter(function(p){ return !p.reversal; }).map(function(p){ return '<tr><td>'+escapeHtml(p.receiptNo)+' &middot; '+feesDateNice(p.paidOn)+' &middot; '+escapeHtml(feesMethodLabel(p.method))+'</td><td class="num">'+feesFmt(p.amountKobo)+'</td></tr>'; }).join("");
+  return '<div class="receipt-sheet'+(voided?' is-reversed':'')+(rd.density==='compact'?' rcpt-compact':'')+'" style="--receipt-accent:'+rd.accent+'">' +
+    '<div class="rcpt-head">'+(logo?'<img class="rcpt-logo" src="'+escapeHtml(logo)+'" alt=""/>':'')+'<div><div class="rcpt-school">'+escapeHtml(sc.name||"")+'</div>'+(rd.showMotto&&sc.motto?'<div class="rcpt-motto">'+escapeHtml(sc.motto)+'</div>':'')+(rd.showContact&&contact?'<div class="rcpt-contact">'+contact+'</div>':'')+'</div></div>'+
+    '<div class="rcpt-title"><span>INVOICE</span><span>'+escapeHtml(i.invoiceNo)+'</span></div>'+
+    (voided ? '<div class="rcpt-reversed">THIS INVOICE HAS BEEN VOIDED AND IS NOT PAYABLE<br/><small>'+escapeHtml(i.voidReason||"")+'</small></div>' : '')+
+    '<table class="rcpt-info"><tr><td>Billed to</td><td><b>'+escapeHtml(i.studentName)+'</b></td><td>Due date</td><td>'+(i.dueDate?feesDateNice(i.dueDate):'-')+'</td></tr>'+
+    '<tr><td>Admission no.</td><td>'+escapeHtml(i.admissionNo)+'</td><td>Class</td><td>'+escapeHtml(i.classLabel)+'</td></tr>'+
+    '<tr><td>Session / Term</td><td>'+escapeHtml(i.sessionName)+' &middot; '+escapeHtml(i.termName)+'</td><td>Status</td><td>'+(voided?'Void':paid?'Paid in full':String(i.status||"").replace(/_/g," ").toLowerCase().replace(/^./,function(c){return c.toUpperCase();}))+'</td></tr></table>'+
+    '<table class="rcpt-items"><thead><tr><th>Fee description</th><th class="num">Amount</th></tr></thead><tbody>'+items+
+    '<tr class="rcpt-sum"><td>Total fees</td><td class="num">'+feesFmt(i.itemsKobo)+'</td></tr>'+adj+
+    (i.adjustmentsKobo?'<tr class="rcpt-sum"><td>Total after discounts / waivers</td><td class="num">'+feesFmt(i.totalKobo)+'</td></tr>':'')+
+    pays+(pays?'<tr class="rcpt-sum"><td>Total paid</td><td class="num">'+feesFmt(i.paidKobo)+'</td></tr>':'')+
+    '<tr class="rcpt-sum"><td><b>Balance due</b></td><td class="num"><b>'+feesFmt(voided?0:i.balanceKobo)+'</b></td></tr></tbody></table>'+
+    '<div class="rcpt-sign"><div><div class="rcpt-line"></div>Authorised signature</div><div class="rcpt-thanks">Please quote the invoice number with every payment.<br/><small>Receipts are issued for each payment received.</small></div></div>'+
+    '</div>';
+}
+function feesPrintInvoice(){ if (FEES.detail) feesPrint(feesInvoiceHtml(FEES.detail)); }
 function feesPrintReceipt(){ if (FEES.receipt) feesPrint(feesReceiptHtml(FEES.receipt)); }
 
 /* ==========================================================================
