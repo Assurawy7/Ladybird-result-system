@@ -2507,9 +2507,9 @@ function renderOversightDashboard(){
   var activeStudents = state.students.filter(function(s){return s.status==="Active"||s.status==="Repeated";}).length;
   var teachers = state.users.filter(function(u){return u.role==="TEACHER" && u.active;}).length;
   var classes = state.classArms.filter(function(c){return c.active;}).length;
-  var cards = statCard("Active students", activeStudents) +
-    (user.role==="PROPRIETOR" ? statCard("Teaching staff", teachers) : "") +
-    statCard("Classes", classes);
+  var cards = (ladybirdDashboardWidgetVisible(user.role,"students") ? statCard("Active students", activeStudents) : "") +
+    (user.role==="PROPRIETOR" && ladybirdDashboardWidgetVisible("PROPRIETOR","staff") ? statCard("Teaching staff", teachers) : "") +
+    (ladybirdDashboardWidgetVisible(user.role,"classes") ? statCard("Classes", classes) : "");
   return '<div class="page-header"><h2>Welcome, '+escapeHtml(user.name.split(" ")[0])+'</h2><p>'+ROLE_LABELS[user.role]+' &middot; '+escapeHtml(sessionName(state.currentSessionId))+' &middot; '+escapeHtml(termName(state.currentTermId))+'</p></div>'+
     '<div class="stat-grid">'+cards+'</div>';
 }
@@ -2568,7 +2568,7 @@ function renderAdminDashboard(){
 
   return ''+
   '<div class="page-header"><h2>Welcome back, '+escapeHtml(user.name.split(" ")[0])+'</h2><p>'+ROLE_LABELS[user.role]+' &middot; '+escapeHtml(sessionName(sessionId))+' &middot; '+escapeHtml(termName(termId))+'</p></div>'+
-  '<div class="stat-grid">'+
+  (ladybirdDashboardWidgetVisible("ADMIN","summary") ? '<div class="stat-grid">'+
     statCard("Total Students", totalStudents)+
     statCard("Total Teachers", totalTeachers)+
     statCard("Classes", totalClasses)+
@@ -2576,16 +2576,16 @@ function renderAdminDashboard(){
     statCard("Submitted", submitted, "info")+
     statCard("Approved", approved, "info")+
     statCard("Published", published, "good")+
-  '</div>'+
+  '</div>' : '')+
   '<div class="grid-2">'+
-    '<div class="card">'+
+    (ladybirdDashboardWidgetVisible("ADMIN","completion") ? '<div class="card">'+
       '<div class="card-header"><h3>Class Result Completion</h3></div>'+
       '<div class="table-wrap"><table class="data-table"><thead><tr><th>Class</th><th>Students</th><th>Subjects Done</th><th>Class Avg</th><th></th></tr></thead><tbody>'+classArmRows+'</tbody></table></div>'+
-    '</div>'+
-    '<div class="card">'+
+    '</div>' : '')+
+    (ladybirdDashboardWidgetVisible("ADMIN","grades") ? '<div class="card">'+
       '<div class="card-header"><h3>Grade Distribution (this term)</h3></div>'+
       '<div class="bar-chart">'+gradeBars+'</div>'+
-    '</div>'+
+    '</div>' : '')+
   '</div>';
 }
 
@@ -2667,13 +2667,13 @@ function renderTeacherDashboard(){
 
   return ''+
   '<div class="page-header"><h2>Welcome back, '+escapeHtml(user.name.split(" ")[0])+'</h2><p>'+escapeHtml(sessionName(sessionId))+' &middot; '+escapeHtml(termName(termId))+'</p></div>'+
-  renderStaffWorkspace()+
-  (formCards ? formCards : '')+
-  '<div class="card">'+
+  (ladybirdDashboardWidgetVisible("TEACHER","workspace")?renderStaffWorkspace():"")+
+  (ladybirdDashboardWidgetVisible("TEACHER","classes") ? formCards : '')+
+  (ladybirdDashboardWidgetVisible("TEACHER","workload")?'<div class="card">'+
     '<div class="card-header"><h3>My Teaching Workload</h3></div>'+
     (subjectRows ? '<div class="table-wrap"><table class="data-table"><thead><tr><th>Subject</th><th>Class</th><th>Entered</th><th>Status</th><th></th></tr></thead><tbody>'+subjectRows+'</tbody></table></div>'
       : '<div class="empty-state"><h3>No subject assignments yet</h3><p>Ask your Admin to assign you to a subject and class for this session/term.</p></div>')+
-  '</div>';
+  '</div>':"");
 }
 
 function statusLabel(s){
@@ -7209,7 +7209,7 @@ function renderTimetableView(){
   }).join("");
   var manager = state.currentUser && ["SUPER_ADMIN","ADMIN"].indexOf(state.currentUser.role)>-1;
   return '<div class="page-header"><h2>Timetable</h2><p>Published teaching schedule. Your access is limited to your authorized teaching assignments.</p></div>'+
-    '<div class="card"><div class="card-header"><h3>'+(v?escapeHtml(v.title||"Published timetable"):"Published timetable")+'</h3><span class="status-badge '+(v?'status-active':'status-inactive')+'">'+(v?'Published':'Not published')+'</span></div>'+
+    (v&&rows?'<button class="btn btn-secondary" type="button" onclick="printTimetable()">Print / Save as PDF</button>':'')+'<div class="card"><div class="card-header"><h3>'+(v?escapeHtml(v.title||"Published timetable"):"Published timetable")+'</h3><span class="status-badge '+(v?'status-active':'status-inactive')+'">'+(v?'Published':'Not published')+'</span></div>'+
     (rows?'<div class="table-wrap"><table class="data-table"><thead><tr><th>Day</th><th>Period</th><th>Time</th><th>Class</th><th>Subject</th><th>Teacher</th><th>Room</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="empty-state"><h3>No published timetable yet</h3><p>Your school timetable will appear here after an administrator publishes it.</p></div>')+'</div>'+
     (manager?renderTimetableManager():'');
 }
@@ -7223,6 +7223,19 @@ function loadTimetableDrafts(){
   fetch("/.netlify/functions/timetable?action=drafts",{credentials:"same-origin"}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load drafts.");return j;});})
   .then(function(j){var el=document.getElementById("tt-drafts");if(!el)return;el.innerHTML=(j.drafts||[]).map(function(d){return '<div class="list-row"><strong>'+escapeHtml(d.title)+'</strong><span>'+d.slots+' periods</span><button class="btn btn-secondary btn-sm" onclick="editTimetableDraft(&quot;'+escapeHtml(d.id)+'&quot;)">Edit</button> <button class="btn btn-primary btn-sm" onclick="publishTimetableDraft(&quot;'+escapeHtml(d.id)+'&quot;)">Publish</button></div>';}).join("")||'<p class="muted">No draft timetables.</p>';})
   .catch(function(e){toast(e.message||"Could not load drafts.","error");});
+}
+function loadTimetableVersions(){
+  fetch("/.netlify/functions/timetable?action=versions",{credentials:"same-origin"}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load versions.");return j;});})
+  .then(function(j){var el=document.getElementById("tt-versions");if(!el)return;var list=j.versions||[];
+    el.innerHTML=list.length?list.map(function(v){return '<div class="list-row"><strong>'+escapeHtml(v.title||"School timetable")+'</strong><span>'+escapeHtml(v.status)+' · '+v.slots+' periods'+(v.published_at?' · published '+escapeHtml(String(v.published_at).slice(0,10)):'')+'</span><button class="btn btn-secondary btn-sm" onclick="restoreTimetableVersion(\''+escapeHtml(v.id)+'\')">Restore as new draft</button></div>';}).join(""):'<p class="muted">No published versions yet.</p>';})
+  .catch(function(e){toast(e.message||"Could not load versions.","error");});
+}
+function restoreTimetableVersion(id){
+  if(!window.confirm("Copy this version into a new draft? The published timetable is not changed until you publish the draft."))return;
+  fetch("/.netlify/functions/timetable",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"restore-version",versionId:id})})
+  .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Restore failed.");return j;});})
+  .then(function(){toast("Restored as a new draft. Review it, then publish when ready.");loadTimetableDrafts();})
+  .catch(function(e){toast(e.message||"Could not restore this version.","error");});
 }
 function publishTimetableDraft(id){
   if(!window.confirm("Publish this timetable? Published versions cannot be edited."))return;
@@ -7242,6 +7255,7 @@ function renderTimetableManager(){
     '<div id="tt-editor-rows"></div>'+
     '<div class="form-actions"><button class="btn btn-secondary" onclick="addTimetableEditorRow()">Add period</button> <button class="btn btn-primary" onclick="saveTimetableDraft()">Save draft</button></div></div>'+
     '<div class="card"><div class="card-header"><h3>Timetable drafts</h3><button class="btn btn-ghost btn-sm" onclick="loadTimetableDrafts()">Refresh drafts</button></div><div id="tt-drafts"><p class="muted">Load drafts to manage timetable versions.</p></div></div>'+
+    '<div class="card"><div class="card-header"><h3>Previous timetable versions</h3><button class="btn btn-ghost btn-sm" onclick="loadTimetableVersions()">Load versions</button></div><div id="tt-versions"><p class="muted">Published versions stay unchanged. Restoring one copies it into a new draft for you to review and publish.</p></div></div>'+
     '<script>/* rows are initialized after the page render */</script>';
 }
 function timetableOptions(items, label){
@@ -7290,6 +7304,24 @@ function saveTimetableDraft(){
   .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not save timetable draft.");return j;});})
   .then(function(j){toast("Draft saved with "+j.slots+" periods.");_ttEditingId=null;root.innerHTML="";addTimetableEditorRow();var heading=document.getElementById("tt-editor-heading");if(heading)heading.textContent="Create timetable draft";loadTimetableDrafts();})
   .catch(function(e){toast(e.message||"Could not save timetable draft.","error");});
+}
+
+/* Print only the currently authorized, server-filtered timetable view. */
+function printTimetable(){
+  var data=_ttData||{}, slots=data.slots||[];
+  if(!data.version||!slots.length){toast("There is no published timetable to print.","warn");return;}
+  var area=document.getElementById("print-area");
+  if(!area){toast("The print area is unavailable.","error");return;}
+  var days=["","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+  var rows=slots.map(function(s){
+    var cl=byId(state.classArms,s.classArmId)||{},sub=byId(state.subjects,s.subjectId)||{},teacher=byId(state.users,s.teacherId)||{};
+    return "<tr><td>"+escapeHtml(days[s.dayOfWeek]||"")+"</td><td>"+escapeHtml(s.periodNo)+"</td><td>"+escapeHtml(s.startsAt)+"–"+escapeHtml(s.endsAt)+"</td><td>"+escapeHtml(cl.name||"")+"</td><td>"+escapeHtml(sub.name||"")+"</td><td>"+escapeHtml(teacher.name||"")+"</td><td>"+escapeHtml(s.room||"")+"</td></tr>";
+  }).join("");
+  var previous=area.innerHTML, restored=false;
+  function restore(){if(restored)return;restored=true;area.innerHTML=previous;window.removeEventListener("afterprint",restore);}
+  area.innerHTML='<section class="timetable-print-sheet"><h1>'+escapeHtml(data.version.title||"Published timetable")+'</h1><p>'+escapeHtml((state.school&&state.school.name)||"")+'</p><table><thead><tr><th>Day</th><th>Period</th><th>Time</th><th>Class</th><th>Subject</th><th>Teacher</th><th>Room</th></tr></thead><tbody>'+rows+'</tbody></table></section>';
+  window.addEventListener("afterprint",restore);
+  try{window.print();}catch(e){restore();toast("Could not open the print dialog.","error");}
 }
 /* Slice 6 — scoped internal staff messaging. External channels remain
    unavailable until a provider adapter and credentials are configured. */
@@ -7365,6 +7397,39 @@ var LADYBIRD_DESIGN_PRESETS = [
   {id:"slate",name:"Corporate Slate",tokens:{primary:"#40546B",accent:"#B18B49",page:"#F2F4F6",surface:"#FFFFFF",text:"#1F2933",radius:"10px",font:"system"}},
   {id:"teal",name:"Modern Teal",tokens:{primary:"#087E83",accent:"#D0A84C",page:"#F0F7F7",surface:"#FFFFFF",text:"#173638",radius:"18px",font:"system"}}
 ];
+var LADYBIRD_DASHBOARD_WIDGETS={TEACHER:[{id:"workspace"},{id:"classes"},{id:"workload"}],ADMIN:[{id:"summary"},{id:"completion"},{id:"grades"}],PROPRIETOR:[{id:"students"},{id:"staff"},{id:"classes"}],ACCOUNTANT:[{id:"students"},{id:"classes"}]};
+function normalizeLadybirdDashboardLayouts(input){
+ input=input&&typeof input==="object"?input:{};
+ var out={};Object.keys(LADYBIRD_DASHBOARD_WIDGETS).forEach(function(role){
+  var source=input[role]&&typeof input[role]==="object"?input[role]:{};out[role]={};
+  LADYBIRD_DASHBOARD_WIDGETS[role].forEach(function(w){out[role][w.id]=source[w.id]!==false;});
+ });return out;
+}
+function ladybirdDashboardWidgetVisible(role,id){
+ var layouts=normalizeLadybirdDashboardLayouts(state.school&&state.school.dashboardLayouts);
+ return !layouts[role]||layouts[role][id]!==false;
+}
+function renderLadybirdDashboardDesigner(){
+ var layouts=normalizeLadybirdDashboardLayouts(state.school&&state.school.dashboardLayouts);
+ return Object.keys(LADYBIRD_DASHBOARD_WIDGETS).map(function(role){
+  var checks=LADYBIRD_DASHBOARD_WIDGETS[role].map(function(w){
+   return '<label class="checkbox-row"><input type="checkbox" data-dashboard-role="'+role+'" data-dashboard-widget="'+w.id+'" '+(layouts[role][w.id]?'checked':'')+'/> '+w.id+'</label>';
+  }).join("");
+  return '<div class="card"><div class="card-header"><h4>'+role+' dashboard</h4></div>'+checks+'</div>';
+ }).join("");
+}
+function saveLadybirdDashboardLayouts(){
+ assertPermission(state.currentUser&&(state.currentUser.role==="SUPER_ADMIN"||state.currentUser.role==="ADMIN"),"Only Admin/Super Admin can customize dashboard layouts.");
+ var layouts=normalizeLadybirdDashboardLayouts(state.school&&state.school.dashboardLayouts);
+ qsa("[data-dashboard-role][data-dashboard-widget]").forEach(function(input){
+  var role=input.getAttribute("data-dashboard-role"),widget=input.getAttribute("data-dashboard-widget");
+  if(layouts[role]&&Object.prototype.hasOwnProperty.call(layouts[role],widget))layouts[role][widget]=!!input.checked;
+ });
+ if(!state.school||typeof state.school!=="object")state.school={};
+ state.school.dashboardLayouts=layouts;addAudit(state,"Dashboard layouts updated","Role-specific allow-listed widgets");
+ scheduleSave();toast("Dashboard layouts saved.");renderApp();
+}
+
 var LADYBIRD_DESIGN_KEYS = ["primary","accent","page","surface","text"];
 
 function ladybirdHex(value, fallback){
@@ -7409,7 +7474,7 @@ function renderDesignStudio(){
     '<div class="design-token-grid">'+colors+'</div>'+
     '<div class="form-grid" style="margin-top:12px"><div><label class="field-label" for="design-radius">Corner style</label><select class="field-input" id="design-radius"><option value="10px"'+(t.radius==="10px"?" selected":"")+'>Compact</option><option value="14px"'+(t.radius==="14px"?" selected":"")+'>Standard</option><option value="18px"'+(t.radius==="18px"?" selected":"")+'>Rounded</option></select></div><div><label class="field-label" for="design-font">Typography</label><select class="field-input" id="design-font"><option value="system"'+(t.font==="system"?" selected":"")+'>System Sans</option><option value="serif"'+(t.font==="serif"?" selected":"")+'>Classic Serif</option></select></div></div>'+
     '<div class="card design-receipt-settings"><div class="card-header"><div><h4>Receipt appearance</h4><p class="muted small">Control the official payment receipt layout.</p></div></div><div class="form-grid"><div><label class="field-label" for="design-receipt-accent">Receipt accent</label><input class="field-input" type="color" id="design-receipt-accent" value="'+receipt.accent+'"/></div><div><label class="field-label" for="design-receipt-density">Receipt spacing</label><select class="field-input" id="design-receipt-density"><option value="standard"'+(receipt.density==="standard"?" selected":"")+' >Standard</option><option value="compact"'+(receipt.density==="compact"?" selected":"")+' >Compact</option></select></div></div><div class="form-grid"><label><input type="checkbox" id="design-receipt-motto"'+(receipt.showMotto?" checked":"")+'/> Show school motto</label><label><input type="checkbox" id="design-receipt-contact"'+(receipt.showContact?" checked":"")+'/> Show school contact details</label></div></div>'+
-    '<div class="design-live-preview" id="design-live-preview"><strong>School preview</strong><span>Dashboard cards and report interfaces use your selected colours.</span><button type="button" class="btn btn-sm" tabindex="-1">Sample action</button></div>'+
+    '<div class="design-live-preview" id="design-live-preview"><strong>School preview</strong><span>Dashboard cards and report interfaces use your selected colours.</span><button type="button" class="btn btn-sm" tabindex="-1">Sample action</button></div>'+renderLadybirdDashboardDesigner()+'<button class="btn btn-secondary" onclick="saveLadybirdDashboardLayouts()">Save dashboard layouts</button>'+
     '<div class="card-footer design-actions"><button class="btn btn-secondary" onclick="previewLadybirdDesign()">Preview changes</button><button class="btn btn-primary" onclick="saveLadybirdDesign()">Save school design</button><button class="btn btn-ghost" onclick="resetLadybirdDesign()">Reset defaults</button></div>'+
     '<p class="muted small">Safety: this studio accepts only validated colour values and fixed typography/radius choices. Custom CSS, HTML, remote fonts and scripts are not supported.</p></div>';
 }
@@ -7471,12 +7536,12 @@ function resetLadybirdDesign(){
 }
 /* Slice 7: versioned Design Studio history and restore UI. Loaded after 36-design-studio.js. */
 async function publishCurrentLadybirdDesignVersion(label){
- var config={designTokens:normalizeLadybirdDesign(state.school&&state.school.designTokens),receiptDesign:normalizeLadybirdReceiptDesign(state.school&&state.school.receiptDesign)};
+ var config={designTokens:normalizeLadybirdDesign(state.school&&state.school.designTokens),receiptDesign:normalizeLadybirdReceiptDesign(state.school&&state.school.receiptDesign),dashboardLayouts:normalizeLadybirdDashboardLayouts(state.school&&state.school.dashboardLayouts)};
  var response=await fetch("/.netlify/functions/design-studio",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({action:"publish",label:label||"School design",config:config})});
  var data=await response.json().catch(function(){return {};});
  if(!response.ok||!data.ok)throw new Error(data.error||"Could not publish design version.");
  state.school.designTokens=data.config.designTokens;
- state.school.receiptDesign=data.config.receiptDesign;
+ state.school.receiptDesign=data.config.receiptDesign;if(data.config.dashboardLayouts)state.school.dashboardLayouts=data.config.dashboardLayouts;
  state.school.designVersion={id:data.id,version:data.version,label:data.label};scheduleSave();return data;
 }
 async function loadLadybirdDesignHistory(){
@@ -7500,7 +7565,7 @@ async function restoreLadybirdDesignVersion(versionId){
   var response=await fetch("/.netlify/functions/design-studio",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({action:"restore",versionId:versionId})});
   var data=await response.json();if(!response.ok||!data.ok)throw new Error(data.error||"Restore failed.");
   state.school.designTokens=data.config.designTokens;
-  state.school.receiptDesign=data.config.receiptDesign;
+  state.school.receiptDesign=data.config.receiptDesign;if(data.config.dashboardLayouts)state.school.dashboardLayouts=data.config.dashboardLayouts;
   state.school.designVersion={id:data.id,version:data.version,label:data.label};applyLadybirdDesign(data.config.designTokens);scheduleSave();toast("Design restored as version "+data.version+".");renderApp();
  }catch(e){toast(e.message||"Could not restore design.","error");}
 }

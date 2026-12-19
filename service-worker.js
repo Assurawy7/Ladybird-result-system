@@ -1,7 +1,7 @@
 /* ==========================================================================
    service-worker.template.js
    This is the file to EDIT. `npm run build` generates the real
-   `service-worker.js` from this template, substituting 12fb48aa7e
+   `service-worker.js` from this template, substituting 9bbc72d682
    with a hash computed automatically from app.js/styles.css/index.html/
    manifest.json - so the cache name always changes whenever any of those
    files change, and installed clients always pick up the update. You no
@@ -13,7 +13,7 @@
    Basic app-shell cache so the system keeps working offline once opened
    once.
    ========================================================================== */
-var CACHE_NAME = "ladybird-school-12fb48aa7e";
+var CACHE_NAME = "ladybird-school-9bbc72d682";
 var ASSETS = [
   "./index.html",
   "./styles.css",
