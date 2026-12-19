@@ -228,12 +228,14 @@ function generateReportCardHtml(studentId, classArmId, sessionId, termId, forced
     (attendance.late ? tile("Late", attVal(attendance.late), "rc-tile-att") : "") : "";
 
   function signBlock(img, name, caption, extra){
+    if (!rcTemplateSectionEnabled(template,"showSignatures")) return "";   // per-template option: hide the signature blocks
     return '<div class="rc-sign">'+
       '<div class="rc-sign-art">'+(img ? '<img src="'+img+'" class="sig-img" alt=""/>' : '<div class="sig-line"></div>')+(extra||"")+'</div>'+
       '<div class="rc-sign-line"></div>'+
       (name ? '<b class="rc-sign-name">'+escapeHtml(name)+'</b>' : '')+
       '<span class="rc-sign-cap">'+caption+'</span></div>';
   }
+  var hdrNote = String(template && template.headerNote || "").trim().slice(0,140), ftrNote = String(template && template.footerNote || "").trim().slice(0,160);   // institutional remarks (plain text, escaped on output)
   var ftImg = formTeacherSig && formTeacherSig.image ? rcImgSrc(formTeacherSig.image) : "";
   var prImg = principalSig && principalSig.image ? rcImgSrc(principalSig.image) : "";
 
@@ -253,6 +255,7 @@ function generateReportCardHtml(studentId, classArmId, sessionId, termId, forced
         '</div>'+
         '<div class="rc-title"><span class="rc-title-main">'+escapeHtml(termName(termId))+' Report Card</span>'+
           '<span class="rc-title-sub">'+escapeHtml(sectionName(classArm.sectionId))+' &middot; '+escapeHtml(sessionName(sessionId))+' Academic Session</span></div>'+
+        (hdrNote ? '<div class="rc-inst-remark">'+escapeHtml(hdrNote)+'</div>' : '')+
         '<div class="rc-info-grid">'+
           cell("Student's Name", escapeHtml(stu.name), 5)+
           cell("Admission No.", escapeHtml(stu.admissionNo||"—"), 3)+
@@ -276,6 +279,7 @@ function generateReportCardHtml(studentId, classArmId, sessionId, termId, forced
             signBlock(prImg, principalSig&&principalSig.name, "Principal's Signature", stampSrc?'<img src="'+stampSrc+'" class="rc-stamp" alt=""/>':'')+'</div>'+
         '</div>' : '')+
         (template.showFees ? '<div class="rc-fees"><span class="rc-fees-title">Fees for Next Term</span><span>School Fee: <b>'+formatNaira(comments.nextFees||0)+'</b></span><span>Exam Fee: <b>'+formatNaira(comments.examFee||0)+'</b></span><span class="rc-fees-total">Total: <b>'+formatNaira(totalFees)+'</b></span></div>' : '')+
+        (ftrNote ? '<div class="rc-inst-footer">'+escapeHtml(ftrNote)+'</div>' : '')+
         '<div class="rc-footer"><span>Not valid without the Principal\'s signature or the school stamp.</span><span>'+escapeHtml(state.school.name)+'</span></div>'+
       '</div>'+
     '</div>'+

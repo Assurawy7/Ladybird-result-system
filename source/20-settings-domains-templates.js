@@ -61,9 +61,15 @@ function renderTemplatesSettings(){
         checkToggle(t.id,'showGradingKey','Show grading key',t.showGradingKey!==false)+
         checkToggle(t.id,'showDomains','Show skills and behaviour grids',t.showDomains!==false)+
         checkToggle(t.id,'showComments','Show teacher/principal comments',t.showComments!==false)+
+        checkToggle(t.id,'showSignatures','Show signature blocks',t.showSignatures!==false)+
+      '</div>'+
+      '<div class="form-grid" style="margin-top:12px">'+
+        '<div><label class="field-label">Header remark <span class="muted small">(optional, shown under the title)</span></label><input class="field-input" maxlength="140" value="'+escapeHtml(t.headerNote||"")+'" onchange="updateTemplateText(\''+t.id+'\',\'headerNote\',this.value)"/></div>'+
+        '<div><label class="field-label">Footer remark <span class="muted small">(optional, shown above the validity line)</span></label><input class="field-input" maxlength="160" value="'+escapeHtml(t.footerNote||"")+'" onchange="updateTemplateText(\''+t.id+'\',\'footerNote\',this.value)"/></div>'+
       '</div>'+
       '<div class="card-footer">'+
         '<label class="checkbox-row"><input type="radio" name="default-template-'+t.sectionIds[0]+'" '+(t.isDefault?'checked':'')+' onchange="setDefaultTemplate(\''+t.id+'\')"/> Set as default for this section</label>'+
+        '<button class="btn btn-sm btn-ghost" onclick="resetTemplateDefaults(\''+t.id+'\')">Restore defaults</button>'+
         '<button class="btn btn-sm btn-ghost" style="color:#8E2A3B" onclick="deleteReportTemplate(\''+t.id+'\')">'+ICONS("trash")+' Delete</button>'+
       '</div>'+
     '</div>';
@@ -86,6 +92,25 @@ function checkToggle(templateId, field, label, checked){
 function toggleTemplateFlag(templateId, field, value){
   var t = byId(state.reportTemplates, templateId);
   t[field] = value;
+  scheduleSave(); renderApp();
+}
+/* Free-text remarks are stored as plain text, trimmed and length-capped; the report card escapes them on output. */
+function updateTemplateText(templateId, field, value){
+  if (field !== "headerNote" && field !== "footerNote") return;
+  var t = byId(state.reportTemplates, templateId); if (!t) return;
+  var v = String(value == null ? "" : value).replace(/\s+/g," ").trim().slice(0, field === "headerNote" ? 140 : 160);
+  if (v) t[field] = v; else delete t[field];
+  addAudit(state, "Report template remark changed", t.name+" ("+(field==="headerNote"?"header":"footer")+")");
+  scheduleSave(); renderApp();
+}
+/* Restores the template's section toggles and remarks to the shipped defaults. The theme and the default/active flags are left alone. */
+function resetTemplateDefaults(templateId){
+  var t = byId(state.reportTemplates, templateId); if (!t) return;
+  if (!window.confirm("Restore the default sections and remove the header and footer remarks for \""+t.name+"\"? The visual theme is not changed.")) return;
+  ["showPhoto","showAttendance","showAffective","showFees"].forEach(function(k){ t[k] = true; });
+  ["showSummary","showResults","showGradingKey","showDomains","showComments","showSignatures","headerNote","footerNote"].forEach(function(k){ delete t[k]; });
+  addAudit(state, "Report template restored to defaults", t.name);
+  toast("Template restored to its defaults.");
   scheduleSave(); renderApp();
 }
 function updateTemplateStyle(templateId, style){
