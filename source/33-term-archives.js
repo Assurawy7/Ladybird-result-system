@@ -46,9 +46,25 @@ function renderTermArchiveList(){
       var count = Number(c.scores||0)+Number(c.attendanceRegisters||0)+Number(c.invoices||0);
       return '<tr><td>'+escapeHtml(a.session_name)+'</td><td>'+escapeHtml(a.term_name)+'</td>'+
         '<td>'+escapeHtml(new Date(a.archived_at).toLocaleDateString())+'</td>'+
-        '<td>'+count+' key records</td><td><span class="status-badge status-active">Read-only</span> <button class="btn btn-sm btn-secondary" onclick="printArchivedClass(\''+a.id+'\')">Print PDF</button></td></tr>';
+        '<td>'+count+' key records</td><td>'+(a.restored?'<span class="status-badge status-active">Restored · editable</span>':'<span class="status-badge status-inactive">Read-only</span>')+
+        (a.restored?'':' <button class="btn btn-sm btn-primary" onclick="restoreTermArchive(\''+a.id+'\')">Restore / Reopen</button>')+
+        ' <button class="btn btn-sm btn-secondary" onclick="printArchivedClass(\''+a.id+'\')">Print PDF</button></td></tr>';
     }).join("")+'</tbody></table></div>';
 }
+
+function restoreTermArchive(archiveId){
+  if (!window.confirm("Restore this completed term to the active school records? Its scores and related academic records will become editable again. The original archive snapshot will remain preserved.")) return;
+  apiCall("/term-archives", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"restore",archiveId:archiveId})}).then(function(r){
+    if (!r.ok){ toast(r.error || "The term could not be restored.", "error"); return; }
+    toast("Term restored. Its results are editable again.");
+    apiGetState(-1).then(function(sync){
+      if (sync && sync.ok && sync.state) state = Object.assign({}, state, sync.state);
+      _termArchivesLoaded = false;
+      renderApp();
+    });
+  });
+}
+
 function archiveSelectedTerm(){
   var select = el("archive-term-select");
   if (!select || !select.value){ toast("Choose a completed term first.", "error"); return; }
