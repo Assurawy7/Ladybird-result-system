@@ -120,7 +120,8 @@ async function restoreArchivedTerm(auth, archiveId) {
       active[key] = Object.assign({}, active[key] || {}, academic[key] || {});
     });
     const historicalStudents = (snapshot.referenceData && snapshot.referenceData.students) || [];
-    const studentIds = new Set((active.students || []).map((x) => x.id));
+    if (!Array.isArray(active.students)) active.students = [];
+    const studentIds = new Set(active.students.map((x) => x.id));
     historicalStudents.forEach((student) => {
       if (!studentIds.has(student.id)) active.students.push(student);
     });
