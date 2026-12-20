@@ -77,7 +77,7 @@ function renderStudentsView(){
       '<td>'+(missing.length===0 ? '<span class="chip chip-good">Complete</span>' : '<span class="chip chip-warn">'+missing.length+' field'+(missing.length>1?'s':'')+' missing</span>')+'</td>'+
       '<td class="actions-cell">'+
         '<button class="btn btn-sm btn-ghost" onclick="viewStudentProfile(\''+stu.id+'\')">View</button>'+
-        ((isWholeSchoolRole(user.role) || canEdit) ? '<button class="btn btn-sm btn-secondary" onclick="generateParentRegistrationForm(\''+stu.id+'\')">Parent Form</button>' : '')+
+        (canGenerateParentRegistrationForm(user, stu.classArmId) ? '<button class="btn btn-sm btn-secondary" onclick="generateParentRegistrationForm(\''+stu.id+'\')">Parent Form</button>' : '')+
         (canEdit ? '<button class="btn btn-sm btn-ghost" onclick="openStudentForm(\''+stu.id+'\')">Edit</button>' : '')+
         (canEdit ? '<button class="btn btn-sm btn-ghost" style="color:#8E2A3B" onclick="deleteStudent(\''+stu.id+'\')">Delete</button>' : '')+
       '</td>'+
@@ -431,12 +431,15 @@ function finishBulkImport(validRows, nums, classArmId, ca){
 }
 
 /* ---------- Student profile / academic history page ---------- */
+function canGenerateParentRegistrationForm(user, classArmId){
+  return ["ADMIN","SUPER_ADMIN"].indexOf(user.role)>-1 || isFormTeacherOf(user, classArmId);
+}
 function generateParentRegistrationForm(studentId){
   var user = state.currentUser;
   var stu = byId(state.students, studentId);
   if (!stu) { toast("Student record not found.", "error"); return; }
   assertPermission(canAccessClassArm(user, stu.classArmId), "You cannot access this student's records.");
-  if (!(isWholeSchoolRole(user.role) || isFormTeacherOf(user, stu.classArmId))) {
+  if (!canGenerateParentRegistrationForm(user, stu.classArmId)) {
     toast("Only Admin and the assigned Form Teacher can generate this form.", "error"); return;
   }
   var school = state.school || {};
@@ -511,7 +514,7 @@ function renderStudentProfile(){
     '</div>'+
     (canEdit ? '<button class="btn btn-primary" onclick="openStudentForm(\''+stu.id+'\')">Edit Profile</button>' : '')+
     (canEdit ? '<button class="btn btn-ghost" style="color:#8E2A3B" onclick="deleteStudent(\''+stu.id+'\')">Delete Student</button>' : '')+
-    ((isWholeSchoolRole(user.role) || canEdit) ? '<button class="btn btn-secondary" onclick="generateParentRegistrationForm(\''+stu.id+'\')">Parent Registration Form · PDF</button>' : '')+
+    (canGenerateParentRegistrationForm(user, stu.classArmId) ? '<button class="btn btn-secondary" onclick="generateParentRegistrationForm(\''+stu.id+'\')">Parent Registration Form · PDF</button>' : '')+
   '</div>'+
   (missing.length ? '<div class="banner banner-warn">Profile incomplete — missing: '+missing.join(", ")+'</div>' : '')+
   '<div class="grid-2">'+
