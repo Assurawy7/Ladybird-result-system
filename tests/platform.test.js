@@ -64,6 +64,7 @@ const fakeReq = (o) => Object.assign({ method: "GET", url: "/api/x", headers: {}
   const timetableSource = fs.readFileSync(path.join(ROOT, "source", "34-timetable.js"), "utf8");
   t("V14b timetable UI uses the shared routed endpoint and exposes manager draft creation", timetableSource.includes("/.netlify/functions/timetable") && timetableSource.includes("saveTimetableDraft") && timetableSource.includes("publishTimetableDraft"));
   t("V14c timetable drafts support authorized loading and editing", timetableSource.includes("editTimetableDraft") && timetableSource.includes("versionId:_ttEditingId") && timetableSource.includes("action=draft&id="));
+  t("V14g new account registration and password recovery endpoints are registered for Vercel", routes.indexOf("account-registration") > -1 && router.resolveRoute("/api/account-registration") === "account-registration" && routes.indexOf("auth-reset") > -1 && router.resolveRoute("/api/auth-reset") === "auth-reset");
   t("V14 every allowlisted Netlify handler loads", routes.every((n) => {
     try { return typeof require(path.join(ROOT, "netlify", "functions", n + ".js")).handler === "function"; }
     catch (e) { console.log("  load error", n, e.message); return false; }
@@ -87,7 +88,7 @@ const fakeReq = (o) => Object.assign({ method: "GET", url: "/api/x", headers: {}
   const stage = path.join(ROOT, ".tmp-stage-test");
   const r = cp.spawnSync(process.execPath, [path.join(ROOT, "scripts", "stage-public.js")], { env: Object.assign({}, process.env, { STAGE_DIR: ".tmp-stage-test" }), encoding: "utf8" });
   const staged = r.status === 0 ? fs.readdirSync(stage).sort() : [];
-  t("V20 stage-public copies the app shell and icons", ["app.js", "icons", "index.html", "manifest.json", "service-worker.js", "styles.css"].every((f) => staged.indexOf(f) > -1));
+  t("V20 stage-public copies the app shell and icons", ["app.js", "icons", "index.html", "manifest.json", "service-worker.js", "styles.css", "portal.js", "portal.css"].every((f) => staged.indexOf(f) > -1));
   t("V21 stage-public never copies source, server code, db, docs, tests or env files", ["source", "netlify", "db", "docs", "tests", "scripts", ".env", "package.json", "api"].every((f) => staged.indexOf(f) === -1));
   fs.rmSync(stage, { recursive: true, force: true });
 
