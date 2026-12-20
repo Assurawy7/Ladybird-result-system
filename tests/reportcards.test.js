@@ -54,11 +54,13 @@ t("R17 enabling all report sections restores the complete layout",/class="rc-sum
 
 const requested=run('(function(){var stu=state.students.filter(function(s){return s.name==="Grace Danladi";})[0];stu.departmentId=state.departments.filter(function(d){return d.name==="Commercial";})[0].id;var tpl=state.reportTemplates.filter(function(t){return t.sectionIds.indexOf(stu.sectionId)>-1;})[0];var full=generateReportCardHtml(stu.id,stu.classArmId,state.currentSessionId,state.currentTermId,tpl.id);tpl.showPosition=false;var hidden=generateReportCardHtml(stu.id,stu.classArmId,state.currentSessionId,state.currentTermId,tpl.id);return {full:full,hidden:hidden,ui:renderTemplatesSettings()};})()');
 t("R18 report card uses the student's selected SS department",/Senior Secondary — Commercial/.test(requested.full));
-t("R19 template option hides overall and subject positions",!/Position/.test(requested.hidden)&&!/<th>Position<\\/th>/.test(requested.hidden));
+t("R19 template option hides overall and subject positions",!/Position/.test(requested.hidden)&&!/<th>Position<\/th>/.test(requested.hidden));
 t("R20 template settings expose the position toggle",/Show student position/.test(requested.ui));
 const ordered=JSON.parse(run('JSON.stringify(sortStudentsMaleFemaleAlphabetically([{name:"Zara",gender:"Female"},{name:"Zain",gender:"Male"},{name:"Adam",gender:"Male"},{name:"Amina",gender:"Female"}]).map(function(s){return s.name;}))'));
 t("R21 students are grouped male-first and alphabetically within gender",ordered.join("|")==="Adam|Zain|Amina|Zara");
 const sessionsOk=run('(function(){scheduleSave=function(){};renderApp=function(){};var cur=byId(state.sessions,state.currentSessionId);toggleAcademicSession(cur.id);var protectedCurrent=cur.active;var old={id:"old",name:"Old",active:true};state.sessions.push(old);toggleAcademicSession("old");var off=!old.active;toggleAcademicSession("old");return protectedCurrent&&off&&old.active;})()');
 t("R22 current session is protected; older sessions can be activated/deactivated",sessionsOk);
 
+const existingSchool=run('(function(){var s=seedState();s.reportTemplates=s.reportTemplates.filter(function(t){return t.style.indexOf("luxury-")!==0;});var before=s.reportTemplates.length;var changed=ensureBuiltInLuxuryTemplates(s);return {changed:changed,added:s.reportTemplates.length-before,again:ensureBuiltInLuxuryTemplates(s),final:s.reportTemplates.length};})()');
+t("R23 existing schools receive the ten luxury templates once without duplicates",existingSchool.changed&&existingSchool.added===10&&existingSchool.again===false&&existingSchool.final===20);
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail?1:0);

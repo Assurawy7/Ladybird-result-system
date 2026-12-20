@@ -403,6 +403,7 @@ function loadState(callback){
         _serverBase = deltaClone(incoming);   // what the server has, BEFORE photos are filled in
         rehydrateMediaFields(incoming);
         state = incoming;
+        if (typeof ensureBuiltInLuxuryTemplates === "function" && ensureBuiltInLuxuryTemplates(state)) scheduleSave();
         state.currentUser = authedUser;
         state.view = "dashboard";
         state.viewParams = {};

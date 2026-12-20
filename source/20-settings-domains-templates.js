@@ -27,6 +27,39 @@ function addDomain(key, inputId){
   scheduleSave(); renderApp();
 }
 
+/* Add the shipped luxury templates to existing schools without replacing
+   or changing any of their saved templates. New schools already receive them
+   from seedState(); style-key checks make this safe to run on every login. */
+function ensureBuiltInLuxuryTemplates(target){
+  if (!target || !Array.isArray(target.reportTemplates) || !Array.isArray(target.sections)) return false;
+  var specs = [
+    ["luxury-onyx-gold","SS Premium Onyx & Gold","Senior Secondary",true],
+    ["luxury-imperial-emerald","SS Imperial Emerald","Senior Secondary",true],
+    ["luxury-sapphire-regal","SS Sapphire Regal","Senior Secondary",true],
+    ["luxury-burgundy-royal","JSS Burgundy Royal","Junior Secondary",true],
+    ["luxury-platinum-silver","JSS Platinum Silver","Junior Secondary",true],
+    ["luxury-midnight-champagne","JSS Midnight Champagne","Junior Secondary",true],
+    ["luxury-ivory-gold","Primary Ivory & Gold","Primary",true],
+    ["luxury-rosewood","Primary Rosewood Prestige","Primary",true],
+    ["luxury-arabesque-emerald","Nursery Arabesque Emerald","Nursery",false],
+    ["luxury-obsidian-copper","Nursery Obsidian Copper","Nursery",false]
+  ];
+  var changed = false;
+  specs.forEach(function(spec){
+    if (target.reportTemplates.some(function(t){return t.style===spec[0];})) return;
+    var section = target.sections.filter(function(s){return String(s.name||"").toLowerCase()===spec[2].toLowerCase();})[0];
+    if (!section) return;
+    target.reportTemplates.push({
+      id:uid("rt"),name:spec[1],sectionIds:[section.id],style:spec[0],
+      showPhoto:true,showAttendance:spec[3],showAffective:true,showFees:true,
+      showSummary:true,showResults:true,showGradingKey:true,showDomains:true,
+      showComments:true,showPosition:true,showSignatures:true,isDefault:false,active:true
+    });
+    changed = true;
+  });
+  return changed;
+}
+
 var RC_THEMES = [
   ["classic-navy","Classic Navy (double border, gold accent)"],
   ["modern-teal","Modern Teal (clean, solid border)"],
