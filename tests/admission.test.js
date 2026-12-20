@@ -20,6 +20,7 @@ let txState = null;
       if (/SELECT revision, updated_at FROM school_state/.test(sql)) return { rows: [{ revision: DB.revision, updated_at: "u" + DB.revision }] };
       if (/SELECT state FROM school_state/.test(sql)) return { rows: [{ state: JSON.parse(JSON.stringify(DB.state)) }] };
       if (/FROM term_archives/.test(sql)) return { rows: [] }; // no archived terms in this admission test
+      if (/FROM term_archive_restores/.test(sql)) return { rows: [] }; // restore migration is not part of this mocked admission test
       if (/UPDATE school_state/.test(sql)) { DB.state = JSON.parse(p[0]); DB.revision = p[1]; return { rows: [{ updated_at: "u" + DB.revision }] }; }
       throw new Error("unmocked tx SQL " + sql.slice(0, 60)); } }) };
   }
@@ -84,7 +85,8 @@ t("D7-8 blank numbers are ignored; unique numbers pass", A.findAdmissionConflict
   const run = (c) => vm.runInContext(c, ctx);
   run('__buildClass("Junior Secondary", 5, {})');
   run('toast=function(){}; closeModal=function(){}; renderApp=function(){}; scheduleSave=function(){};');
-  const nets = []; ctx.fetch = (url) => { nets.push(url); return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, numbers: ["LS/26/0100", "LS/26/0101"] }) }); };
+  const nets = []; ctx.nets = nets;
+  run('fetch = function(url){ nets.push(url); return Promise.resolve({ ok:true, status:200, json:function(){ return Promise.resolve({ ok:true, numbers:["LS/26/0100","LS/26/0101"] }); } }); }');
   const res = await run("apiNextAdmissionNos(2)");
   t("D7-23 the client asks the server for N numbers in ONE request", nets.length === 1 && /admission-next\?count=2/.test(nets[0]) && res.numbers.length === 2);
   t("D7-24 the offline fallback never reuses a number already on this device", run('(function(){ var seen=state.students.map(function(s){return s.admissionNo}); for(var i=0;i<200;i++){ if (seen.indexOf(legacyAdmissionNo())>-1) return false; } return true; })()'));
