@@ -63,14 +63,16 @@ function renderStructureSettings(){
     return '<tr><td>'+escapeHtml(d.name)+'</td><td>'+escapeHtml(sectionName(d.sectionId))+'</td>'+
       '<td><span class="status-badge status-'+(d.active?'active':'inactive')+'">'+(d.active?'Active':'Inactive')+'</span></td>'+
       '<td class="actions-cell"><button class="btn btn-sm btn-ghost" onclick="renameEntity(\'departments\',\''+d.id+'\')">Rename</button>'+
-      '<button class="btn btn-sm btn-ghost" onclick="toggleActive(\'departments\',\''+d.id+'\')">'+(d.active?'Deactivate':'Activate')+'</button></td></tr>';
+      '<button class="btn btn-sm btn-ghost" onclick="toggleActive(\'departments\',\''+d.id+'\')">'+(d.active?'Deactivate':'Activate')+'</button>'+
+      '<button class="btn btn-sm btn-ghost" style="color:#8E2A3B" onclick="deleteEntity(\'departments\',\''+d.id+'\')">Delete</button></td></tr>';
   }).join("");
 
   var classRows = state.classArms.map(function(c){
     return '<tr><td>'+escapeHtml(c.name)+'</td><td>'+escapeHtml(sectionName(c.sectionId))+'</td><td>'+escapeHtml(departmentName(c.departmentId))+'</td>'+
       '<td><span class="status-badge status-'+(c.active?'active':'inactive')+'">'+(c.active?'Active':'Inactive')+'</span></td>'+
       '<td class="actions-cell"><button class="btn btn-sm btn-ghost" onclick="renameEntity(\'classArms\',\''+c.id+'\')">Rename</button>'+
-      '<button class="btn btn-sm btn-ghost" onclick="toggleActive(\'classArms\',\''+c.id+'\')">'+(c.active?'Deactivate':'Activate')+'</button></td></tr>';
+      '<button class="btn btn-sm btn-ghost" onclick="toggleActive(\'classArms\',\''+c.id+'\')">'+(c.active?'Deactivate':'Activate')+'</button>'+
+      '<button class="btn btn-sm btn-ghost" style="color:#8E2A3B" onclick="deleteEntity(\'classArms\',\''+c.id+'\')">Delete</button></td></tr>';
   }).join("");
 
   var sectionOptionsForClass = state.sections.map(function(s){return '<option value="'+s.id+'">'+escapeHtml(s.name)+'</option>';}).join("");
@@ -143,9 +145,29 @@ function renameEntity(collection, id){
   scheduleSave(); renderApp();
 }
 function deleteEntity(collection, id){
-  if (!window.confirm("Delete this? This cannot be undone if nothing depends on it.")) return;
+  var item = byId(state[collection], id);
+  if (!item) return;
+  var blockers = [];
+  if (collection === "sections") {
+    if (state.classArms.some(function(x){return x.sectionId===id;})) blockers.push("classes");
+    if (state.departments.some(function(x){return x.sectionId===id;})) blockers.push("departments");
+    if (state.subjects.some(function(x){return (x.sectionIds||[]).indexOf(id)>-1;})) blockers.push("subjects");
+  } else if (collection === "departments") {
+    if (state.classArms.some(function(x){return x.departmentId===id;})) blockers.push("classes");
+    if (state.students.some(function(x){return x.departmentId===id;})) blockers.push("students");
+    if (state.subjects.some(function(x){return (x.departmentIds||[]).indexOf(id)>-1;})) blockers.push("subjects");
+  } else if (collection === "classArms") {
+    if (state.students.some(function(x){return x.classArmId===id;})) blockers.push("students");
+    if (state.scores.some(function(x){return x.classArmId===id;})) blockers.push("scores");
+    if (state.teacherAssignments.some(function(x){return x.classArmId===id;})) blockers.push("teacher assignments");
+    if (state.formTeacherAssignments.some(function(x){return x.classArmId===id;})) blockers.push("form-teacher assignments");
+  } else if (collection === "customFieldDefs") {
+    if (state.students.some(function(x){return x.customFields && Object.prototype.hasOwnProperty.call(x.customFields,id);})) blockers.push("student records");
+  }
+  if (blockers.length) { toast("Cannot delete "+(item.name||"this record")+" while it is used by "+blockers.join(", ")+". Deactivate it instead.", "error"); return; }
+  if (!window.confirm("Delete "+(item.name||"this record")+"? This cannot be undone.")) return;
   state[collection] = state[collection].filter(function(x){return x.id!==id;});
-  addAudit(state, "Deleted "+collection, id);
+  addAudit(state, "Deleted "+collection, item.name||id);
   scheduleSave(); renderApp();
 }
 function toggleActive(collection, id){
