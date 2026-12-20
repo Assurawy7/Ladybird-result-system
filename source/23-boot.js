@@ -20,7 +20,11 @@ function triggerInstall(){
   });
 }
 
-window.addEventListener("DOMContentLoaded", function(){
+/* app.js is loaded dynamically by index.html so it may finish AFTER the
+   browser's DOMContentLoaded event on slower mobile connections. Listening
+   only for that event can leave the entire page blank forever. Start now
+   when parsing has already completed; otherwise wait for the event. */
+function bootLadybirdApp(){
   var root = el("app-root");
   if (root) root.innerHTML = '<div class="boot-loading"><div class="boot-spinner"></div><p>Connecting to the live school database…</p></div>';
   loadState(function(){ restoreLocalSession(); renderApp(); });
@@ -29,4 +33,10 @@ window.addEventListener("DOMContentLoaded", function(){
   }
   window.addEventListener("online", function(){ toast("Back online — syncing with the live database."); });
   window.addEventListener("offline", function(){ toast("You're offline — changes will sync once you're back online.", "warn"); });
-});
+}
+
+if (document.readyState === "loading"){
+  document.addEventListener("DOMContentLoaded", bootLadybirdApp, { once:true });
+} else {
+  bootLadybirdApp();
+}
