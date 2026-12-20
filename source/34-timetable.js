@@ -65,13 +65,36 @@ function timetableOptions(items, label){
 }
 var _ttDragRow=null;
 function renumberTimetableGroup(day,classId){var root=document.getElementById("tt-editor-rows");if(!root)return;var n=1;Array.prototype.forEach.call(root.querySelectorAll(".tt-editor-row"),function(row){var d=row.querySelector('[data-tt="day"]').value,c=row.querySelector('[data-tt="class"]').value;if(d===day&&c===classId)row.querySelector('[data-tt="period"]').value=n++;});}
+function ttMoveDraggedRow(target,clientY){
+  if(!_ttDragRow||!target||target===_ttDragRow)return;
+  var oldDay=_ttDragRow.querySelector('[data-tt="day"]').value,oldClass=_ttDragRow.querySelector('[data-tt="class"]').value;
+  var newDay=target.querySelector('[data-tt="day"]').value,newClass=target.querySelector('[data-tt="class"]').value;
+  var rect=target.getBoundingClientRect(),after=clientY>rect.top+rect.height/2;
+  _ttDragRow.querySelector('[data-tt="day"]').value=newDay;
+  _ttDragRow.querySelector('[data-tt="class"]').value=newClass;
+  target.parentNode.insertBefore(_ttDragRow,after?target.nextSibling:target);
+  renumberTimetableGroup(oldDay,oldClass);
+  if(oldDay!==newDay||oldClass!==newClass)renumberTimetableGroup(newDay,newClass);
+}
+function ttPointerMove(e){
+  if(!_ttDragRow)return;
+  if(e.cancelable)e.preventDefault();
+  var hit=document.elementFromPoint(e.clientX,e.clientY);
+  var target=hit&&hit.closest?hit.closest(".tt-editor-row"):null;
+  if(target)ttMoveDraggedRow(target,e.clientY);
+}
+function ttPointerEnd(){
+  if(_ttDragRow){_ttDragRow.classList.remove("tt-dragging");_ttDragRow=null;}
+  if(document.body)document.body.style.userSelect="";
+}
+var _ttPointerDragBound=false;
 function addTimetableEditorRow(initial){
   var root=document.getElementById("tt-editor-rows");if(!root)return;
-  var row=document.createElement("div");row.className="tt-editor-row card";row.draggable=true;row.setAttribute("aria-label","Timetable period. Drag to reorder within the same day and class.");
+  var row=document.createElement("div");row.className="tt-editor-row card";row.draggable=true;row.setAttribute("aria-label","Timetable period. Drag the handle to reorder or move between day and class slots.");
   row.addEventListener("dragstart",function(e){_ttDragRow=row;row.classList.add("tt-dragging");if(e.dataTransfer){e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain","timetable-period");}});
   row.addEventListener("dragend",function(){row.classList.remove("tt-dragging");_ttDragRow=null;});
   row.addEventListener("dragover",function(e){if(_ttDragRow&&_ttDragRow!==row)e.preventDefault();});
-  row.addEventListener("drop",function(e){if(!_ttDragRow||_ttDragRow===row)return;e.preventDefault();var dayA=_ttDragRow.querySelector('[data-tt="day"]').value,dayB=row.querySelector('[data-tt="day"]').value,classA=_ttDragRow.querySelector('[data-tt="class"]').value,classB=row.querySelector('[data-tt="class"]').value;if(dayA!==dayB||classA!==classB){toast("Drag periods within the same day and class. Change the day or class using the fields.","warn");return;}var rect=row.getBoundingClientRect(),after=e.clientY>rect.top+rect.height/2,root=row.parentNode;root.insertBefore(_ttDragRow,after?row.nextSibling:row);renumberTimetableGroup(dayA,classA);});
+  row.addEventListener("drop",function(e){if(!_ttDragRow||_ttDragRow===row)return;e.preventDefault();ttMoveDraggedRow(row,e.clientY);});
   row.innerHTML='<div class="tt-drag-handle" title="Drag to reorder" aria-hidden="true">⠿ Drag to reorder</div><div class="form-grid">'+
     '<label>Day<select data-tt="day"><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="7">Sunday</option></select></label>'+
     '<label>Period<input data-tt="period" type="number" min="1" max="20" value="1"></label>'+
@@ -82,6 +105,14 @@ function addTimetableEditorRow(initial){
     '<label>Teacher<select data-tt="teacher"><option value="">Select teacher</option>'+timetableOptions((state.users||[]).filter(function(u){return u.active&&u.role==="TEACHER";}))+'</select></label>'+
     '<label>Room<input data-tt="room" maxlength="40" placeholder="Optional"></label></div>'+
     '<button type="button" class="btn btn-ghost btn-sm" onclick="this.parentNode.remove()">Remove period</button>';
+  var handle=row.querySelector(".tt-drag-handle");
+  if(handle){
+    handle.addEventListener("pointerdown",function(e){
+      if(e.pointerType==="mouse"&&e.button!==0)return;
+      e.preventDefault();_ttDragRow=row;row.classList.add("tt-dragging");document.body.style.userSelect="none";
+      if(!_ttPointerDragBound){document.addEventListener("pointermove",ttPointerMove,{passive:false});document.addEventListener("pointerup",ttPointerEnd);document.addEventListener("pointercancel",ttPointerEnd);_ttPointerDragBound=true;}
+    });
+  }
   root.appendChild(row);
   if(initial){
     var values={day:initial.dayOfWeek,period:initial.periodNo,start:initial.startsAt,end:initial.endsAt,class:initial.classArmId,subject:initial.subjectId,teacher:initial.teacherId,room:initial.room||""};

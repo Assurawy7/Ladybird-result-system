@@ -49,6 +49,7 @@ const R = {
   MONEY: ["SUPER_ADMIN", "ACCOUNTANT"],                    // record / reverse payments, request adjustments
   APPROVE: ["SUPER_ADMIN", "ADMIN"],                       // approve / reject adjustments
   VOID: ["SUPER_ADMIN", "ADMIN"],
+  EDIT_INVOICE: ["SUPER_ADMIN", "ADMIN"],
   READ: ["SUPER_ADMIN", "ADMIN", "ACCOUNTANT"],            // invoices, payments, receipts
   REPORT: ["SUPER_ADMIN", "ADMIN", "ACCOUNTANT", "PROPRIETOR"],   // Proprietor: reports only
 };
@@ -289,6 +290,21 @@ function createFeesService(store, opts) {
     });
   }
 
+  async function editInvoice(actor, input) {
+    need(actor, R.EDIT_INVOICE);
+    const dueDate = input.dueDate ? str(input.dueDate, 10) : null;
+    if (dueDate && !isIsoDate(dueDate)) throw bad("Enter a valid invoice due date.");
+    return store.tx(async (t) => {
+      const { inv, totals } = await loadInvoiceDetail(t, input.invoiceId, true);
+      if (inv.voidAt) throw conflict("A void invoice cannot be edited.");
+      if (totals.paidKobo > 0) throw conflict("An invoice with payments cannot be edited. Reverse payments first.");
+      const before = inv.dueDate || null;
+      const updated = await t.updateInvoiceDueDate(inv.id, dueDate);
+      await audit(t, actor, "INVOICE_DUE_DATE_UPDATED", inv.id, { before, after: dueDate });
+      return { ok: true, dueDate: updated.dueDate };
+    });
+  }
+
   /* --------------------------------------------------------- adjustments */
   async function requestAdjustment(actor, input) {
     need(actor, R.MONEY);
@@ -459,7 +475,7 @@ function createFeesService(store, opts) {
 
   return {
     listCategories, saveCategory, listStructures, saveStructure, setStructureActive, structureHistory,
-    generateInvoices, listInvoices, getInvoice, voidInvoice, requestAdjustment, pendingAdjustments, decideAdjustment,
+    generateInvoices, listInvoices, getInvoice, voidInvoice, editInvoice, requestAdjustment, pendingAdjustments, decideAdjustment,
     recordPayment, reversePayment, getReceipt, reports, summary,
   };
 }

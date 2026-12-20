@@ -117,6 +117,7 @@ function makeT(q, opts) {
       [v.id, v.studentId, v.studentName, v.admissionNo, v.classArmId, v.classLabel, v.sessionId, v.sessionName, v.termId, v.termName, v.dueDate, v.createdBy], mInv)),
     getInvoice: (id, o) => one("SELECT " + INV + " FROM invoices WHERE id = $1" + lock(o), [id], mInv),
     async voidInvoice(id, by, reason) { await q("UPDATE invoices SET void_at = NOW(), void_by = $2, void_reason = $3 WHERE id = $1", [id, by, reason]); },
+    updateInvoiceDueDate: (id, dueDate) => one("UPDATE invoices SET due_date = $2 WHERE id = $1 RETURNING " + INV, [id, dueDate], mInv),
     insertItem: (v) => guard(one("INSERT INTO invoice_items (id, invoice_id, fee_id, category, description, amount_kobo) VALUES ($1,$2,$3,$4,$5,$6) RETURNING " + ITEM, [v.id, v.invoiceId, v.feeId, v.category, v.description, v.amountKobo], mItem)),
     listInvoiceItems: (id) => many("SELECT " + ITEM + " FROM invoice_items WHERE invoice_id = $1 ORDER BY description, id", [id], mItem),
     async invoiceTotals(id) {

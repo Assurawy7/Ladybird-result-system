@@ -13,6 +13,7 @@ var FEES_ROLES = {
   money:   ["SUPER_ADMIN","ACCOUNTANT"],
   approve: ["SUPER_ADMIN","ADMIN"],
   voidInv: ["SUPER_ADMIN","ADMIN"],
+  editInv: ["SUPER_ADMIN","ADMIN"],
   read:    ["SUPER_ADMIN","ADMIN","ACCOUNTANT"],
   report:  ["SUPER_ADMIN","ADMIN","ACCOUNTANT","PROPRIETOR"]
 };
@@ -257,9 +258,10 @@ function feesShowInvoice(){
   }), { num:[3] }) : '<p class="muted">No payments yet.</p>';
   var actions = "";
   if (i.status !== "VOID"){
+    if (feesCan("editInv") && i.paidKobo === 0) actions += '<button class="btn btn-secondary" onclick="feesOpenEditInvoice()">Edit due date</button> ';
     if (canMoney && i.balanceKobo > 0) actions += '<button class="btn btn-primary" onclick="feesOpenPayment()">Record payment</button> ';
     if (canMoney && i.balanceKobo > 0) actions += '<button class="btn btn-secondary" onclick="feesOpenAdjust()">Discount / waiver</button> ';
-    if (feesCan("voidInv")) actions += '<button class="btn btn-ghost" style="color:#8E2A3B" onclick="feesOpenVoid()">Void invoice</button>';
+    if (feesCan("voidInv")) actions += '<button class="btn btn-ghost" style="color:#8E2A3B" onclick="feesOpenVoid()">Delete invoice</button>';
   } else actions = '<span class="muted">Voided: '+escapeHtml(i.voidReason||"")+'</span>';
   openModal('<div class="modal-header"><h3>'+escapeHtml(i.studentName)+' &middot; '+escapeHtml(i.invoiceNo)+'</h3><button class="icon-btn" onclick="closeModal()">'+ICONS("x")+'</button></div>'+
     '<div class="modal-body"><p class="muted">'+escapeHtml(i.admissionNo)+' &middot; '+escapeHtml(i.classLabel)+' &middot; '+escapeHtml(i.sessionName)+' &middot; '+escapeHtml(i.termName)+(i.dueDate?' &middot; due '+feesDateNice(i.dueDate):'')+'</p>'+
@@ -350,19 +352,35 @@ function feesDecide(adjustmentId, approve, fromInvoice){
     if (fromInvoice) feesReopen(); else renderApp();
   });
 }
+function feesOpenEditInvoice(){
+  assertPermission(feesCan("editInv"),"Only an Administrator can edit an invoice.");
+  var i=FEES.detail.invoice;
+  if(i.paidKobo>0){toast("Invoices with payments cannot be edited.","warn");return;}
+  openModal('<div class="modal-header"><h3>Edit invoice</h3><button class="icon-btn" onclick="feesShowInvoice()">'+ICONS("x")+'</button></div>'+
+    '<div class="modal-body"><p class="muted">You can update the due date. Issued fee lines and amounts are immutable for financial audit. To correct amounts, update Fee Setup, then delete/void and regenerate the invoice.</p>'+
+    '<label class="field-label">Due date</label><input class="field-input" type="date" id="fe-due" value="'+escapeHtml(i.dueDate||"")+'"/><p class="muted" id="fe-msg"></p></div>'+
+    '<div class="modal-footer"><button class="btn btn-ghost" onclick="feesShowInvoice()">Cancel</button><button class="btn btn-primary" id="fe-save" onclick="feesSaveInvoiceEdit()">Save changes</button></div>');
+}
+function feesSaveInvoiceEdit(){
+  var dueDate=el("fe-due").value||null,button=el("fe-save");button.disabled=true;
+  feesPost({action:"invoice-edit",invoiceId:FEES.detail.invoice.id,dueDate:dueDate}).then(function(res){
+    if(res.ok){toast("Invoice updated.","success");feesReopen();}
+    else{button.disabled=false;el("fe-msg").textContent=res.error||"Could not update invoice.";}
+  });
+}
 function feesOpenVoid(){
   var i = FEES.detail.invoice;
-  openModal('<div class="modal-header"><h3>Void invoice</h3><button class="icon-btn" onclick="feesShowInvoice()">'+ICONS("x")+'</button></div>'+
-    '<div class="modal-body"><p>Void <b>'+escapeHtml(i.invoiceNo)+'</b> for '+escapeHtml(i.studentName)+'? It stays on record but no longer counts. Only possible when it has no live payments. You can then generate a corrected invoice.</p>'+
+  openModal('<div class="modal-header"><h3>Delete invoice</h3><button class="icon-btn" onclick="feesShowInvoice()">'+ICONS("x")+'</button></div>'+
+    '<div class="modal-body"><p>Delete <b>'+escapeHtml(i.invoiceNo)+'</b> for '+escapeHtml(i.studentName)+' from active use? The system will void it and preserve the original financial record for audit. Only possible when it has no live payments. To correct amounts, update Fee Setup and generate a replacement invoice.</p>'+
     '<label class="field-label">Reason *</label><textarea class="field-input" id="fv-reason"></textarea><p class="muted" id="fv-msg" style="color:#8E2A3B"></p></div>'+
-    '<div class="modal-footer"><button class="btn btn-ghost" onclick="feesShowInvoice()">Back</button><button class="btn btn-primary" id="fv-go" onclick="feesDoVoid()">Void invoice</button></div>');
+    '<div class="modal-footer"><button class="btn btn-ghost" onclick="feesShowInvoice()">Back</button><button class="btn btn-primary" id="fv-go" onclick="feesDoVoid()">Delete invoice</button></div>');
 }
 function feesDoVoid(){
   var reason = el("fv-reason").value.trim();
   if (reason.length < 5){ el("fv-msg").textContent = "Please give a reason (at least 5 characters)."; return; }
   el("fv-go").disabled = true;
   feesPost({ action:"invoice-void", invoiceId: FEES.detail.invoice.id, reason: reason }).then(function(res){
-    if (res.ok){ toast("Invoice voided.", "success"); closeModal(); feesReload(["invoices","summary","debtors"]); renderApp(); } else { el("fv-go").disabled = false; el("fv-msg").textContent = res.error || "Could not void."; }
+    if (res.ok){ toast("Invoice deleted from active use. Audit history retained.", "success"); closeModal(); feesReload(["invoices","summary","debtors"]); renderApp(); } else { el("fv-go").disabled = false; el("fv-msg").textContent = res.error || "Could not void."; }
   });
 }
 
