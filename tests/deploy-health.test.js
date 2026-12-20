@@ -2,9 +2,16 @@
 const fs = require("fs"), os = require("os"), path = require("path"), cp = require("child_process");
 const R = path.join(__dirname, "..");
 const D = require(R + "/scripts/check-deployments.js");
+const H = require(R + "/netlify/functions/health.js");
 let pass = 0, fail = 0; const t = (n, c, x) => { c ? pass++ : fail++; console.log((c ? "PASS " : "FAIL ") + n + (c || !x ? "" : "  -> " + x)); };
 const tmp = (files) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), "sch-")); Object.keys(files).forEach((f) => fs.writeFileSync(path.join(d, f), typeof files[f] === "string" ? files[f] : JSON.stringify(files[f]))); return d; };
 const good = (o) => Object.assign({ slug: "alpha", name: "Alpha", provider: "netlify", url: "https://alpha.example.com" }, o || {});
+
+// ---- host-provider detection (metadata only; no database access)
+t("H22 Netlify deployment is identified from its platform hostname when NETLIFY is absent", H.provider({ headers: { host: "ladybird-result-systems.netlify.app" } }, {}) === "netlify");
+t("H23 Netlify deployment is identified from its platform request headers", H.provider({ headers: { "x-nf-request-id": "request-id" } }, {}) === "netlify");
+t("H24 Vercel platform headers take precedence over a generic hostname", H.provider({ headers: { "x-vercel-id": "iad1::abc", host: "example.com" } }, {}) === "vercel");
+t("H25 unknown/custom hosts remain unknown without a platform signal", H.provider({ headers: { host: "school.example.org" } }, {}) === "unknown");
 
 // ---- descriptors
 let l = D.loadSchools(tmp({ "alpha.json": good(), "_example.json": good({ slug: "ex" }), "notes.txt": "x" }));
