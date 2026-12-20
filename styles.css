@@ -1317,3 +1317,145 @@ th.sticky-col{background:linear-gradient(180deg,#F9FBFF 0%,#EDF2FA 100%);z-index
 }
 
 
+
+
+/* ==========================================================================
+   LADYBIRD PREMIUM MOTION SYSTEM
+   CSS-only: no JavaScript timers, network assets, database calls or writes.
+   Palette: midnight navy, royal blue, champagne gold, restrained emerald.
+   ========================================================================== */
+:root{
+  --emerald-700:#087653;
+  --emerald-600:#0B8A65;
+  --emerald-100:#E4F5EE;
+  --champagne:#E8D39A;
+  --motion-fast:160ms;
+  --motion-normal:240ms;
+  --motion-slow:420ms;
+  --motion-ease:cubic-bezier(.2,.75,.25,1);
+}
+/* Login: elegant entrance with still, low-cost CSS light effects. */
+.login-screen{
+  isolation:isolate;
+  background:
+    radial-gradient(ellipse 44% 36% at 12% 18%,rgba(33,80,190,.24),transparent 72%),
+    radial-gradient(ellipse 38% 34% at 88% 82%,rgba(11,138,101,.14),transparent 72%),
+    radial-gradient(900px 560px at 85% -5%,rgba(47,99,221,.36),transparent 62%),
+    linear-gradient(150deg,#040C1B 0%,#0B2545 54%,#123361 100%);
+}
+.login-screen::after{
+  width:clamp(240px,48vw,520px);
+  height:clamp(240px,48vw,520px);
+  right:-12%;
+  top:-18%;
+  background:radial-gradient(circle,rgba(232,211,154,.12),rgba(47,99,221,.08) 38%,transparent 72%);
+  animation:lb-orbit-glow 12s ease-in-out infinite alternate;
+}
+@keyframes lb-orbit-glow{
+  from{transform:translate3d(0,0,0) scale(.96);opacity:.72}
+  to{transform:translate3d(-14px,18px,0) scale(1.04);opacity:1}
+}
+.login-card{
+  animation:lb-login-arrive 560ms var(--motion-ease) both;
+  border-color:rgba(232,211,154,.34);
+}
+@keyframes lb-login-arrive{
+  from{opacity:0;transform:translate3d(0,22px,0) scale(.985);filter:blur(5px)}
+  to{opacity:1;transform:translate3d(0,0,0) scale(1);filter:blur(0)}
+}
+.login-logo{animation:lb-logo-arrive 650ms 100ms var(--motion-ease) both}
+@keyframes lb-logo-arrive{
+  from{opacity:0;transform:translateY(-9px) scale(.92)}
+  to{opacity:1;transform:translateY(0) scale(1)}
+}
+.login-portal-card{
+  border-color:#E2E8F3;
+  transition:transform var(--motion-normal) var(--motion-ease),border-color var(--motion-normal),box-shadow var(--motion-normal),background-color var(--motion-normal);
+}
+.login-portal-card:hover{
+  transform:translateY(-2px);
+  border-color:rgba(201,162,75,.65);
+  box-shadow:0 9px 22px rgba(8,26,51,.10);
+}
+.login-portal-card.selected{
+  border-color:var(--gold-500);
+  box-shadow:0 0 0 3px rgba(201,162,75,.13),0 8px 22px rgba(8,26,51,.08);
+}
+.login-portal-mark{
+  background:linear-gradient(145deg,var(--navy-800),var(--royal-700));
+  color:#F1DFAE;
+}
+.login-form-title{animation:lb-soft-in 380ms 120ms both}
+.login-card .field-label,
+.login-card .field-input,
+.login-card .password-wrap,
+.login-card #login-submit,
+.login-card .login-forgot-link,
+.login-card .login-create-link{
+  animation:lb-soft-in 420ms both;
+}
+.login-card .field-label{animation-delay:130ms}
+.login-card .field-input,.login-card .password-wrap{animation-delay:180ms}
+.login-card #login-submit{animation-delay:240ms}
+@keyframes lb-soft-in{
+  from{opacity:0;transform:translateY(7px)}
+  to{opacity:1;transform:translateY(0)}
+}
+/* Across the app: restrained motion, no large-area paint animation. */
+.btn,.icon-btn,.nav-item,.mnav-item,.tab-btn,.user-chip,.chip,.pill-select{
+  transition:transform var(--motion-fast) var(--motion-ease),box-shadow var(--motion-normal),background-color var(--motion-normal),border-color var(--motion-normal),color var(--motion-normal);
+}
+.btn:not(:disabled):active,.icon-btn:active,.mnav-item:active,.tab-btn:active{
+  transform:translateY(1px) scale(.985);
+}
+.btn-primary{
+  background:linear-gradient(125deg,#2459C8 0%,#174A83 56%,#0B6F5A 100%);
+  border-color:rgba(255,255,255,.12);
+}
+.btn-primary:hover:not(:disabled){
+  filter:brightness(1.045);
+  box-shadow:0 9px 22px rgba(23,74,131,.25),0 2px 8px rgba(11,111,90,.12);
+}
+.nav-item:hover,.mnav-item:hover,.tab-btn:hover{
+  transform:translateY(-1px);
+}
+.card,.stat-card,.empty-state{
+  transition:transform var(--motion-normal) var(--motion-ease),box-shadow var(--motion-normal),border-color var(--motion-normal);
+}
+.stat-card{animation:lb-card-enter 420ms var(--motion-ease) both}
+.stat-card:nth-child(2){animation-delay:45ms}
+.stat-card:nth-child(3){animation-delay:90ms}
+.stat-card:nth-child(4){animation-delay:135ms}
+@keyframes lb-card-enter{
+  from{opacity:0;transform:translateY(9px)}
+  to{opacity:1;transform:translateY(0)}
+}
+.modal-overlay{animation:lb-overlay-in 180ms ease-out both}
+.modal-card{animation:lb-modal-in 260ms var(--motion-ease) both}
+@keyframes lb-overlay-in{from{opacity:0}to{opacity:1}}
+@keyframes lb-modal-in{from{opacity:0;transform:translateY(10px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
+.toast{animation:lb-toast-in 220ms var(--motion-ease) both}
+@keyframes lb-toast-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.progress-bar .bar-fill,.progress-bar-fill,.bar-fill{transition:width 500ms var(--motion-ease)}
+/* Emerald is reserved for positive status and successful actions. */
+.status-badge.success,.status-badge.active,.chip.success{
+  color:var(--emerald-700);
+  background:var(--emerald-100);
+  border-color:rgba(11,138,101,.16);
+}
+@media(hover:hover) and (pointer:fine){
+  .card:hover,.stat-card:hover{transform:translateY(-2px)}
+}
+@media(max-width:560px){
+  .login-screen{padding:18px 14px}
+  .login-card{border-radius:22px;padding:28px 20px 24px}
+  .login-portal-card:hover{transform:none}
+}
+@media(prefers-reduced-motion:reduce){
+  .login-screen::after,.login-card,.login-logo,.login-form-title,
+  .login-card .field-label,.login-card .field-input,.login-card .password-wrap,
+  .login-card #login-submit,.login-card .login-forgot-link,.login-card .login-create-link,
+  .stat-card,.modal-overlay,.modal-card,.toast{animation:none!important;filter:none!important}
+  .btn,.icon-btn,.nav-item,.mnav-item,.tab-btn,.user-chip,.chip,.pill-select,
+  .card,.stat-card,.empty-state,.progress-bar .bar-fill,.progress-bar-fill,.bar-fill{transition:none!important}
+}
