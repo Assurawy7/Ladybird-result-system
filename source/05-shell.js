@@ -73,7 +73,7 @@ function ICONS(name){
 
 function schoolBrandSubtitle(){
   var name=String(state&&state.school&&state.school.name||"").toLowerCase();
-  return name.indexOf("ladybird")>-1 ? "Audu Bako Memorial College" : "Result Management";
+  return name.indexOf("ladybird")>-1 ? "Audu Bako Memorial College" : String(state&&state.school&&state.school.motto||"Result Management");
 }
 function schoolLoginSubtitle(){
   var name=String(state&&state.school&&state.school.name||"").toLowerCase();
