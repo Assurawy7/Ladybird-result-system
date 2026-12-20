@@ -12,7 +12,7 @@ vm.createContext(ctx); vm.runInContext(fs.readFileSync(R+"/app.js","utf8"),ctx);
 const run=c=>vm.runInContext(c,ctx);
 const css=fs.readFileSync(R+"/styles.css","utf8");
 
-run('state=seedState(); state.users.forEach(function(u){ if(u.role==="SUPER_ADMIN") state.currentUser=u; });');
+run('state=seedState(); state.users.forEach(function(u){ if(u.role==="SUPER_ADMIN") state.currentUser=u; }); toast=function(){}; scheduleSave=function(){}; renderApp=function(){};');
 const tpls=JSON.parse(run('JSON.stringify(state.reportTemplates.map(function(t){return {id:t.id,name:t.name,style:t.style};}))'));
 t("R1 all 20 templates are still there, with their names",
   tpls.length===20 && ["SS Premium Academic","SS Modern Executive","SS Royal Premium","JSS Premium Academic","JSS Corporate Slate","JSS Elegant Serif","Primary Child-Friendly","Primary Forest Green","Nursery Early Learning","Nursery Elegant Maroon","SS Premium Onyx & Gold","SS Imperial Emerald","SS Sapphire Regal","JSS Burgundy Royal","JSS Platinum Silver","JSS Midnight Champagne","Primary Ivory & Gold","Primary Rosewood Prestige","Nursery Arabesque Emerald","Nursery Obsidian Copper"].every(n=>tpls.some(x=>x.name===n)));
