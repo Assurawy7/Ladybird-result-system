@@ -14,7 +14,7 @@ function subjectRowHtml(su){
   return '<tr><td>'+escapeHtml(su.name)+' <span class="muted small">('+escapeHtml(su.code)+')</span>'+notes+'</td>'+
     '<td>'+su.sectionIds.map(sectionName).join(", ")+'</td>'+
     '<td>'+(su.core?'<span class="chip chip-good">Core</span>':'<span class="chip">Elective</span>')+'</td>'+
-    '<td>'+(su.includeInAverage?"Yes":"No")+' / '+(su.includeInRanking?"Yes":"No")+'</td>'+
+    '<td class="subject-flags"><span>Average: '+(su.includeInAverage?"Yes":"No")+'</span><span>Ranking: '+(su.includeInRanking?"Yes":"No")+'</span></td>'+
     '<td><span class="status-badge status-'+(su.active?'active':'inactive')+'">'+(su.active?'Active':'Inactive')+'</span></td>'+
     '<td class="actions-cell"><button class="btn btn-sm btn-ghost" onclick="openSubjectForm(\''+su.id+'\')">Edit</button>'+
     '<button class="btn btn-sm btn-ghost" onclick="toggleActive(\'subjects\',\''+su.id+'\')">'+(su.active?'Deactivate':'Activate')+'</button>'+
@@ -26,7 +26,7 @@ function subjectGroupCard(label, sub, addDeptId, subjects){
   return '<div class="card">'+
     '<div class="card-header"><div><h3>'+escapeHtml(label)+'</h3><p class="muted small">'+escapeHtml(sub)+'</p></div>'+
       '<button class="btn btn-sm btn-secondary" onclick="openSubjectForm(null,'+(addDeptId?"'"+addDeptId+"'":"null")+')">'+ICONS("plus")+' Add</button></div>'+
-    (rows ? '<div class="table-wrap"><table class="data-table"><thead><tr><th>Subject</th><th>Sections</th><th>Type</th><th>In Avg / Ranking</th><th>Status</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>'
+    (rows ? '<div class="table-wrap"><table class="data-table"><thead><tr><th>Subject</th><th>Sections</th><th>Type</th><th>Average / Ranking</th><th>Status</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>'
       : '<div class="empty-inline">No subjects in this group yet.</div>')+
   '</div>';
 }

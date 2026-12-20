@@ -23,17 +23,17 @@ function renderLoginView(){
     return '<button class="demo-account" data-action="fill-demo" data-username="'+a.u+'"><strong>'+a.u+'</strong><span>'+a.label+'</span></button>';
   }).join("");
   var cards = [
-    {id:"ADMIN",title:"Admin Portal",desc:"School leadership and administration",mark:"A"},
-    {id:"STAFF",title:"Staff Portal",desc:"Teachers and authorized staff members",mark:"S"},
-    {id:"PARENT",title:"Parent Portal",desc:"Parents and guardians",mark:"P"}
+    {id:"ADMIN",title:"Admin Portal",desc:"School leadership and administration",icon:"shield"},
+    {id:"STAFF",title:"Staff Portal",desc:"Teachers and authorized staff members",icon:"graduation"},
+    {id:"PARENT",title:"Parent Portal",desc:"Parents and guardians",icon:"heart"}
   ].map(function(c){
-    return '<button type="button" class="login-portal-card'+(selected===c.id?' selected':'')+'" data-login-portal="'+c.id+'"><span class="login-portal-mark">'+c.mark+'</span><span><strong>'+c.title+'</strong><small>'+c.desc+'</small></span><span class="login-portal-arrow">›</span></button>';
+    return '<button type="button" class="login-portal-card'+(selected===c.id?' selected':'')+'" data-login-portal="'+c.id+'"><span class="login-portal-mark">'+ICONS(c.icon)+'</span><span><strong>'+c.title+'</strong><small>'+c.desc+'</small></span><span class="login-portal-arrow">›</span></button>';
   }).join("");
   return ''+
   '<div class="login-screen"><div class="login-card">'+
     '<div class="login-brand">'+
-      (state.school.logo ? '<img src="'+state.school.logo+'" class="login-logo" data-pk="logo" decoding="async"/>' : '<div class="login-logo login-logo-fallback" data-pk="logo">'+escapeHtml((state.school.name||"L")[0])+'</div>')+
-      '<h1>'+escapeHtml(state.school.name)+'</h1><p>'+escapeHtml(state.school.motto||"")+'</p>'+
+      (state.school.logo ? '<img src="'+state.school.logo+'" class="login-logo" data-pk="logo" decoding="async" alt="School crest"/>' : '<img src="icons/icon-192.png" class="login-logo" data-pk="logo" decoding="async" alt="Ladybird School crest"/>')+
+      '<h1>'+escapeHtml(state.school.name)+'</h1><p class="login-school-subtitle">Audu Bako Memorial College</p>'+
     '</div>'+
     '<div class="login-portal-choices">'+cards+'</div>'+
     '<form id="login-form">'+

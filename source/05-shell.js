@@ -62,7 +62,11 @@ function ICONS(name){
     plus:'<path d="M12 5v14M5 12h14"/>',
     camera:'<path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="14" r="3.5"/>',
     trash:'<path d="M4 7h16M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2M6 7l1 13a1 1 0 001 1h8a1 1 0 001-1l1-13"/>',
-    x:'<path d="M5 5l14 14M19 5L5 19"/>'
+    x:'<path d="M5 5l14 14M19 5L5 19"/>',
+    shield:'<path d="M12 3l8 3v5c0 5-3.4 8.5-8 10-4.6-1.5-8-5-8-10V6z"/><path d="M8.5 12l2.2 2.2 4.8-5"/>',
+    graduation:'<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3.5 2.5 8.5 2.5 12 0v-5M22 9v6"/>',
+    heart:'<path d="M20.8 8.8c0 5.2-8.8 11-8.8 11S3.2 14 3.2 8.8A4.8 4.8 0 0112 6.2a4.8 4.8 0 018.8 2.6z"/>',
+    message:'<path d="M20 11.5a7.5 7.5 0 01-7.5 7.5H5l-1-4.5A7.5 7.5 0 1112.5 19"/><path d="M8 11h8M8 14h5"/>',
   };
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="icon">'+(paths[name]||'')+'</svg>';
 }
@@ -96,7 +100,7 @@ function renderShell(){
     .map(function(id){
       var n = NAV_ITEMS.filter(function(x){return x.id===id;})[0];
       var active = state.view===id ? " active" : "";
-      return '<button class="mnav-item'+active+'" data-action="goto" data-view="'+id+'">'+ICONS(n.icon)+'<span>'+n.label+'</span></button>';
+      return '<button class="mnav-item'+active+'" data-action="goto" data-view="'+id+'">'+ICONS(id==="staff-messages"?"message":n.icon)+'<span>'+(id==="staff-messages"?"Messages":n.label)+'</span></button>';
     }).join("");
 
   var sessionOptions = state.sessions.map(function(s){
@@ -111,8 +115,8 @@ function renderShell(){
     '<div class="topbar-left">'+
       '<button class="icon-btn hide-desktop" data-action="toggle-sidebar" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>'+
       '<div class="brand">'+
-        (state.school.logo ? '<img src="'+state.school.logo+'" class="brand-logo" data-pk="logo" decoding="async"/>' : '<div class="brand-logo brand-logo-fallback" data-pk="logo">'+escapeHtml((state.school.name||"L")[0])+'</div>')+
-        '<div class="brand-text"><strong>'+escapeHtml(state.school.name)+'</strong><span>Result Management</span></div>'+
+        (state.school.logo ? '<img src="'+state.school.logo+'" class="brand-logo" data-pk="logo" decoding="async" alt="School crest"/>' : '<img src="icons/icon-192.png" class="brand-logo" data-pk="logo" decoding="async" alt="Ladybird School crest"/>')+
+        '<div class="brand-text"><strong>'+escapeHtml(state.school.name)+'</strong><span class="brand-subtitle">Audu Bako Memorial College</span></div>'+
       '</div>'+
     '</div>'+
     '<div class="topbar-right">'+
