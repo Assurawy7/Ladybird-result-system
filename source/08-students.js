@@ -69,12 +69,12 @@ function renderStudentsView(){
     var canEdit = isFormTeacherOf(user, stu.classArmId);
     var photoHtml = stu.photo ? '<img src="'+stu.photo+'" class="avatar-photo" data-pk="student_'+stu.id+'" decoding="async"/>' : '<div class="avatar-photo avatar-fallback" data-pk="student_'+stu.id+'">'+escapeHtml(stu.name[0])+'</div>';
     return '<tr>'+
-      '<td data-label="Photo">'+photoHtml+'</td>'+
-      '<td data-label="Student"><strong>'+escapeHtml(stu.name)+'</strong>'+(stu.religiousTrack==="CRK"?' <span class="chip">CRK</span>':'')+'<div class="muted small">'+escapeHtml(stu.admissionNo)+'</div></td>'+
-      '<td data-label="Gender">'+escapeHtml(stu.gender||"—")+'</td>'+
-      '<td data-label="Class">'+escapeHtml(ca?ca.name:"—")+(stu.departmentId?'<div class="muted small">'+escapeHtml(departmentName(stu.departmentId))+'</div>':'')+'</td>'+
-      '<td data-label="Status"><span class="status-badge status-'+stu.status.toLowerCase()+'">'+stu.status+'</span></td>'+
-      '<td data-label="Profile">'+(missing.length===0 ? '<span class="chip chip-good">Complete</span>' : '<span class="chip chip-warn">'+missing.length+' field'+(missing.length>1?'s':'')+' missing</span>')+'</td>'+
+      '<td>'+photoHtml+'</td>'+
+      '<td><strong>'+escapeHtml(stu.name)+'</strong>'+(stu.religiousTrack==="CRK"?' <span class="chip">CRK</span>':'')+'<div class="muted small">'+escapeHtml(stu.admissionNo)+'</div></td>'+
+      '<td>'+escapeHtml(stu.gender||"—")+'</td>'+
+      '<td>'+escapeHtml(ca?ca.name:"—")+(stu.departmentId?'<div class="muted small">'+escapeHtml(departmentName(stu.departmentId))+'</div>':'')+'</td>'+
+      '<td><span class="status-badge status-'+stu.status.toLowerCase()+'">'+stu.status+'</span></td>'+
+      '<td>'+(missing.length===0 ? '<span class="chip chip-good">Complete</span>' : '<span class="chip chip-warn">'+missing.length+' field'+(missing.length>1?'s':'')+' missing</span>')+'</td>'+
       '<td class="actions-cell">'+
         '<button class="btn btn-sm btn-ghost" onclick="viewStudentProfile(\''+stu.id+'\')">View</button>'+
         (canEdit ? '<button class="btn btn-sm btn-ghost" onclick="openStudentForm(\''+stu.id+'\')">Edit</button>' : '')+
