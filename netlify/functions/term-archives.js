@@ -89,6 +89,31 @@ async function readVerifiedArchive(row) {
 }
 
 
+
+function mergeArchivedAcademicState(currentState, snapshot) {
+  const active = JSON.parse(JSON.stringify(currentState || {}));
+  const academic = snapshot.academic || {};
+  ["sessions", "terms"].forEach((key) => {
+    if (!Array.isArray(active[key])) active[key] = [];
+  });
+  if (!(active.sessions || []).some((x) => x.id === snapshot.session.id)) active.sessions.push(snapshot.session);
+  if (!(active.terms || []).some((x) => x.id === snapshot.term.id)) active.terms.push(snapshot.term);
+  ["scores", "teacherAssignments"].forEach((key) => {
+    const existing = Array.isArray(active[key]) ? active[key] : [];
+    const ids = new Set(existing.map((x) => x && x.id).filter(Boolean));
+    (academic[key] || []).forEach((row) => { if (!row.id || !ids.has(row.id)) existing.push(row); });
+    active[key] = existing;
+  });
+  ["subjectProgress", "classSubjectStatus", "classApproval", "studentComments", "domainScores", "attendance"].forEach((key) => {
+    active[key] = Object.assign({}, active[key] || {}, academic[key] || {});
+  });
+  const historicalStudents = (snapshot.referenceData && snapshot.referenceData.students) || [];
+  if (!Array.isArray(active.students)) active.students = [];
+  const studentIds = new Set(active.students.map((x) => x.id));
+  historicalStudents.forEach((student) => { if (!studentIds.has(student.id)) active.students.push(student); });
+  return active;
+}
+
 async function restoreArchivedTerm(auth, archiveId) {
   if (!archiveId) throw fail(400, "Choose an archived term to restore.");
   return withTransaction(async (client) => {
@@ -103,28 +128,7 @@ async function restoreArchivedTerm(auth, archiveId) {
     const restored = await client.query("SELECT archive_id FROM term_archive_restores WHERE archive_id=$1", [archiveId]);
     if (restored.rows.length) throw fail(409, "This archive has already been restored.");
     const snapshot = await readVerifiedArchive(archive);
-    const active = JSON.parse(JSON.stringify(locked.rows[0].state || {}));
-    const academic = snapshot.academic || {};
-    ["sessions", "terms"].forEach((key) => {
-      if (!Array.isArray(active[key])) active[key] = [];
-    });
-    if (!(active.sessions || []).some((x) => x.id === snapshot.session.id)) active.sessions.push(snapshot.session);
-    if (!(active.terms || []).some((x) => x.id === snapshot.term.id)) active.terms.push(snapshot.term);
-    ["scores", "teacherAssignments"].forEach((key) => {
-      const existing = Array.isArray(active[key]) ? active[key] : [];
-      const ids = new Set(existing.map((x) => x && x.id).filter(Boolean));
-      (academic[key] || []).forEach((row) => { if (!row.id || !ids.has(row.id)) existing.push(row); });
-      active[key] = existing;
-    });
-    ["subjectProgress", "classSubjectStatus", "classApproval", "studentComments", "domainScores", "attendance"].forEach((key) => {
-      active[key] = Object.assign({}, active[key] || {}, academic[key] || {});
-    });
-    const historicalStudents = (snapshot.referenceData && snapshot.referenceData.students) || [];
-    if (!Array.isArray(active.students)) active.students = [];
-    const studentIds = new Set(active.students.map((x) => x.id));
-    historicalStudents.forEach((student) => {
-      if (!studentIds.has(student.id)) active.students.push(student);
-    });
+    const active = mergeArchivedAcademicState(locked.rows[0].state || {}, snapshot);
     const revision = Number(locked.rows[0].revision) + 1;
     await client.query("UPDATE school_state SET state=$1::jsonb, revision=$2, updated_at=NOW(), updated_by=$3 WHERE id=1",
       [JSON.stringify(active), revision, auth.user.username || auth.user.id]);
@@ -362,4 +366,4 @@ exports.handler = async (event) => {
   }
 };
 
-exports._internals = { termStateSlice, loadRelationalHistory, archiveClassSummary, sliceSnapshotForClass, stableStringify, restoreArchivedTerm };
+exports._internals = { termStateSlice, loadRelationalHistory, archiveClassSummary, sliceSnapshotForClass, stableStringify, restoreArchivedTerm, mergeArchivedAcademicState };
