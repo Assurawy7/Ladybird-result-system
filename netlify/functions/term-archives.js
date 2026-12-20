@@ -88,6 +88,58 @@ async function readVerifiedArchive(row) {
   return snapshot;
 }
 
+
+async function restoreArchivedTerm(auth, archiveId) {
+  if (!archiveId) throw fail(400, "Choose an archived term to restore.");
+  return withTransaction(async (client) => {
+    const locked = await client.query("SELECT state, revision FROM school_state WHERE id=1 FOR UPDATE");
+    if (!locked.rows.length) throw fail(500, "School data is not available.");
+    const archiveResult = await client.query(
+      "SELECT id, session_id, term_id, checksum, storage_key, session_name, term_name FROM term_archives WHERE id=$1 AND status='COMPLETE' FOR UPDATE",
+      [archiveId]
+    );
+    if (!archiveResult.rows.length) throw fail(404, "The archived term was not found.");
+    const archive = archiveResult.rows[0];
+    const restored = await client.query("SELECT archive_id FROM term_archive_restores WHERE archive_id=$1", [archiveId]);
+    if (restored.rows.length) throw fail(409, "This archive has already been restored.");
+    const snapshot = await readVerifiedArchive(archive);
+    const active = JSON.parse(JSON.stringify(locked.rows[0].state || {}));
+    const academic = snapshot.academic || {};
+    ["sessions", "terms"].forEach((key) => {
+      if (!Array.isArray(active[key])) active[key] = [];
+    });
+    if (!(active.sessions || []).some((x) => x.id === snapshot.session.id)) active.sessions.push(snapshot.session);
+    if (!(active.terms || []).some((x) => x.id === snapshot.term.id)) active.terms.push(snapshot.term);
+    ["scores", "teacherAssignments"].forEach((key) => {
+      const existing = Array.isArray(active[key]) ? active[key] : [];
+      const ids = new Set(existing.map((x) => x && x.id).filter(Boolean));
+      (academic[key] || []).forEach((row) => { if (!row.id || !ids.has(row.id)) existing.push(row); });
+      active[key] = existing;
+    });
+    ["subjectProgress", "classSubjectStatus", "classApproval", "studentComments", "domainScores", "attendance"].forEach((key) => {
+      active[key] = Object.assign({}, active[key] || {}, academic[key] || {});
+    });
+    const historicalStudents = (snapshot.referenceData && snapshot.referenceData.students) || [];
+    const studentIds = new Set((active.students || []).map((x) => x.id));
+    historicalStudents.forEach((student) => {
+      if (!studentIds.has(student.id)) active.students.push(student);
+    });
+    const revision = Number(locked.rows[0].revision) + 1;
+    await client.query("UPDATE school_state SET state=$1::jsonb, revision=$2, updated_at=NOW(), updated_by=$3 WHERE id=1",
+      [JSON.stringify(active), revision, auth.user.username || auth.user.id]);
+    await client.query(
+      "INSERT INTO term_archive_restores (archive_id, restored_by, restored_by_name, restored_revision) VALUES ($1,$2,$3,$4)",
+      [archiveId, auth.user.id, auth.user.name || auth.user.username || "", revision]
+    );
+    await client.query(
+      "INSERT INTO audit_events (actor_id, actor_role, category, action, subject, details) VALUES ($1,$2,'ACADEMIC','TERM_ARCHIVE_RESTORED',$3,$4::jsonb)",
+      [auth.user.id, auth.user.role, archiveId, JSON.stringify({sessionId:archive.session_id,termId:archive.term_id,revision})]
+    );
+    return { archiveId, sessionId:archive.session_id, termId:archive.term_id,
+      sessionName:archive.session_name, termName:archive.term_name, revision };
+  });
+}
+
 async function loadRelationalHistory(client, sessionId, termId) {
   const registers = await client.query(
     "SELECT id, class_arm_id, att_date::text AS date, session_id, term_id, taken_by, taken_by_name, taken_at " +
@@ -164,13 +216,17 @@ exports.handler = async (event) => {
         }
         return out(200, { ok: true, archive: meta });
       }
-      const r = await query("SELECT id, session_id, term_id, session_name, term_name, source_revision, archived_by_name, archived_at, record_counts, checksum, status FROM term_archives ORDER BY archived_at DESC");
+      const r = await query("SELECT a.id, a.session_id, a.term_id, a.session_name, a.term_name, a.source_revision, a.archived_by_name, a.archived_at, a.record_counts, a.checksum, a.status, (r.archive_id IS NOT NULL) AS restored FROM term_archives a LEFT JOIN term_archive_restores r ON r.archive_id=a.id ORDER BY a.archived_at DESC");
       return out(200, { ok: true, archives: r.rows });
     }
 
     if (event.httpMethod !== "POST") return out(405, { ok: false, error: "Method not allowed." });
     if (crossSite(event)) return out(403, { ok: false, error: "Cross-site request refused." });
     const body = JSON.parse(event.body || "{}");
+    if (body.action === "restore") {
+      const restored = await restoreArchivedTerm(auth, body.archiveId);
+      return out(200, { ok: true, restored });
+    }
     if (!body.sessionId || !body.termId) return out(400, { ok: false, error: "Choose the session and term to archive." });
 
     const created = await withTransaction(async (client) => {
@@ -299,4 +355,4 @@ exports.handler = async (event) => {
   }
 };
 
-exports._internals = { termStateSlice, loadRelationalHistory, archiveClassSummary, sliceSnapshotForClass, stableStringify };
+exports._internals = { termStateSlice, loadRelationalHistory, archiveClassSummary, sliceSnapshotForClass, stableStringify, restoreArchivedTerm };
