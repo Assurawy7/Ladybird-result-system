@@ -16,7 +16,8 @@ function renderAssessmentSettings(){
         '<input class="field-input" type="number" placeholder="Max score" style="max-width:110px" id="new-comp-max-'+sc.id+'"/>'+
         '<input class="field-input" type="number" placeholder="Weight %" style="max-width:110px" id="new-comp-weight-'+sc.id+'"/>'+
         '<button class="btn btn-primary btn-sm" onclick="addComponent(\''+sc.id+'\')">Add Component</button></div>'+
-      '<div class="card-footer"><button class="btn btn-sm btn-ghost" onclick="renameEntity(\'assessmentSchemes\',\''+sc.id+'\')">Rename Scheme</button></div>'+
+      '<div class="card-footer"><button class="btn btn-sm btn-ghost" onclick="renameEntity(\'assessmentSchemes\',\''+sc.id+'\')">Rename Scheme</button>'+
+      '<button class="btn btn-sm btn-ghost" style="color:#8E2A3B" onclick="deleteAssessmentScheme(\''+sc.id+'\')">Delete Scheme</button></div>'+
     '</div>';
   }).join("");
 
@@ -59,6 +60,21 @@ function removeComponent(schemeId, compId){
   sc.components = sc.components.filter(function(c){return c.id!==compId;});
   scheduleSave(); renderApp();
 }
+function deleteAssessmentScheme(schemeId){
+  var scheme = byId(state.assessmentSchemes, schemeId); if (!scheme) return;
+  var sectionIds = scheme.sectionIds || [];
+  var hasScores = (state.scores||[]).some(function(score){
+    var student = byId(state.students, score.studentId);
+    var cls = student && byId(state.classArms, student.classArmId);
+    return cls && sectionIds.indexOf(cls.sectionId)>-1 && Object.keys(score.components||{}).length>0;
+  });
+  if (hasScores){ toast("This assessment scheme is used by recorded scores. Keep it to preserve historical calculations.", "error"); return; }
+  if (!window.confirm("Delete the "+scheme.name+" assessment scheme? This cannot be undone.")) return;
+  state.assessmentSchemes = state.assessmentSchemes.filter(function(x){return x.id!==schemeId;});
+  addAudit(state, "Assessment scheme deleted", scheme.name);
+  scheduleSave(); renderApp();
+}
+
 function addAssessmentScheme(){
   var name = el("new-scheme-name").value.trim();
   var sectionIds = qsa(".new-scheme-section:checked").map(function(c){return c.value;});
