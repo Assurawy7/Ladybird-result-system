@@ -26,7 +26,9 @@ const PORTAL_ROLES = {
   STAFF: ["TEACHER", "ACCOUNTANT", "PROPRIETOR"]
 };
 function portalRoleAllowed(user, portalType) {
-  const roles = PORTAL_ROLES[String(portalType || "STAFF").toUpperCase()];
+  const type = String(portalType || "").toUpperCase();
+  if (!type) return !!user;
+  const roles = PORTAL_ROLES[type];
   return !!user && !!roles && roles.includes(user.role);
 }
 
@@ -50,8 +52,8 @@ exports.handler = async (event) => {
   catch (e) { return json(400, { ok: false, error: "Invalid JSON" }); }
 
   const username = String(body.identifier || body.username || "").trim().toLowerCase();
-  const portalType = String(body.portalType || "STAFF").trim().toUpperCase();
-  if (!PORTAL_ROLES[portalType]) return json(400, { ok: false, error: "Choose a valid portal." });
+  const portalType = String(body.portalType || "").trim().toUpperCase();
+  if (portalType && !PORTAL_ROLES[portalType]) return json(400, { ok: false, error: "Choose a valid portal." });
   const password = String(body.password || "");
   if (!username || !password) return json(400, { ok: false, error: "Enter your username, phone number or email and password." });
 

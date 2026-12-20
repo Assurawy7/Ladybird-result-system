@@ -2411,6 +2411,9 @@ function closeModal(){
 /* ==========================================================================
    06 - LOGIN VIEW: role-aware entry points on one school website.
    ========================================================================== */
+/* ==========================================================================
+   06 - LOGIN VIEW: role-aware entry points on one school website.
+   ========================================================================== */
 var LOGIN_PORTAL = "ADMIN";
 var DEMO_ACCOUNTS_DISPLAY = [
   { u:"superadmin", label:"Super Admin", portal:"ADMIN" },
@@ -2454,7 +2457,7 @@ function renderLoginView(){
       '<div class="password-wrap"><input type="password" id="login-password" class="field-input" placeholder="Enter password" autocomplete="current-password" required/><button type="button" class="password-toggle" id="pw-toggle">Show</button></div>'+
       '<div id="login-error" class="login-error" style="display:none"></div>'+
       '<button type="submit" class="btn btn-primary btn-block" id="login-submit">Sign In</button>'+
-      '<p class="login-help">Forgot your password? Contact the school administrator to request a secure password reset.</p>'+
+      '<button type="button" class="login-forgot-link" id="login-forgot">Forgot password?</button>'+
     '</form>'+
     (showDemo ? '<div class="login-demo-note">Demo accounts (password: <code>demo123</code>)</div><div class="demo-accounts">'+demoRows+'</div>' : '')+
     '<button class="btn btn-secondary btn-block install-app-btn" style="display:'+(installPromptAvailable?'':'none')+';margin-top:14px" onclick="triggerInstall()">'+ICONS("plus")+' Install App</button>'+
@@ -2471,6 +2474,19 @@ function bindLoginEvents(){
       if(result.ok){renderApp();return;}
       submitBtn.disabled=false;submitBtn.textContent="Sign In";err.textContent=result.error;err.style.display="block";
     });
+  });
+  var forgot=el("login-forgot");
+  if(forgot)forgot.addEventListener("click",function(){
+    openModal('<div class="modal-header"><h3>Reset your password</h3><button class="icon-btn" onclick="closeModal()">×</button></div>'+
+      '<div class="modal-body"><p class="muted">A one-time code will be sent to the phone number or email address on your staff account.</p>'+
+      '<label class="field-label">Username, phone or email</label><input class="field-input" id="lr-ident" value="'+escapeHtml((el("login-username")||{}).value||"")+'"/>'+
+      '<div class="form-actions"><button class="btn btn-secondary" id="lr-send">Send reset code</button></div>'+
+      '<label class="field-label">Six-digit reset code</label><input class="field-input" id="lr-code" inputmode="numeric" maxlength="6"/>'+
+      '<label class="field-label">New password</label><input class="field-input" id="lr-password" type="password" autocomplete="new-password"/>'+
+      '<p id="lr-message" class="muted"></p></div>'+
+      '<div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal()">Cancel</button><button class="btn btn-primary" id="lr-reset">Set new password</button></div>');
+    el("lr-send").onclick=function(){var btn=this;btn.disabled=true;fetch("/.netlify/functions/auth-reset",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"request",identifier:el("lr-ident").value})}).then(function(r){return r.json();}).then(function(r){el("lr-message").textContent=r.message||r.error||"If the account exists, instructions will be sent.";}).catch(function(){el("lr-message").textContent="Could not contact the school server.";}).finally(function(){btn.disabled=false;});};
+    el("lr-reset").onclick=function(){var btn=this;btn.disabled=true;fetch("/.netlify/functions/auth-reset",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"reset",identifier:el("lr-ident").value,code:el("lr-code").value,newPassword:el("lr-password").value})}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not reset password.");return j;});}).then(function(){closeModal();toast("Password changed. Sign in with your new password.","success");}).catch(function(e){el("lr-message").textContent=e.message;}).finally(function(){btn.disabled=false;});};
   });
   var toggle=el("pw-toggle");
   if(toggle)toggle.addEventListener("click",function(){var pw=el("login-password"),showing=pw.type==="text";pw.type=showing?"password":"text";this.textContent=showing?"Show":"Hide";});

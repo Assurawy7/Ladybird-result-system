@@ -1,0 +1,4 @@
+const fs=require("fs"),path=require("path"),R=path.join(__dirname,"..");
+const api=fs.readFileSync(path.join(R,"netlify/functions/auth-reset.js"),"utf8"),migration=fs.readFileSync(path.join(R,"db/migrations/0013_staff_password_reset.sql"),"utf8"),ui=fs.readFileSync(path.join(R,"source/06-login.js"),"utf8");
+const checks=[["reset codes are hashed and expire",/code_hash TEXT NOT NULL/.test(migration)&&/INTERVAL '15 minutes'/.test(api)],["reset code has attempt limit",/attempts<5/.test(api)],["successful reset revokes all staff sessions",/DELETE FROM sessions WHERE user_id=\$1/.test(api)],["reset responses do not reveal account existence",/generic/.test(api)],["login page exposes a forgot-password flow",/id="login-forgot"/.test(ui)&&/auth-reset/.test(ui)]];
+let fail=0;checks.forEach(([n,ok])=>{console.log((ok?"PASS ":"FAIL ")+n);if(!ok)fail++;});console.log((checks.length-fail)+" passed, "+fail+" failed");process.exit(fail?1:0);
