@@ -1276,3 +1276,42 @@ th.sticky-col{background:linear-gradient(180deg,#F9FBFF 0%,#EDF2FA 100%);z-index
 @media screen and (prefers-reduced-motion:reduce){
   *,*:before,*:after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;}
 }
+
+
+/* Academic period controls are intentionally scoped to the dashboard only. */
+.dashboard-period-panel{
+  margin:0 0 22px;
+  padding:18px 20px;
+  border:1px solid var(--border,#dce3ec);
+  border-radius:18px;
+  background:var(--surface,#fff);
+  box-shadow:0 5px 18px rgba(16,42,67,.045);
+}
+.dashboard-period-heading{
+  margin:0 0 12px;
+  color:var(--muted,#718096);
+  font-size:12px;
+  font-weight:800;
+  letter-spacing:.1em;
+  text-transform:uppercase;
+}
+.dashboard-period-controls{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:14px;
+}
+.dashboard-period-controls label{display:grid;gap:6px;min-width:0}
+.dashboard-period-controls label>span{
+  color:var(--muted,#718096);
+  font-size:12px;
+  font-weight:700;
+}
+.dashboard-period-controls .pill-select{width:100%;min-width:0;min-height:48px}
+@media(max-width:560px){
+  .dashboard-period-panel{margin-bottom:16px;padding:15px;border-radius:16px}
+  .dashboard-period-controls{gap:10px}
+  .dashboard-period-controls .pill-select{min-height:48px;font-size:15px}
+}
+@media(max-width:360px){
+  .dashboard-period-controls{grid-template-columns:minmax(0,1fr)}
+}
