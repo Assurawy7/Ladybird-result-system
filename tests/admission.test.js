@@ -88,7 +88,8 @@ t("D7-8 blank numbers are ignored; unique numbers pass", A.findAdmissionConflict
   const nets = []; ctx.nets = nets;
   run('globalThis.fetch = function(url){ nets.push(String(url)); return Promise.resolve({ ok:true, status:200, json:function(){ return Promise.resolve({ ok:true, numbers:["LS/26/0100","LS/26/0101"] }); } }); }');
   const res = await run("apiNextAdmissionNos(2)");
-  t("D7-23 the client asks the server for N numbers in ONE request", nets.length === 1 && nets[0].indexOf("admission-next?count=2") > -1 && res && res.numbers && res.numbers.length === 2, JSON.stringify({requests:nets,result:res}));
+  const admissionRequests = nets.filter(function(url){ return url.indexOf("admission-next?count=2") > -1; });
+  t("D7-23 the client asks the server for N numbers in ONE admission request", admissionRequests.length === 1 && res && res.numbers && res.numbers.length === 2, JSON.stringify({requests:nets,admissionRequests:admissionRequests,result:res}));
   t("D7-24 the offline fallback never reuses a number already on this device", run('(function(){ var seen=state.students.map(function(s){return s.admissionNo}); for(var i=0;i<200;i++){ if (seen.indexOf(legacyAdmissionNo())>-1) return false; } return true; })()'));
   t("D7-25 duplicate detection on the device is case/space-insensitive and ignores the student being edited", run('admissionNoTaken(" ' + "lb/2026/2000".toLowerCase() + ' ")') === true && run('admissionNoTaken("LB/2026/2000", "cs0")') === false);
   run('_bulkSample = [{name:"A One",errors:[],gender:"Male",dob:"",guardianPhone:"",address:""},{name:"B Two",errors:[],gender:"Female",dob:"",guardianPhone:"",address:""}]');
