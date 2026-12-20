@@ -17,10 +17,11 @@ const bcrypt = require("bcryptjs");
 const { query } = require("./_db");
 const { verifyPassword, createSession, sessionCookieHeader, getClientIp } = require("./_auth");
 const throttle = require("./_throttle");
+const { normalizePhone } = require("./_notify-providers");
 
 const USER_LIMIT = 8;
 const IP_LIMIT = 40;
-const BAD_LOGIN = "Incorrect username, phone, email or password.";
+const BAD_LOGIN = "Incorrect username or password.";
 const PORTAL_ROLES = {
   ADMIN: ["SUPER_ADMIN", "ADMIN", "PRINCIPAL", "ACADEMIC_SUPERVISOR"],
   STAFF: ["TEACHER", "ACCOUNTANT", "PROPRIETOR"]
@@ -52,6 +53,7 @@ exports.handler = async (event) => {
   catch (e) { return json(400, { ok: false, error: "Invalid JSON" }); }
 
   const username = String(body.identifier || body.username || "").trim().toLowerCase();
+  const normalizedPhone = normalizePhone(username) || "";
   const portalType = String(body.portalType || "").trim().toUpperCase();
   if (portalType && !PORTAL_ROLES[portalType]) return json(400, { ok: false, error: "Choose a valid portal." });
   const password = String(body.password || "");
@@ -87,9 +89,9 @@ exports.handler = async (event) => {
       "SELECT u.usr FROM school_state, jsonb_array_elements(COALESCE(school_state.state->'users', '[]'::jsonb)) AS u(usr) " +
       "WHERE school_state.id = 1 AND (lower(COALESCE(u.usr->>'username', '')) = $1 " +
       "OR lower(COALESCE(u.usr->>'email', '')) = $1 " +
-      "OR (regexp_replace(COALESCE(u.usr->>'phone', ''), '[^0-9]', '', 'g') = regexp_replace($1, '[^0-9]', '', 'g') AND regexp_replace($1, '[^0-9]', '', 'g') <> '')) " +
+      "OR (CASE WHEN length(regexp_replace(COALESCE(u.usr->>'phone', ''), '[^0-9]', '', 'g')) = 11 AND left(regexp_replace(COALESCE(u.usr->>'phone', ''), '[^0-9]', '', 'g'), 1) = '0' THEN '234' || substring(regexp_replace(COALESCE(u.usr->>'phone', ''), '[^0-9]', '', 'g') from 2) ELSE regexp_replace(COALESCE(u.usr->>'phone', ''), '[^0-9]', '', 'g') END = $2 AND $2 <> '')) " +
       "AND (u.usr->>'active')::boolean IS TRUE LIMIT 2",
-      [username]
+      [username, normalizedPhone]
     );
     user = res.rows.length === 1 ? res.rows[0].usr : null;
   } catch (err) {
