@@ -1459,3 +1459,74 @@ th.sticky-col{background:linear-gradient(180deg,#F9FBFF 0%,#EDF2FA 100%);z-index
   .btn,.icon-btn,.nav-item,.mnav-item,.tab-btn,.user-chip,.chip,.pill-select,
   .card,.stat-card,.empty-state,.progress-bar .bar-fill,.progress-bar-fill,.bar-fill{transition:none!important}
 }
+
+
+/* ==========================================================================
+   LADYBIRD MODULE FINISHING MOTION
+   Applies consistently to existing modules; presentation only.
+   ========================================================================== */
+:root{
+  --lb-ink:#102746;
+  --lb-blue:#2459C8;
+  --lb-blue-deep:#173D70;
+  --lb-emerald:#087653;
+  --lb-gold:#C9A24B;
+  --lb-gold-pale:#F8F1DE;
+}
+/* Consistent premium focus and interactive feedback across forms/settings. */
+.field-input,.field-select,.field-textarea,.filter-bar input,.filter-bar select,
+.form-grid input,.form-grid select,.form-grid textarea{
+  transition:border-color 180ms ease,box-shadow 180ms ease,background-color 180ms ease;
+}
+.field-input:focus,.field-select:focus,.field-textarea:focus,
+.filter-bar input:focus,.filter-bar select:focus,
+.form-grid input:focus,.form-grid select:focus,.form-grid textarea:focus{
+  border-color:var(--lb-blue)!important;
+  box-shadow:0 0 0 3px rgba(36,89,200,.12)!important;
+}
+:where(button,a,[role=button],input,select,textarea,[tabindex]):focus-visible{
+  outline:3px solid rgba(201,162,75,.68);
+  outline-offset:2px;
+}
+/* Data-heavy modules: restrained row hover and clear selected states. */
+.data-table tbody tr{transition:background-color 150ms ease,box-shadow 150ms ease}
+.data-table tbody tr:hover{background:#F5F8FE}
+.data-table tbody tr:focus-within{background:#F5F8FE}
+.data-table th{
+  background:linear-gradient(180deg,#FBFCFF 0%,#EEF3FB 100%);
+}
+.table-wrap{border-color:#DFE6F0;box-shadow:0 4px 18px rgba(16,39,70,.045)}
+/* Consistent visual hierarchy for forms, section headings and filters. */
+.page-header h2{color:var(--lb-ink)}
+.section-title{color:var(--lb-ink)}
+.filter-bar{gap:10px}
+.filter-bar input,.filter-bar select{min-height:42px}
+.card{border-color:rgba(16,39,70,.075)}
+.card:focus-within{border-color:rgba(36,89,200,.22)}
+/* Existing page content enters softly when navigating between modules. */
+.content{animation:lb-module-enter 260ms cubic-bezier(.2,.75,.25,1) both}
+@keyframes lb-module-enter{
+  from{opacity:.82;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+/* Tabs and status chips get subtle feedback without changing their actions. */
+.tab-bar button,.tab-btn,.filter-chip,.status-badge{
+  transition:background-color 180ms ease,color 180ms ease,border-color 180ms ease,box-shadow 180ms ease;
+}
+.tab-bar button:hover,.tab-btn:hover{box-shadow:0 3px 10px rgba(16,39,70,.07)}
+.tab-bar button.active,.tab-btn.active{
+  box-shadow:inset 0 -2px 0 var(--lb-gold);
+}
+/* Long-running or data-entry workflows retain clear, quiet surfaces. */
+.form-grid .field-group,.form-section,.settings-section{min-width:0}
+.empty-state{animation:lb-empty-enter 280ms ease both}
+@keyframes lb-empty-enter{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@media(hover:hover) and (pointer:fine){
+  .card:hover{border-color:rgba(36,89,200,.13)}
+}
+@media(prefers-reduced-motion:reduce){
+  .content,.empty-state{animation:none!important}
+  .field-input,.field-select,.field-textarea,.filter-bar input,.filter-bar select,
+  .form-grid input,.form-grid select,.form-grid textarea,.data-table tbody tr,
+  .tab-bar button,.tab-btn,.filter-chip,.status-badge{transition:none!important}
+}
