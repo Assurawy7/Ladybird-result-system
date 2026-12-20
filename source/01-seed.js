@@ -230,7 +230,17 @@ function seedState(){
       { id: uid("rt"), name:"Primary Child-Friendly", sectionIds:[sectionPrimary], style:"sunburst-orange", showPhoto:true, showAttendance:true, showAffective:true, showFees:true, isDefault:true, active:true },
       { id: uid("rt"), name:"Primary Forest Green", sectionIds:[sectionPrimary], style:"forest-green", showPhoto:true, showAttendance:true, showAffective:true, showFees:true, isDefault:false, active:true },
       { id: uid("rt"), name:"Nursery Early Learning", sectionIds:[sectionNursery], style:"minimal-mono", showPhoto:true, showAttendance:false, showAffective:true, showFees:true, isDefault:true, active:true },
-      { id: uid("rt"), name:"Nursery Elegant Maroon", sectionIds:[sectionNursery], style:"double-frame-formal", showPhoto:true, showAttendance:false, showAffective:true, showFees:true, isDefault:false, active:true }
+      { id: uid("rt"), name:"Nursery Elegant Maroon", sectionIds:[sectionNursery], style:"double-frame-formal", showPhoto:true, showAttendance:false, showAffective:true, showFees:true, isDefault:false, active:true },
+      { id: uid("rt"), name:"SS Premium Onyx & Gold", sectionIds:[sectionSS], style:"luxury-onyx-gold", showPhoto:true, showAttendance:true, showAffective:true, showFees:true, showPosition:true, isDefault:false, active:true },
+      { id: uid("rt"), name:"SS Imperial Emerald", sectionIds:[sectionSS], style:"luxury-imperial-emerald", showPhoto:true, showAttendance:true, showAffective:true, showFees:true, showPosition:true, isDefault:false, active:true },
+      { id: uid("rt"), name:"SS Sapphire Regal", sectionIds:[sectionSS], style:"luxury-sapphire-regal", showPhoto:true, showAttendance:true, showAffective:true, showFees:true, showPosition:true, isDefault:false, active:true },
+      { id: uid("rt"), name:"JSS Burgundy Royal", sectionIds:[sectionJSS], style:"luxury-burgundy-royal", showPhoto:true, showAttendance:true, showAffective:true, showFees:true, showPosition:true, isDefault:false, active:true },
+      { id: uid("rt"), name:"JSS Platinum Silver", sectionIds:[sectionJSS], style:"luxury-platinum-silver", showPhoto:true, showAttendance:true, showAffective:true, showFees:true, showPosition:true, isDefault:false, active:true },
+      { id: uid("rt"), name:"JSS Midnight Champagne", sectionIds:[sectionJSS], style:"luxury-midnight-champagne", showPhoto:true, showAttendance:true, showAffective:true, showFees:true, showPosition:true, isDefault:false, active:true },
+      { id: uid("rt"), name:"Primary Ivory & Gold", sectionIds:[sectionPrimary], style:"luxury-ivory-gold", showPhoto:true, showAttendance:true, showAffective:true, showFees:true, showPosition:true, isDefault:false, active:true },
+      { id: uid("rt"), name:"Primary Rosewood Prestige", sectionIds:[sectionPrimary], style:"luxury-rosewood", showPhoto:true, showAttendance:true, showAffective:true, showFees:true, showPosition:true, isDefault:false, active:true },
+      { id: uid("rt"), name:"Nursery Arabesque Emerald", sectionIds:[sectionNursery], style:"luxury-arabesque-emerald", showPhoto:true, showAttendance:false, showAffective:true, showFees:true, showPosition:true, isDefault:false, active:true },
+      { id: uid("rt"), name:"Nursery Obsidian Copper", sectionIds:[sectionNursery], style:"luxury-obsidian-copper", showPhoto:true, showAttendance:false, showAffective:true, showFees:true, showPosition:true, isDefault:false, active:true }
     ],
     customFieldDefs: [], // {id,name,type,required,sectionIds,order,active}
     auditLog: [],

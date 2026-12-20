@@ -13,6 +13,19 @@ function accessibleClassArmIds(user){
   return myFormClassArmIds(user.id);
 }
 
+function sortStudentsMaleFemaleAlphabetically(students){
+  return (students||[]).slice().sort(function(a,b){
+    function rank(g){
+      var v = String(g||"").trim().toLowerCase();
+      if (v==="male" || v==="m") return 0;
+      if (v==="female" || v==="f") return 1;
+      return 2;
+    }
+    var diff = rank(a.gender)-rank(b.gender);
+    return diff || String(a.name||"").localeCompare(String(b.name||""), undefined, {sensitivity:"base"});
+  });
+}
+
 function studentMissingFields(stu){
   var missing = [];
   REQUIRED_CORE_FIELDS.forEach(function(f){
@@ -49,7 +62,7 @@ function renderStudentsView(){
     var q = search.toLowerCase();
     students = students.filter(function(s){ return s.name.toLowerCase().indexOf(q)>-1 || s.admissionNo.toLowerCase().indexOf(q)>-1; });
   }
-  students = students.sort(function(a,b){ return a.name.localeCompare(b.name); });
+  students = sortStudentsMaleFemaleAlphabetically(students);
 
   var sectionOptions = '<option value="">All Sections</option>' + state.sections.map(function(s){
     return '<option value="'+s.id+'"'+(filterSection===s.id?' selected':'')+'>'+escapeHtml(s.name)+'</option>';

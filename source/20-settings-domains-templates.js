@@ -37,7 +37,17 @@ var RC_THEMES = [
   ["sunburst-orange","Sunburst Orange (playful, child-friendly)"],
   ["forest-green","Forest Green (warm, natural)"],
   ["minimal-mono","Minimal Monochrome (clean, modern)"],
-  ["double-frame-formal","Double Frame Formal (ornate border)"]
+  ["double-frame-formal","Double Frame Formal (ornate border)"],
+  ["luxury-onyx-gold","Luxury Onyx & Gold (luxury report design)"],
+  ["luxury-imperial-emerald","Imperial Emerald (luxury report design)"],
+  ["luxury-sapphire-regal","Sapphire Regal (luxury report design)"],
+  ["luxury-burgundy-royal","Burgundy Royal (luxury report design)"],
+  ["luxury-platinum-silver","Platinum Silver (luxury report design)"],
+  ["luxury-midnight-champagne","Midnight Champagne (luxury report design)"],
+  ["luxury-ivory-gold","Ivory & Gold (luxury report design)"],
+  ["luxury-rosewood","Rosewood Prestige (luxury report design)"],
+  ["luxury-arabesque-emerald","Arabesque Emerald (luxury report design)"],
+  ["luxury-obsidian-copper","Obsidian Copper (luxury report design)"]
 ];
 
 function renderTemplatesSettings(){
@@ -61,6 +71,7 @@ function renderTemplatesSettings(){
         checkToggle(t.id,'showGradingKey','Show grading key',t.showGradingKey!==false)+
         checkToggle(t.id,'showDomains','Show skills and behaviour grids',t.showDomains!==false)+
         checkToggle(t.id,'showComments','Show teacher/principal comments',t.showComments!==false)+
+        checkToggle(t.id,'showPosition','Show student position',t.showPosition!==false)+
         checkToggle(t.id,'showSignatures','Show signature blocks',t.showSignatures!==false)+
       '</div>'+
       '<div class="form-grid" style="margin-top:12px">'+
@@ -108,7 +119,7 @@ function resetTemplateDefaults(templateId){
   var t = byId(state.reportTemplates, templateId); if (!t) return;
   if (!window.confirm("Restore the default sections and remove the header and footer remarks for \""+t.name+"\"? The visual theme is not changed.")) return;
   ["showPhoto","showAttendance","showAffective","showFees"].forEach(function(k){ t[k] = true; });
-  ["showSummary","showResults","showGradingKey","showDomains","showComments","showSignatures","headerNote","footerNote"].forEach(function(k){ delete t[k]; });
+  ["showSummary","showResults","showGradingKey","showDomains","showComments","showPosition","showSignatures","headerNote","footerNote"].forEach(function(k){ delete t[k]; });
   addAudit(state, "Report template restored to defaults", t.name);
   toast("Template restored to its defaults.");
   scheduleSave(); renderApp();
@@ -131,7 +142,7 @@ function addReportTemplate(){
   var sectionIds = qsa(".new-template-section:checked").map(function(c){return c.value;});
   if (!name || !sectionIds.length){ toast("Enter a name and select at least one section.", "error"); return; }
   state.reportTemplates.push({ id: uid("rt"), name:name, sectionIds:sectionIds, style:style,
-    showPhoto:true, showAttendance:true, showAffective:true, showFees:true, showSummary:true, showResults:true, showGradingKey:true, showDomains:true, showComments:true, isDefault:false, active:true });
+    showPhoto:true, showAttendance:true, showAffective:true, showFees:true, showSummary:true, showResults:true, showGradingKey:true, showDomains:true, showComments:true, showPosition:true, isDefault:false, active:true });
   addAudit(state, "Report template created", name);
   toast("Template created.");
   scheduleSave(); renderApp();

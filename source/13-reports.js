@@ -19,7 +19,7 @@ function renderReportsView(){
   if (!classArmId) return '<div class="page-header"><h2>Report Cards</h2></div><div class="empty-state"><h3>No accessible class</h3></div>';
 
   var classOptions = arms.map(function(c){return '<option value="'+c.id+'"'+(c.id===classArmId?' selected':'')+'>'+escapeHtml(c.name)+'</option>';}).join("");
-  var students = studentsInClassArm(classArmId).sort(function(a,b){return a.name.localeCompare(b.name);});
+  var students = sortStudentsMaleFemaleAlphabetically(studentsInClassArm(classArmId));
   var classArm = byId(state.classArms, classArmId);
 
   var sectionTemplates = state.reportTemplates.filter(function(t){return t.active && t.sectionIds.indexOf(classArm.sectionId)>-1;});
@@ -152,6 +152,7 @@ function generateReportCardHtml(studentId, classArmId, sessionId, termId, forced
     var sameMax = perSubject.every(function(p){ return !p.comps[i] || p.comps[i].maxScore === c.maxScore; });
     return '<th>'+escapeHtml(c.name)+(sameMax && c.maxScore ? '<small>'+escapeHtml(String(c.maxScore))+'</small>' : '')+'</th>';
   }).join("");
+  var showPosition = rcTemplateSectionEnabled(template,"showPosition");
   var showRemark = overall.subjectRows.some(function(r){
     return r.remark && String(r.remark).toLowerCase() !== String(r.grade).toLowerCase();
   });
@@ -172,10 +173,10 @@ function generateReportCardHtml(studentId, classArmId, sessionId, termId, forced
     return '<tr><td class="rc-subject-name">'+escapeHtml(r.subject.name)+'</td>'+compCells+
       '<td class="rc-total'+(failed?' rc-fail':'')+'"><strong>'+display+'</strong></td><td class="rc-grade'+(failed?' rc-fail':'')+'">'+escapeHtml(r.grade)+'</td>'+
       '<td>'+(stat.classAverage!==null?stat.classAverage:"—")+'</td>'+
-      '<td>'+(stat.position?ordinal(stat.position):"—")+'</td>'+
+      (showPosition ? '<td>'+(stat.position?ordinal(stat.position):"—")+'</td>' : '')+
       (showRemark ? '<td class="rc-remark">'+escapeHtml(r.remark||"")+'</td>' : '')+'</tr>';
   }).join("");
-  var colCount = 1 + (hideComps?0:headerComps.length) + 4 + (showRemark?1:0);
+  var colCount = 1 + (hideComps?0:headerComps.length) + (showPosition?4:3) + (showRemark?1:0);
   if (!subjectRows) subjectRows = '<tr><td colspan="'+colCount+'" class="rc-empty-row">No subjects recorded for this term.</td></tr>';
 
   /* ---- grading key ---- */
@@ -205,7 +206,8 @@ function generateReportCardHtml(studentId, classArmId, sessionId, termId, forced
   var nStudents = classOv.students.length;
   var posText = myPosRow && myPosRow.position ? ordinal(myPosRow.position) : "—";
   var ftName = rcFormTeacherName(classArmId, formTeacherSig);
-  var deptName = classArm.departmentId ? departmentName(classArm.departmentId) : "";
+  var deptId = stu.departmentId || classArm.departmentId || null;
+  var deptName = deptId ? departmentName(deptId) : "";
   var sectionLabel = sectionName(classArm.sectionId) + (deptName ? " — " + deptName : "");
   var contact = [state.school.phone ? 'Tel: '+state.school.phone : '', state.school.email||'', state.school.website||''].filter(Boolean).map(escapeHtml).join(' &nbsp;&bull;&nbsp; ');
 
@@ -219,7 +221,7 @@ function generateReportCardHtml(studentId, classArmId, sessionId, termId, forced
   var perfTiles =
     tile("Total Score", (overall.allComplete ? overall.grandTotal : "—")) +
     tile("Average", (overall.average!==null ? overall.average+"%" : "—")) +
-    tile("Position", posText, "rc-tile-hero") +
+    (showPosition ? tile("Position", posText, "rc-tile-hero") : "") +
     tile("In Class", nStudents);
   var attTiles = template.showAttendance ?
     tile("Days Open", attVal(attendance.totalDays), "rc-tile-att") +
@@ -269,7 +271,7 @@ function generateReportCardHtml(studentId, classArmId, sessionId, termId, forced
           cell("Section", escapeHtml(sectionLabel||"—"), 4)+
         '</div>'+
         (rcTemplateSectionEnabled(template,"showSummary") ? '<div class="rc-summary"><div class="rc-tiles rc-tiles-perf">'+perfTiles+'</div>'+(attTiles?'<div class="rc-tiles rc-tiles-att">'+attTiles+'</div>':'')+'</div>' : '')+
-        (rcTemplateSectionEnabled(template,"showResults") ? '<div class="rc-results"><table class="rc-subject-table"><thead><tr><th class="rc-subject-head">Subject</th>'+compHeaderCols+'<th>Total</th><th>Grade</th><th>Class Avg</th><th>Position</th>'+(showRemark?'<th>Remark</th>':'')+'</tr></thead><tbody>'+subjectRows+'</tbody></table></div>' : '')+
+        (rcTemplateSectionEnabled(template,"showResults") ? '<div class="rc-results"><table class="rc-subject-table"><thead><tr><th class="rc-subject-head">Subject</th>'+compHeaderCols+'<th>Total</th><th>Grade</th><th>Class Avg</th>'+(showPosition?'<th>Position</th>':'')+(showRemark?'<th>Remark</th>':'')+'</tr></thead><tbody>'+subjectRows+'</tbody></table></div>' : '')+
         (rcTemplateSectionEnabled(template,"showGradingKey") && gradingLegend ? '<div class="rc-legend">'+gradingLegend+'</div>' : '')+
         (rcTemplateSectionEnabled(template,"showDomains") ? domainsHtml : '')+
         (rcTemplateSectionEnabled(template,"showComments") ? '<div class="rc-comments">'+
@@ -410,7 +412,7 @@ function printBulkReports(classArmId){
   printReportsNow(ids, classArmId);
 }
 function printWholeClass(classArmId){
-  var ids = studentsInClassArm(classArmId).map(function(s){return s.id;});
+  var ids = sortStudentsMaleFemaleAlphabetically(studentsInClassArm(classArmId)).map(function(s){return s.id;});
   printReportsNow(ids, classArmId);
 }
 function printReportsNow(studentIds, classArmId){

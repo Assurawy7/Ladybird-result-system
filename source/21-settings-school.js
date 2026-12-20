@@ -53,6 +53,7 @@ function renderSessionsSettings(){
     return '<tr><td>'+escapeHtml(s.name)+'</td><td>'+termCount+' term(s)</td>'+
       '<td><span class="status-badge status-'+(s.active?'active':'inactive')+'">'+(s.active?'Active':'Inactive')+'</span></td>'+
       '<td class="actions-cell"><button class="btn btn-sm btn-ghost" onclick="renameEntity(\'sessions\',\''+s.id+'\')">Rename</button>'+
+      '<button class="btn btn-sm btn-ghost" onclick="toggleAcademicSession(\''+s.id+'\')">'+(s.active?'Deactivate':'Activate')+'</button>'+
       '<button class="btn btn-sm btn-ghost" style="color:#8E2A3B" onclick="deleteAcademicSession(\''+s.id+'\')">Delete</button></td></tr>';
   }).join("");
   var termRows = state.terms.filter(function(t){return t.sessionId===state.currentSessionId;}).sort(function(a,b){return a.order-b.order;}).map(function(t){
@@ -74,10 +75,22 @@ function renderSessionsSettings(){
   '</div>' + renderTermArchivesPanel();
 }
 
+function toggleAcademicSession(sessionId){
+  var session = byId(state.sessions, sessionId); if (!session) return;
+  if (sessionId === state.currentSessionId && session.active){
+    toast("Switch to another academic session before deactivating the current session.", "error"); return;
+  }
+  session.active = !session.active;
+  addAudit(state, session.active ? "Academic session activated" : "Academic session deactivated", session.name);
+  toast(session.active ? "Session activated." : "Session deactivated.");
+  scheduleSave(); renderApp();
+}
 function deleteAcademicSession(sessionId){
   var session = byId(state.sessions, sessionId); if (!session) return;
   if (sessionId === state.currentSessionId){ toast("Switch to another academic session before deleting this one.", "error"); return; }
-  if (state.terms.some(function(t){return t.sessionId===sessionId;})){ toast("This session still contains terms. Delete or preserve those terms first.", "error"); return; }
+  if (state.terms.some(function(t){return t.sessionId===sessionId;})){ toast("This session still contains terms. Preserve its academic history or remove its terms first.", "error"); return; }
+  var archived = (typeof _termArchiveRows!=="undefined" && _termArchiveRows.some(function(x){return x.session_id===sessionId || x.sessionId===sessionId;}));
+  if (archived){ toast("This session has archived history and cannot be deleted. Deactivate it instead.", "error"); return; }
   if (!window.confirm("Delete academic session "+session.name+"? This cannot be undone.")) return;
   state.sessions = state.sessions.filter(function(x){return x.id!==sessionId;});
   addAudit(state, "Academic session deleted", session.name);
