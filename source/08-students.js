@@ -77,6 +77,7 @@ function renderStudentsView(){
       '<td>'+(missing.length===0 ? '<span class="chip chip-good">Complete</span>' : '<span class="chip chip-warn">'+missing.length+' field'+(missing.length>1?'s':'')+' missing</span>')+'</td>'+
       '<td class="actions-cell">'+
         '<button class="btn btn-sm btn-ghost" onclick="viewStudentProfile(\''+stu.id+'\')">View</button>'+
+        ((isWholeSchoolRole(user.role) || canEdit) ? '<button class="btn btn-sm btn-secondary" onclick="generateParentRegistrationForm(\''+stu.id+'\')">Parent Form</button>' : '')+
         (canEdit ? '<button class="btn btn-sm btn-ghost" onclick="openStudentForm(\''+stu.id+'\')">Edit</button>' : '')+
         (canEdit ? '<button class="btn btn-sm btn-ghost" style="color:#8E2A3B" onclick="deleteStudent(\''+stu.id+'\')">Delete</button>' : '')+
       '</td>'+
@@ -479,14 +480,21 @@ function renderStudentProfile(){
     return '<tr><td>'+escapeHtml(sessionName(h.sessionId))+'</td><td>'+escapeHtml(hca?hca.name:"—")+'</td><td>'+escapeHtml(sectionName(h.sectionId))+'</td><td>'+escapeHtml(departmentName(h.departmentId))+'</td></tr>';
   }).join("");
 
-  var termResultsHtml = state.terms.filter(function(t){return t.sessionId===state.currentSessionId;}).map(function(t){
-    var overall = computeStudentOverall(stu.id, stu.classArmId, state.currentSessionId, t.id);
+  var termResultsHtml = state.terms.slice().sort(function(a,b){
+    var ai=(state.sessions||[]).findIndex(function(x){return x.id===a.sessionId;});
+    var bi=(state.sessions||[]).findIndex(function(x){return x.id===b.sessionId;});
+    return ai===bi ? a.order-b.order : ai-bi;
+  }).map(function(t){
+    var historicalScore = (state.scores||[]).find(function(x){return x.studentId===stu.id && x.termId===t.id && (!x.sessionId || x.sessionId===t.sessionId);});
+    var history = (stu.enrollmentHistory||[]).filter(function(x){return x.sessionId===t.sessionId;})[0];
+    var resultClassArmId = historicalScore && historicalScore.classArmId || (history && history.classArmId) || stu.classArmId;
+    var overall = computeStudentOverall(stu.id, resultClassArmId, t.sessionId, t.id);
     var rows = overall.subjectRows.map(function(r){
       var display = r.calc.hasAbsent ? "ABSENT" : r.calc.hasExcused ? "EXCUSED" : (r.calc.isComplete ? r.calc.total : "—");
       return '<tr><td>'+escapeHtml(r.subject.name)+'</td><td>'+display+'</td><td>'+r.grade+'</td></tr>';
     }).join("");
     return '<div class="card">'+
-      '<div class="card-header"><h3>'+escapeHtml(t.name)+'</h3>'+(overall.average!==null?'<span class="chip chip-good">Average: '+overall.average+'%</span>':'<span class="chip">Incomplete</span>')+'</div>'+
+      '<div class="card-header"><h3>'+escapeHtml(sessionName(t.sessionId))+' · '+escapeHtml(t.name)+'</h3>'+(overall.average!==null?'<span class="chip chip-good">Average: '+overall.average+'%</span>':'<span class="chip">Incomplete</span>')+'</div>'+
       (rows ? '<div class="table-wrap"><table class="data-table"><thead><tr><th>Subject</th><th>Score</th><th>Grade</th></tr></thead><tbody>'+rows+'</tbody></table></div>' : '<div class="empty-inline">No scores recorded.</div>')+
     '</div>';
   }).join("");
