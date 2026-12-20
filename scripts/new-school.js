@@ -53,7 +53,11 @@ function buildCleanState(opts, hash) {
     console, Date, JSON, Math, Object, Array, Set, Promise, String, Number,
     document: { getElementById: () => null, querySelectorAll: () => [], addEventListener() {} },
     localStorage: { setItem() {}, getItem() { return null; }, removeItem() {} },
-    navigator: {}, window: { addEventListener() {} }, setTimeout() {}, setInterval() {}, fetch() {},
+    navigator: {}, window: { addEventListener() {} }, setTimeout() {}, setInterval() {},
+    // The app boot now requests the current session. Keep this offline setup
+    // harness deterministic while returning the Promise<Response> contract
+    // expected by apiCall().
+    fetch() { return Promise.resolve({ ok: false, status: 401, json: () => Promise.resolve({ ok: false }) }); },
   };
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8"), ctx);
