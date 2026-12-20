@@ -8,6 +8,7 @@
   var API = "/.netlify/functions/";
   var S = { school: { name: "", motto: "" }, account: null, children: [], child: null, tab: "results", cache: {}, notes: null, anns: null, receipt: null };
   var root = document.getElementById("portal");
+  document.title = "Parents' & Guardians' Portal";
 
   /* ---------- helpers ---------- */
   function esc(v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }

@@ -28,5 +28,8 @@ exports.handler = async (event) => {
     } else return R.out(405, { ok: false, error: "Method not allowed" });
     if (!route) return R.out(400, { ok: false, error: "Unknown action." });
     return R.out(200, Object.assign({ ok: true }, await route(R.portal(), actor, input)));
-  } catch (err) { return R.mapError(err); }
+  } catch (err) {
+    if (err && err.code === "42P01" && (event.queryStringParameters||{}).action === "registration-requests") return R.out(503,{ok:false,error:"Account registration is not installed on this school yet. Apply database migration 0014."});
+    return R.mapError(err);
+  }
 };

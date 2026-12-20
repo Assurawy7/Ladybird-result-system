@@ -5,7 +5,7 @@ const { query, withTransaction } = require("./_db");
 const throttle = require("./_throttle");
 const NP = require("./_notify-providers");
 const cache = require("./_cache");
-const out=(statusCode,obj)=>({statusCode,headers:{"Content-Type":"application/json","Cache-Control":"no-store"},body:JSON.stringify(obj)});
+const out=(statusCode,obj,headers)=>({statusCode,headers:Object.assign({"Content-Type":"application/json","Cache-Control":"no-store"},headers||{}),body:JSON.stringify(obj)});
 const generic={ok:true,message:"If an active account matches those details and a delivery channel is configured, reset instructions will be sent."};
 const norm=v=>String(v||"").trim().toLowerCase();
 const phoneSql="CASE WHEN length(regexp_replace(COALESCE(u.usr->>'phone',''),'[^0-9]','','g'))=11 AND left(regexp_replace(COALESCE(u.usr->>'phone',''),'[^0-9]','','g'),1)='0' THEN '234'||substring(regexp_replace(COALESCE(u.usr->>'phone',''),'[^0-9]','','g') from 2) ELSE regexp_replace(COALESCE(u.usr->>'phone',''),'[^0-9]','','g') END";
@@ -25,6 +25,7 @@ exports.handler=async event=>{
   try{
    await throttle.ensureTable();const wait=await throttle.lockedSeconds("staff-reset:"+identifier+"|"+ip,4);
    if(wait>0)return out(429,{ok:false,error:"Too many attempts. Please wait before trying again."},{"Retry-After":String(wait)});
+   await throttle.recordFailure("staff-reset:"+identifier+"|"+ip);
   }catch(e){console.error("password reset throttle unavailable",e);}
   try{
    const user=await findUser(query,identifier);

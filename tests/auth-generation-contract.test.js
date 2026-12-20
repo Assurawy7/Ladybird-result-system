@@ -5,7 +5,7 @@ const path = require("path");
 const auth = fs.readFileSync(path.join(__dirname, "../source/03-auth.js"), "utf8");
 const state = fs.readFileSync(path.join(__dirname, "../source/02-state.js"), "utf8");
 
-const login = auth.match(/function tryLogin\(username, password\)\{([\s\S]*?)\n\}/);
+const login = auth.match(/function tryLogin\(username, password(?:, portalType)?\)\{([\s\S]*?)\n\}/);
 assert(login, "login handler must exist");
 assert.match(login[1], /var loginGeneration = _authGeneration/);
 assert.match(login[1], /loginGeneration !== _authGeneration/);

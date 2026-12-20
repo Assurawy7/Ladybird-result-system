@@ -6,7 +6,7 @@ Status: draft operational procedure. This document is not an authorization to ac
 
 - [ ] Slices 5–8 are complete on their final branch heads; every required CI job passes on those exact heads.
 - [ ] Pull requests #8–#11 have been reviewed together as one dependency stack; no branch is merged early.
-- [ ] The full migration set (0008, 0009, 0010 and 0011) has been reviewed for ordering, additive compatibility, checksums, indexes, locks and rollback implications.
+- [ ] The full migration set (0008–0014) has been reviewed for ordering, additive compatibility, checksums, indexes, locks and rollback implications. Migrations 0012–0014 add parent SMS consent/delivery history, staff password-reset codes and verified account-registration requests.
 - [ ] A staging school with a separate disposable database has completed the migrations, application smoke tests, offline replay tests, timetable tests and staff messaging tests.
 - [ ] A fresh encrypted backup has been created for each production school database using an approved secure destination and access policy.
 - [ ] Backup manifests/checksums and archive readability are verified; a restore has been rehearsed against a separately provisioned empty disposable database.
@@ -61,6 +61,9 @@ The currently planned upgrade migrations are:
 2. `0009` — timetable versions, slots and publication rules.
 3. `0010` — staff communications and recipient/delivery records.
 4. `0011` — immutable Design Studio versions and publication pointer.
+5. `0012` — parent SMS consent and delivery history.
+6. `0013` — staff one-time password-reset codes.
+7. `0014` — parent/staff registration requests and admin approval.
 
 The ordered migration runner is responsible for checksums, migration tracking, advisory locking and transaction boundaries. Do not rename or edit an applied migration. Do not skip a pending migration or manually run SQL fragments.
 
