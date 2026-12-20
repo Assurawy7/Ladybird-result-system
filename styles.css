@@ -1617,3 +1617,49 @@ img,svg,video,canvas{max-width:100%}
 .subject-flags{white-space:nowrap;font-variant-numeric:tabular-nums}
 .subject-flags span{display:inline-block;margin-right:7px}
 @media(max-width:560px){.filter-bar select,.filter-bar input{font-size:13px;text-overflow:clip}.subject-flags span{display:block;margin:2px 0}}
+
+
+/* Corrective mobile refinement overrides */
+.btn-primary,
+.login-card .btn-primary,
+button.btn-primary{
+  color:#fff!important;background:#12345A!important;border-color:#12345A!important;
+  box-shadow:0 2px 5px rgba(10,35,65,.18)!important;
+}
+.btn-primary:hover:not(:disabled),
+.login-card .btn-primary:hover:not(:disabled){
+  background:#1A4774!important;border-color:#1A4774!important;filter:none!important;
+}
+.btn-primary:focus-visible{outline:3px solid rgba(201,162,75,.55);outline-offset:2px}
+.btn-primary:active:not(:disabled){background:#0B2745!important}
+.stat-card::before{height:3px!important}
+.login-forgot-link{
+  display:inline-flex!important;align-items:center;justify-content:center;width:auto!important;
+  min-height:0!important;margin:12px auto 0!important;padding:4px 2px!important;
+  border:0!important;border-radius:0!important;background:transparent!important;
+  box-shadow:none!important;color:#315A83!important;font-size:12.5px!important;
+  font-weight:650!important;text-decoration:underline;text-underline-offset:3px;
+}
+.login-forgot-link:hover{color:#102B4B!important;background:transparent!important}
+.table-wrap{position:relative;overscroll-behavior-inline:contain;-webkit-overflow-scrolling:touch}
+@media(max-width:880px){
+  .table-wrap{
+    background:
+      linear-gradient(to right,#fff 0%,rgba(255,255,255,0) 100%) left center/18px 100% no-repeat,
+      linear-gradient(to left,#fff 0%,rgba(255,255,255,0) 100%) right center/22px 100% no-repeat,
+      #fff;
+    background-attachment:local,local,scroll;
+  }
+  .data-table th.numeric,.data-table td.numeric,
+  .data-table th[data-align="numeric"],.data-table td[data-align="numeric"]{
+    text-align:right;font-variant-numeric:tabular-nums;
+  }
+}
+@media(max-width:560px){
+  .tab-bar,.tab-bar-wrap{
+    display:flex;flex-wrap:nowrap!important;max-width:100%;overflow-x:auto;overflow-y:hidden;
+    white-space:nowrap;scrollbar-width:thin;-webkit-overflow-scrolling:touch;
+  }
+  .tab-bar>.tab-btn,.tab-bar-wrap>.tab-btn{flex:0 0 auto;white-space:nowrap}
+  .brand-text .brand-subtitle{white-space:normal;overflow-wrap:anywhere}
+}

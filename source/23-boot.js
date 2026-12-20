@@ -31,7 +31,21 @@ function bootLadybirdApp(){
     var splashSubtitle=splashTitle.toLowerCase().indexOf("ladybird")>-1?"Audu Bako Memorial College":"Secure academic workspace";
     root.innerHTML = '<div class="boot-loading"><div class="boot-brand"><img src="icons/icon-192.png" alt="School crest" decoding="async"/><strong>'+escapeHtml(splashTitle)+'</strong><span>'+escapeHtml(splashSubtitle)+'</span></div><div class="boot-spinner"></div><p>Connecting to the live school database…</p></div>';
   }
-  loadState(function(){ restoreLocalSession(); renderApp(); });
+  loadState(function(){
+    /* Apply the configured school identity once school settings have loaded. */
+    if (root && state && state.school){
+      var splashBrand=root.querySelector(".boot-brand");
+      var splashLogo=splashBrand && splashBrand.querySelector("img");
+      var splashName=splashBrand && splashBrand.querySelector("strong");
+      var splashSub=splashBrand && splashBrand.querySelector("span");
+      if (splashLogo && state.school.logo) splashLogo.src=state.school.logo;
+      if (splashLogo) splashLogo.alt="School crest";
+      if (splashName && state.school.name) splashName.textContent=state.school.name;
+      if (splashSub) splashSub.textContent=schoolBrandSubtitle();
+    }
+    restoreLocalSession();
+    renderApp();
+  });
   if ("serviceWorker" in navigator){
     navigator.serviceWorker.register("service-worker.js").catch(function(){ /* offline install optional */ });
   }

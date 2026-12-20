@@ -124,8 +124,8 @@ function renderShell(){
     '<div class="topbar-left">'+
       '<button class="icon-btn hide-desktop" data-action="toggle-sidebar" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>'+
       '<div class="brand">'+
-        (state.school.logo ? '<img src="'+state.school.logo+'" class="brand-logo" data-pk="logo" decoding="async" alt="School crest"/>' : '<img src="icons/icon-192.png" class="brand-logo" data-pk="logo" decoding="async" alt="Ladybird School crest"/>')+
-        '<div class="brand-text"><strong>'+escapeHtml(state.school.name)+'</strong><span class="brand-subtitle">Audu Bako Memorial College</span></div>'+
+        (state.school.logo ? '<img src="'+state.school.logo+'" class="brand-logo" data-pk="logo" decoding="async" alt="School crest"/>' : '<img src="icons/icon-192.png" class="brand-logo" data-pk="logo" decoding="async" alt="School crest or app icon"/>')+
+        '<div class="brand-text"><strong>'+escapeHtml(state.school.name)+'</strong><span class="brand-subtitle">'+escapeHtml(schoolBrandSubtitle())+'</span></div>'+
       '</div>'+
     '</div>'+
     '<div class="topbar-right">'+
