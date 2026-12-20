@@ -430,6 +430,42 @@ function finishBulkImport(validRows, nums, classArmId, ca){
 }
 
 /* ---------- Student profile / academic history page ---------- */
+function generateParentRegistrationForm(studentId){
+  var user = state.currentUser;
+  var stu = byId(state.students, studentId);
+  if (!stu) { toast("Student record not found.", "error"); return; }
+  assertPermission(canAccessClassArm(user, stu.classArmId), "You cannot access this student's records.");
+  if (!(isWholeSchoolRole(user.role) || isFormTeacherOf(user, stu.classArmId))) {
+    toast("Only Admin and the assigned Form Teacher can generate this form.", "error"); return;
+  }
+  var school = state.school || {};
+  var ca = byId(state.classArms, stu.classArmId);
+  var logo = school.logo ? '<img src="'+school.logo+'" style="width:76px;height:76px;object-fit:contain"/>' : '';
+  var photo = stu.photo ? '<img src="'+stu.photo+'" style="width:112px;height:132px;object-fit:cover;border:1px solid #cbd5e1;border-radius:8px"/>' : '<div style="width:112px;height:132px;border:1px dashed #94a3b8;border-radius:8px;display:grid;place-items:center;color:#64748b">Student Photo</div>';
+  var fields = [
+    ["Student Full Name",stu.name],["Admission Number",stu.admissionNo],["Class / Arm",ca?ca.name:"—"],
+    ["Section",sectionName(stu.sectionId)],["Department",stu.departmentId?departmentName(stu.departmentId):"—"],
+    ["Gender",stu.gender],["Date of Birth",stu.dob],["Religious Studies",stu.religiousTrack||"—"],
+    ["Parent / Guardian Phone",stu.guardianPhone],["Home Address",stu.address]
+  ];
+  var rows = fields.map(function(x){return '<tr><th>'+escapeHtml(x[0])+'</th><td>'+escapeHtml(x[1]||"—")+'</td></tr>';}).join("");
+  var custom = Object.keys(stu.customFields||{}).map(function(id){
+    var def=byId(state.customFieldDefs,id); return def?'<tr><th>'+escapeHtml(def.name)+'</th><td>'+escapeHtml(stu.customFields[id]||"—")+'</td></tr>':"";
+  }).join("");
+  var doc = '<!doctype html><html><head><meta charset="utf-8"><title>Parent Registration Form - '+escapeHtml(stu.name)+'</title><style>'+
+    '@page{size:A4;margin:14mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#17243b;margin:0;font-size:12px}.head{display:flex;align-items:center;gap:16px;border-bottom:3px solid #c39a45;padding-bottom:12px}.head h1{margin:0;color:#142b4a;font-size:21px}.muted{color:#64748b;margin:5px 0}.title{text-align:center;margin:18px 0 12px;color:#142b4a;font-size:17px;text-transform:uppercase;letter-spacing:.7px}.student{display:flex;justify-content:space-between;gap:18px;margin:12px 0}table{width:100%;border-collapse:collapse}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left}th{width:34%;background:#f1f5f9;color:#243b5a}.section{font-weight:bold;color:#142b4a;margin:16px 0 7px;border-bottom:1px solid #c39a45;padding-bottom:5px}.declaration{line-height:1.65;margin-top:14px}.signatures{display:grid;grid-template-columns:1fr 1fr;gap:35px;margin-top:42px}.signatures div{border-top:1px solid #334155;padding-top:7px;text-align:center}.foot{margin-top:20px;border-top:1px solid #cbd5e1;padding-top:7px;color:#64748b;font-size:10px}@media print{button{display:none}}</style></head><body>'+
+    '<div class="head">'+logo+'<div><h1>'+escapeHtml(school.name||"School Name")+'</h1><p class="muted">'+escapeHtml(school.motto||"")+'</p><p class="muted">'+escapeHtml(school.address||"")+'</p><p class="muted">'+escapeHtml(school.phone||"")+(school.email?" · "+escapeHtml(school.email):"")+'</p></div></div>'+
+    '<h2 class="title">Student Registration & Parent Information Form</h2><div class="student"><div style="flex:1"><div class="section">Student Details</div><table>'+rows+custom+'</table></div>'+photo+'</div>'+
+    '<div class="section">Parent / Guardian Confirmation</div><p class="declaration">I confirm that the information supplied above is correct and complete. I agree to provide the school with updated contact details and to support the student in complying with the school rules, attendance requirements and academic expectations.</p>'+
+    '<table><tr><th>Parent / Guardian Full Name</th><td style="height:34px"></td></tr><tr><th>Relationship to Student</th><td></td></tr><tr><th>Alternative Phone Number</th><td></td></tr><tr><th>Parent Email (optional)</th><td></td></tr></table>'+
+    '<div class="signatures"><div>Parent / Guardian Signature & Date</div><div>School Official / Form Teacher & Date</div></div>'+
+    '<div class="foot">'+escapeHtml(school.website||"")+' · Generated from the school student management system.</div>'+
+    '<script>window.addEventListener("load",function(){setTimeout(function(){window.focus();window.print();},400)});<\\/script></body></html>';
+  var win = window.open("", "_blank");
+  if (!win) { toast("Allow pop-ups to generate the printable form.", "error"); return; }
+  win.document.open(); win.document.write(doc); win.document.close();
+}
+
 function renderStudentProfile(){
   var user = state.currentUser;
   var stu = byId(state.students, (state.viewParams||{}).studentId);
@@ -467,6 +503,7 @@ function renderStudentProfile(){
     '</div>'+
     (canEdit ? '<button class="btn btn-primary" onclick="openStudentForm(\''+stu.id+'\')">Edit Profile</button>' : '')+
     (canEdit ? '<button class="btn btn-ghost" style="color:#8E2A3B" onclick="deleteStudent(\''+stu.id+'\')">Delete Student</button>' : '')+
+    ((isWholeSchoolRole(user.role) || canEdit) ? '<button class="btn btn-secondary" onclick="generateParentRegistrationForm(\\''+stu.id+'\\')">Parent Registration Form · PDF</button>' : '')+
   '</div>'+
   (missing.length ? '<div class="banner banner-warn">Profile incomplete — missing: '+missing.join(", ")+'</div>' : '')+
   '<div class="grid-2">'+
