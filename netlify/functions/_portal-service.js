@@ -60,7 +60,7 @@ function createPortalService(store, deps) {
 
   const needManager = (actor) => { if (!actor || MANAGERS.indexOf(actor.role) === -1) throw forbidden(); };
   const audit = (t, actor, action, subject, details) => t.audit({ actorId: actor.id, actorRole: actor.role, category: "PARENT_PORTAL", action, subject: subject || null, details: details || {} });
-  const publicAccount = (a) => ({ id: a.id, name: a.displayName, username: a.username, email: a.email, phone: a.phone, active: a.active, mustChangePassword: !!a.mustChangePassword });
+  const publicAccount = (a) => ({ id: a.id, name: a.displayName, username: a.username, email: a.email, phone: a.phone, smsOptIn: !!a.smsOptIn, active: a.active, mustChangePassword: !!a.mustChangePassword });
 
   /* ============================== staff side ============================== */
   async function createParent(actor, input) {
@@ -79,7 +79,7 @@ function createPortalService(store, deps) {
       if (!username) username = phone ? phone.replace(/\D/g, "") : email.split("@")[0].replace(/[^a-z0-9._-]/g, "");
       if (await t.findAccount(username) || (phone && await t.findAccount(phone)) || (email && await t.findAccount(email))) throw conflict("A parent account with that username, phone or email already exists. Open it and link the child instead.", "DUP_ACCOUNT");
       const temp = randomText(10);
-      const acc = await t.insertAccount({ id: newId("pa"), accountType: "PARENT", username, email, phone, passwordHash: await hash(temp), displayName: name, createdBy: actor.id, mustChangePassword: true });
+      const acc = await t.insertAccount({ id: newId("pa"), accountType: "PARENT", username, email, phone, passwordHash: await hash(temp), displayName: name, createdBy: actor.id, mustChangePassword: true, smsOptIn: !!input.smsOptIn });
       for (const sid of ids) await t.upsertLink({ accountId: acc.id, studentId: sid, relationship: clean(input.relationship, 40) || "Guardian", active: true, verifiedBy: actor.id });
       await audit(t, actor, "PARENT_CREATED", acc.id, { name, children: ids.length });
       return { account: publicAccount(acc), temporaryPassword: temp, username };
@@ -144,7 +144,10 @@ function createPortalService(store, deps) {
     const title = clean(input.title, 120), body = clean(input.body, 2000);
     if (!title || !body) throw bad("Write a title and a message.");
     if (["PARENTS", "CLASS"].indexOf(input.audience) === -1) throw bad("Choose who should receive it.");
-    return store.tx(async (t) => {
+    const sendSms = input.sendSms === true;
+    if (sendSms && ANNOUNCERS.indexOf(actor.role) === -1) throw forbidden("Only school leadership can send paid parent SMS messages.");
+    if (sendSms && (!deps.smsConfigured || !deps.smsConfigured())) throw bad("Parent SMS is not configured for this school. Configure Termii SMS credentials first.", "CHANNEL_NOT_CONFIGURED");
+    const created = await store.tx(async (t) => {
       const refs = await t.refs();
       let studentIds = null;
       if (input.audience === "CLASS") {
@@ -155,8 +158,35 @@ function createPortalService(store, deps) {
       } else if (ANNOUNCERS.indexOf(actor.role) === -1) throw forbidden("Only the Principal or an Administrator can message all parents.");
       const a = await t.insertAnnouncement({ id: newId("ann"), title, body, audience: input.audience, classArmId: input.audience === "CLASS" ? input.classArmId : null, createdBy: actor.id, createdByName: actor.name || "" });
       const notified = await t.notifyParents({ studentIds, kind: "ANNOUNCEMENT", title, body: body.slice(0, 200), refId: a.id });
-      await audit(t, actor, "ANNOUNCEMENT_POSTED", a.id, { audience: input.audience, notified });
-      return { announcement: a, notified };
+      await audit(t, actor, "ANNOUNCEMENT_POSTED", a.id, { audience: input.audience, notified, smsRequested: sendSms });
+      return { announcement: a, notified, studentIds };
+    });
+    if (!sendSms) return { announcement: created.announcement, notified: created.notified };
+    const recipients = await store.read((t) => t.listSmsRecipients(created.studentIds));
+    let sent=0, failed=0;
+    for (let i=0; i<recipients.length; i+=5) {
+      await Promise.all(recipients.slice(i,i+5).map(async (r) => {
+        let status="FAILED", providerReference=null, failureReason=null;
+        try {
+          if (!deps.sendSms) throw new Error("SMS provider is unavailable.");
+          const response=await deps.sendSms({to:r.phone,subject:title,text:body});
+          status="SENT"; providerReference=response.providerReference;
+        } catch(e) { failureReason=String(e&&e.message||"SMS delivery failed").replace(/\\s+/g," ").slice(0,180); }
+        await store.tx((t)=>t.recordParentSmsDelivery({id:newId("psms"),announcementId:created.announcement.id,accountId:r.accountId,phone:r.phone,status,providerReference,failureReason}));
+        if(status==="SENT")sent++;else failed++;
+      }));
+    }
+    return { announcement: created.announcement, notified: created.notified, sms: { eligible:recipients.length, sent, failed } };
+  }
+
+  async function setSmsConsent(actor, input) {
+    needManager(actor);
+    return store.tx(async (t) => {
+      const acc=await t.getAccount(clean(input.accountId,100));
+      if(!acc||acc.accountType!=="PARENT")throw notFound("Parent account not found.");
+      await t.setSmsConsent(acc.id,!!input.smsOptIn);
+      await audit(t,actor,input.smsOptIn?"PARENT_SMS_OPT_IN":"PARENT_SMS_OPT_OUT",acc.id,{});
+      return {ok:true,smsOptIn:!!input.smsOptIn};
     });
   }
 
@@ -296,7 +326,7 @@ function createPortalService(store, deps) {
   }
 
   return { publicInfo, createParent, linkStudent, unlinkStudent, setAccountActive, issueResetCode, listParents, postAnnouncement,
-           login, authenticate, logout, changePassword, resetWithCode, children, results, reportCard, fees, receipt, attendance, timetable, announcements, notifications, markRead };
+           login, authenticate, logout, changePassword, resetWithCode, children, results, reportCard, fees, receipt, attendance, timetable, announcements, notifications, markRead, setSmsConsent };
 }
 
 module.exports = { createPortalService, passwordProblem, SESSION_DAYS };

@@ -13,8 +13,9 @@ const store = () => _store || (_store = createPortalPgStore());
 function portal() {
   if (_portal) return _portal;
   const { hashPassword, verifyPassword } = require("./_auth");
+  const NP = require("./_notify-providers");
   const rc = require("./_reportcard-vm");
-  return (_portal = createPortalService(store(), { hash: hashPassword, compare: verifyPassword, published: rc.published, reportCardHtml: rc.reportCardHtml }));
+  return (_portal = createPortalService(store(), { hash: hashPassword, compare: verifyPassword, published: rc.published, reportCardHtml: rc.reportCardHtml, smsConfigured: () => NP.configured().SMS, sendSms: (message) => NP.deliver("SMS", message) }));
 }
 const attendance = () => _attendance || (_attendance = createAttendanceService(store()));
 

@@ -12,7 +12,7 @@ const R = require("./_portal-runtime");
 const GET = { parents: (s, a, q) => s.listParents(a, { search: q.search }) };
 const POST = {
   "parent-create": (s, a, b) => s.createParent(a, b), "parent-link": (s, a, b) => s.linkStudent(a, b), "parent-unlink": (s, a, b) => s.unlinkStudent(a, b),
-  "parent-active": (s, a, b) => s.setAccountActive(a, b), "parent-reset-code": (s, a, b) => s.issueResetCode(a, b), "announcement-post": (s, a, b) => s.postAnnouncement(a, b),
+  "parent-active": (s, a, b) => s.setAccountActive(a, b), "parent-reset-code": (s, a, b) => s.issueResetCode(a, b), "parent-sms-consent": (s, a, b) => s.setSmsConsent(a, b), "announcement-post": (s, a, b) => s.postAnnouncement(a, b),
 };
 exports.handler = async (event) => {
   try {
