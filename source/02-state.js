@@ -470,6 +470,7 @@ function refreshFullStateAfterLogin(authedUser, expectedGeneration){
       var keepView = state ? state.view : "dashboard";
       var keepParams = state ? state.viewParams : {};
       state = incoming;
+      if (typeof ensureBuiltInLuxuryTemplates === "function" && ensureBuiltInLuxuryTemplates(state)) scheduleSave();
       state.currentUser = authedUser;
       state.view = keepView;
       state.viewParams = keepParams;
