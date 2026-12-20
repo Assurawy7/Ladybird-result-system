@@ -16,6 +16,12 @@ function selectLoginPortal(portal){
   LOGIN_PORTAL = portal==="STAFF" ? "STAFF" : "ADMIN";
   renderApp();
 }
+function loginSchoolSubtitle(){
+  var school=state&&state.school||{};
+  var name=String(school.name||"").toLowerCase();
+  return name.indexOf("ladybird")>-1 ? "Audu Bako Memorial College" : String(school.motto||"");
+}
+
 function renderLoginView(){
   var showDemo = !!(state.publicInfo && state.publicInfo.demo);
   var selected = LOGIN_PORTAL || "ADMIN";
@@ -33,7 +39,7 @@ function renderLoginView(){
   '<div class="login-screen"><div class="login-card">'+
     '<div class="login-brand">'+
       (state.school.logo ? '<img src="'+state.school.logo+'" class="login-logo" data-pk="logo" decoding="async" alt="School crest"/>' : '<img src="icons/icon-192.png" class="login-logo" data-pk="logo" decoding="async" alt="School crest or app icon"/>')+
-      '<h1>'+escapeHtml(state.school.name)+'</h1><p class="login-school-subtitle">'+escapeHtml(schoolLoginSubtitle())+'</p>'+
+      '<h1>'+escapeHtml(state.school.name)+'</h1><p class="login-school-subtitle">'+escapeHtml(loginSchoolSubtitle())+'</p>'+
     '</div>'+
     '<div class="login-portal-choices">'+cards+'</div>'+
     '<form id="login-form">'+
