@@ -28,6 +28,7 @@ async function request(input,ip){
 }
 async function list(actor){
  admin(actor);
+ await query("UPDATE account_registration_requests SET status='PENDING',reviewed_by=NULL,reviewed_at=NULL WHERE status='PROCESSING' AND reviewed_at<NOW()-INTERVAL '10 minutes'");
  const r=await query("SELECT id,account_type,full_name,phone,email,admission_no,child_name,relationship,status,created_at FROM account_registration_requests WHERE status='PENDING' ORDER BY created_at ASC LIMIT 200");
  return {requests:r.rows.map(x=>({id:x.id,accountType:x.account_type,fullName:x.full_name,phone:x.phone,email:x.email,admissionNo:x.admission_no,childName:x.child_name,relationship:x.relationship,status:x.status,createdAt:x.created_at}))};
 }
@@ -35,25 +36,33 @@ async function review(actor,input,portal){
  admin(actor);
  const id=clean(input.id,100),decision=String(input.decision||"").toUpperCase();
  if(!id||!["APPROVE","REJECT"].includes(decision))throw fail(400,"Choose a registration request and an action.");
- const r=await query("SELECT * FROM account_registration_requests WHERE id=$1 AND status='PENDING'",[id]);
- if(!r.rows.length)throw fail(404,"Pending registration request not found.");
- const req=r.rows[0];
  if(decision==="REJECT"){
-  await query("UPDATE account_registration_requests SET status='REJECTED',reviewed_by=$2,reviewed_at=NOW() WHERE id=$1 AND status='PENDING'",[id,actor.id]);
+  const rejected=await query("UPDATE account_registration_requests SET status='REJECTED',reviewed_by=$2,reviewed_at=NOW() WHERE id=$1 AND status='PENDING' RETURNING id",[id,actor.id]);
+  if(!rejected.rows.length)throw fail(409,"This request has already been reviewed.","REQUEST_ALREADY_REVIEWED");
   return {status:"REJECTED"};
  }
- if(req.account_type==="PARENT"){
-  const sr=await query("SELECT state->'students' AS students FROM school_state WHERE id=1");
-  const students=sr.rows[0]&&Array.isArray(sr.rows[0].students)?sr.rows[0].students:[];
-  const child=students.find(s=>String(s.admissionNo||"").trim().toLowerCase()===String(req.admission_no||"").trim().toLowerCase()&&String(s.name||"").trim().toLowerCase()===String(req.child_name||"").trim().toLowerCase());
-  if(!child)throw fail(422,"The child details do not match an existing student. Verify the admission number and full name before approval.","CHILD_NOT_VERIFIED");
-  const created=await portal.createParent(actor,{name:req.full_name,phone:req.phone||"",email:req.email||"",relationship:req.relationship||"Guardian",studentIds:[child.id]});
-  await query("UPDATE account_registration_requests SET status='APPROVED',reviewed_by=$2,reviewed_at=NOW() WHERE id=$1 AND status='PENDING'",[id,actor.id]);
-  return {status:"APPROVED",accountType:"PARENT",name:created.account.name,username:created.username,temporaryPassword:created.temporaryPassword};
+ const claimed=await query("UPDATE account_registration_requests SET status='PROCESSING',reviewed_by=$2,reviewed_at=NOW() WHERE id=$1 AND status='PENDING' RETURNING *",[id,actor.id]);
+ if(!claimed.rows.length)throw fail(409,"This request is already being reviewed or has been completed.","REQUEST_ALREADY_REVIEWED");
+ const req=claimed.rows[0];
+ try {
+  if(req.account_type==="PARENT"){
+   const sr=await query("SELECT state->'students' AS students FROM school_state WHERE id=1");
+   const students=sr.rows[0]&&Array.isArray(sr.rows[0].students)?sr.rows[0].students:[];
+   const child=students.find(s=>String(s.admissionNo||"").trim().toLowerCase()===String(req.admission_no||"").trim().toLowerCase()&&String(s.name||"").trim().toLowerCase()===String(req.child_name||"").trim().toLowerCase());
+   if(!child)throw fail(422,"The child details do not match an existing student. Verify the admission number and full name before approval.","CHILD_NOT_VERIFIED");
+   const created=await portal.createParent(actor,{name:req.full_name,phone:req.phone||"",email:req.email||"",relationship:req.relationship||"Guardian",studentIds:[child.id]});
+   const done=await query("UPDATE account_registration_requests SET status='APPROVED',reviewed_at=NOW() WHERE id=$1 AND status='PROCESSING' AND reviewed_by=$2 RETURNING id",[id,actor.id]);
+   if(!done.rows.length)throw fail(409,"The registration request changed while it was being approved.","REQUEST_ALREADY_REVIEWED");
+   return {status:"APPROVED",accountType:"PARENT",name:created.account.name,username:created.username,temporaryPassword:created.temporaryPassword};
+  }
+ } catch(e) {
+  await query("UPDATE account_registration_requests SET status='PENDING',reviewed_by=NULL,reviewed_at=NULL WHERE id=$1 AND status='PROCESSING' AND reviewed_by=$2",[id,actor.id]);
+  throw e;
  }
  const temporaryPassword=crypto.randomBytes(9).toString("base64url")+"A7";
  const passwordHash=await hashPassword(temporaryPassword);
- const created=await withTransaction(async c=>{
+ let created;
+ try { created=await withTransaction(async c=>{
   const sr=await c.query("SELECT state,revision FROM school_state WHERE id=1 FOR UPDATE");
   if(!sr.rows.length)throw fail(503,"School data is not initialized.");
   const state=sr.rows[0].state||{},users=Array.isArray(state.users)?state.users:[];
@@ -66,9 +75,13 @@ async function review(actor,input,portal){
   users.push(user);state.users=users;
   await c.query("UPDATE school_state SET state=$1::jsonb,revision=revision+1,updated_at=NOW(),updated_by=$2 WHERE id=1",[JSON.stringify(state),actor.name||actor.id]);
   await c.query("INSERT INTO audit_events(actor_id,actor_role,category,action,subject,details) VALUES($1,$2,'ACCOUNTS','STAFF_REGISTRATION_APPROVED',$3,$4::jsonb)",[actor.id,actor.role,user.id,JSON.stringify({username,requestId:id})]);
-  await c.query("UPDATE account_registration_requests SET status='APPROVED',reviewed_by=$2,reviewed_at=NOW() WHERE id=$1 AND status='PENDING'",[id,actor.id]);
+  const reviewed=await c.query("UPDATE account_registration_requests SET status='APPROVED',reviewed_at=NOW() WHERE id=$1 AND status='PROCESSING' AND reviewed_by=$2 RETURNING id",[id,actor.id]);
+  if(!reviewed.rows.length)throw fail(409,"The registration request changed while it was being approved.","REQUEST_ALREADY_REVIEWED");
   return {username,name:user.name};
- });
+ }); } catch(e) {
+  await query("UPDATE account_registration_requests SET status='PENDING',reviewed_by=NULL,reviewed_at=NULL WHERE id=$1 AND status='PROCESSING' AND reviewed_by=$2",[id,actor.id]);
+  throw e;
+ }
  cache.clear();
  return {status:"APPROVED",accountType:"STAFF",name:created.name,username:created.username,temporaryPassword};
 }

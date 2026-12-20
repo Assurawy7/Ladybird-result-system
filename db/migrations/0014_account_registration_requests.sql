@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS account_registration_requests (
   child_name TEXT NULL,
   relationship TEXT NOT NULL DEFAULT 'Guardian',
   request_ip_hash TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','APPROVED','REJECTED')),
+  status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','PROCESSING','APPROVED','REJECTED')),
   reviewed_by TEXT NULL,
   reviewed_at TIMESTAMPTZ NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
