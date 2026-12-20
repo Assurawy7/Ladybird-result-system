@@ -503,7 +503,7 @@ function renderStudentProfile(){
     '</div>'+
     (canEdit ? '<button class="btn btn-primary" onclick="openStudentForm(\''+stu.id+'\')">Edit Profile</button>' : '')+
     (canEdit ? '<button class="btn btn-ghost" style="color:#8E2A3B" onclick="deleteStudent(\''+stu.id+'\')">Delete Student</button>' : '')+
-    ((isWholeSchoolRole(user.role) || canEdit) ? '<button class="btn btn-secondary" onclick="generateParentRegistrationForm(\\''+stu.id+'\\')">Parent Registration Form · PDF</button>' : '')+
+    ((isWholeSchoolRole(user.role) || canEdit) ? '<button class="btn btn-secondary" onclick="generateParentRegistrationForm(\''+stu.id+'\')">Parent Registration Form · PDF</button>' : '')+
   '</div>'+
   (missing.length ? '<div class="banner banner-warn">Profile incomplete — missing: '+missing.join(", ")+'</div>' : '')+
   '<div class="grid-2">'+
