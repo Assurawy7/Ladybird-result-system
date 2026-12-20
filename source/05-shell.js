@@ -117,8 +117,6 @@ function renderShell(){
     '</div>'+
     '<div class="topbar-right">'+
       '<button class="sync-status-chip" id="sync-status-chip" data-action="sync-retry" type="button" aria-live="polite" title="Offline synchronization status" style="display:none">Sync status</button>'+
-      '<select class="pill-select hide-mobile" data-action="change-session">'+sessionOptions+'</select>'+
-      '<select class="pill-select hide-mobile" data-action="change-term">'+termOptions+'</select>'+
       '<div class="user-menu">'+
         '<button class="user-chip" data-action="toggle-user-menu">'+
           '<span class="avatar-sm">'+escapeHtml(user.name.split(" ").map(function(w){return w[0];}).slice(0,2).join(""))+'</span>'+
@@ -133,13 +131,6 @@ function renderShell(){
       '</div>'+
     '</div>'+
   '</header>'+
-  '<div class="mobile-term-bar">'+
-    '<label class="mobile-term-label" for="mobile-session-select">Academic Period</label>'+
-    '<div class="mobile-term-controls">'+
-      '<select id="mobile-session-select" class="pill-select mobile-term-select" data-action="change-session" aria-label="Academic session">'+sessionOptions+'</select>'+
-      '<select id="mobile-term-select" class="pill-select mobile-term-select" data-action="change-term" aria-label="Academic term">'+termOptions+'</select>'+
-    '</div>'+
-  '</div>'+
   '<div class="app-body">'+
     '<nav class="sidebar" id="sidebar">'+navHtml+'</nav>'+
     '<main class="content" id="view-content"></main>'+
