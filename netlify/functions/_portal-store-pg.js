@@ -117,7 +117,7 @@ function makeT(q, opts) {
       await q("INSERT INTO parent_sms_deliveries(id,announcement_id,account_id,phone_snapshot,status,provider_reference,failure_reason) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (announcement_id,account_id) DO UPDATE SET status=EXCLUDED.status,provider_reference=EXCLUDED.provider_reference,failure_reason=EXCLUDED.failure_reason,updated_at=NOW()",
         [d.id,d.announcementId,d.accountId,d.phone,d.status,d.providerReference||null,d.failureReason||null]);
     },
-    listAccounts: (type) => many("SELECT " + ACC + " FROM portal_accounts WHERE account_type = $1 ORDER BY display_name", [type], mAcc),
+    listAccounts: async (type) => many("SELECT " + await accountFields() + " FROM portal_accounts WHERE account_type = $1 ORDER BY display_name", [type], mAcc),
     async upsertLink(l) {
       await q("INSERT INTO guardian_students (account_id, student_id, relationship, active, verified_by, verified_at) VALUES ($1,$2,$3,$4,$5, NOW()) " +
         "ON CONFLICT (account_id, student_id) DO UPDATE SET active = EXCLUDED.active, relationship = CASE WHEN $6::boolean THEN guardian_students.relationship ELSE EXCLUDED.relationship END, verified_by = EXCLUDED.verified_by, verified_at = NOW()",
