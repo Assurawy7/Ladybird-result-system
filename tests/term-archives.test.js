@@ -1,7 +1,7 @@
 "use strict";
 const assert = require("assert");
 const { _internals } = require("../netlify/functions/term-archives");
-const { termStateSlice, archiveClassSummary, sliceSnapshotForClass, stableStringify } = _internals;
+const { termStateSlice, archiveClassSummary, sliceSnapshotForClass, stableStringify, mergeArchivedAcademicState } = _internals;
 
 const sessionId = "session-a", termId = "term-1";
 const state = {
@@ -63,5 +63,28 @@ assert.deepStrictEqual(archiveClassSummary(snapshot), [
   {id:"class-b",name:"Class B",students:1}
 ]);
 assert.strictEqual(stableStringify({b:2,a:1}), stableStringify({a:1,b:2}));
+
+
+const restoredState = mergeArchivedAcademicState({
+  sessions: [{id:"session-new",name:"2026/2027"}],
+  terms: [{id:"term-new",sessionId:"session-new",name:"First Term"}],
+  students: [{id:"stu1",name:"A current"}],
+  scores: [{id:"new-score"}],
+  attendance: {}
+}, {
+  session: {id:"session-a",name:"2025/2026"},
+  term: {id:"term-1",sessionId:"session-a",name:"Third Term"},
+  referenceData: {students:[{id:"stu1",name:"A archived"},{id:"stu2",name:"B"}]},
+  academic: {
+    scores:[{id:"old-score",studentId:"stu2",termId:"term-1"}],
+    teacherAssignments:[{id:"assignment-old"}],
+    attendance:{"stu2_session-a_term-1":{present:90}}
+  }
+});
+assert.deepStrictEqual(restoredState.scores.map(x=>x.id), ["new-score","old-score"]);
+assert.deepStrictEqual(restoredState.students.map(x=>x.id), ["stu1","stu2"]);
+assert.strictEqual(restoredState.students[0].name, "A current");
+assert.strictEqual(restoredState.attendance["stu2_session-a_term-1"].present, 90);
+assert.strictEqual(restoredState.terms.some(x=>x.id==="term-1"), true);
 
 console.log("Term archive slice and class filtering tests passed.");
