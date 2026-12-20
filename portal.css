@@ -138,3 +138,33 @@
   #portal .p-stats{grid-template-columns:repeat(2,minmax(0,1fr));}
   #portal .p-stat:last-child:nth-child(odd){grid-column:1 / -1;}
 }
+
+
+/* LADYBIRD PARENT PORTAL MOTION — local CSS only. */
+#portal .p-login{
+  animation:lb-parent-login-in 480ms cubic-bezier(.2,.75,.25,1) both;
+}
+@keyframes lb-parent-login-in{
+  from{opacity:0;transform:translateY(14px)}
+  to{opacity:1;transform:translateY(0)}
+}
+#portal .p-card{
+  transition:transform 220ms cubic-bezier(.2,.75,.25,1),box-shadow 220ms,border-color 220ms;
+}
+#portal .p-kid,#portal .p-tabs button,#portal .p-btn,#portal .p-btn-sm{
+  transition:transform 160ms ease,background-color 180ms,border-color 180ms,box-shadow 180ms,color 180ms;
+}
+#portal .p-kid:active,#portal .p-btn:active,#portal .p-btn-sm:active{transform:scale(.985)}
+#portal .p-kid.on{
+  border-color:#C6A04A;
+  background:linear-gradient(135deg,#FFFDF7,#F8F1DE);
+  box-shadow:0 0 0 2px rgba(198,160,74,.12);
+}
+#portal .p-tabs button.on{color:#0B7658}
+@media(hover:hover) and (pointer:fine){
+  #portal .p-card:hover{transform:translateY(-2px);box-shadow:0 9px 24px rgba(18,43,75,.09)}
+}
+@media(prefers-reduced-motion:reduce){
+  #portal .p-login{animation:none!important}
+  #portal .p-card,#portal .p-kid,#portal .p-tabs button,#portal .p-btn,#portal .p-btn-sm{transition:none!important}
+}
