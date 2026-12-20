@@ -20,7 +20,15 @@ const throttle = require("./_throttle");
 
 const USER_LIMIT = 8;
 const IP_LIMIT = 40;
-const BAD_LOGIN = "Incorrect username or password.";
+const BAD_LOGIN = "Incorrect username, phone, email or password.";
+const PORTAL_ROLES = {
+  ADMIN: ["SUPER_ADMIN", "ADMIN", "PRINCIPAL", "ACADEMIC_SUPERVISOR"],
+  STAFF: ["TEACHER", "ACCOUNTANT", "PROPRIETOR"]
+};
+function portalRoleAllowed(user, portalType) {
+  const roles = PORTAL_ROLES[String(portalType || "STAFF").toUpperCase()];
+  return !!user && !!roles && roles.includes(user.role);
+}
 
 let dummyHash = null;
 function getDummyHash() {
@@ -41,9 +49,11 @@ exports.handler = async (event) => {
   try { body = JSON.parse(event.body || "{}"); }
   catch (e) { return json(400, { ok: false, error: "Invalid JSON" }); }
 
-  const username = String(body.username || "").trim().toLowerCase();
+  const username = String(body.identifier || body.username || "").trim().toLowerCase();
+  const portalType = String(body.portalType || "STAFF").trim().toUpperCase();
+  if (!PORTAL_ROLES[portalType]) return json(400, { ok: false, error: "Choose a valid portal." });
   const password = String(body.password || "");
-  if (!username || !password) return json(400, { ok: false, error: "Username and password are required." });
+  if (!username || !password) return json(400, { ok: false, error: "Enter your username, phone number or email and password." });
 
   const ip = getClientIp(event);
   const userKey = "u:" + username + "|" + ip;
@@ -73,10 +83,13 @@ exports.handler = async (event) => {
   try {
     const res = await query(
       "SELECT u.usr FROM school_state, jsonb_array_elements(COALESCE(school_state.state->'users', '[]'::jsonb)) AS u(usr) " +
-      "WHERE school_state.id = 1 AND lower(u.usr->>'username') = $1 AND (u.usr->>'active')::boolean IS TRUE LIMIT 1",
+      "WHERE school_state.id = 1 AND (lower(COALESCE(u.usr->>'username', '')) = $1 " +
+      "OR lower(COALESCE(u.usr->>'email', '')) = $1 " +
+      "OR (regexp_replace(COALESCE(u.usr->>'phone', ''), '[^0-9]', '', 'g') = regexp_replace($1, '[^0-9]', '', 'g') AND regexp_replace($1, '[^0-9]', '', 'g') <> '')) " +
+      "AND (u.usr->>'active')::boolean IS TRUE LIMIT 2",
       [username]
     );
-    user = res.rows[0] ? res.rows[0].usr : null;
+    user = res.rows.length === 1 ? res.rows[0].usr : null;
   } catch (err) {
     console.error("auth-login DB error", err);
     return json(500, { ok: false, error: "Could not reach the database." });
@@ -84,7 +97,7 @@ exports.handler = async (event) => {
 
   // ---- 3. Check the password (always do the same amount of work) ----
   const ok = await verifyPassword(password, user ? user.passwordHash : getDummyHash());
-  if (!user || !ok) {
+  if (!user || !ok || !portalRoleAllowed(user, portalType)) {
     try { await throttle.recordFailure(userKey); await throttle.recordFailure(ipKey); }
     catch (err) { console.error("login throttle record failed", err); }
     return json(401, { ok: false, error: BAD_LOGIN });
@@ -99,3 +112,5 @@ exports.handler = async (event) => {
     { "Set-Cookie": sessionCookieHeader(token, expiresAt) }
   );
 };
+
+exports._internals = { portalRoleAllowed, PORTAL_ROLES };

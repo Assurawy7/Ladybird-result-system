@@ -12,7 +12,7 @@ var FEES_ROLES = {
   invoice: ["SUPER_ADMIN","ADMIN","ACCOUNTANT"],
   money:   ["SUPER_ADMIN","ACCOUNTANT"],
   approve: ["SUPER_ADMIN","ADMIN"],
-  voidInv: ["SUPER_ADMIN"],
+  voidInv: ["SUPER_ADMIN","ADMIN"],
   read:    ["SUPER_ADMIN","ADMIN","ACCOUNTANT"],
   report:  ["SUPER_ADMIN","ADMIN","ACCOUNTANT","PROPRIETOR"]
 };

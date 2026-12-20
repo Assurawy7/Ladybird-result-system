@@ -33,11 +33,11 @@ function currentUser(){ return state.currentUser; }
 /* tryLogin() is now async (returns a Promise) because it has to ask the
    server. Callers (see bindLoginEvents() in source/06-login.js) already
    handle this as a Promise. */
-function tryLogin(username, password){
+function tryLogin(username, password, portalType){
   // Every login attempt owns the auth generation it started under. Logout or
   // a newer login invalidates it, including while state/media requests are in flight.
   var loginGeneration = _authGeneration;
-  return apiLogin(username, password).then(function(res){
+  return apiLogin(username, password, portalType).then(function(res){
     if (loginGeneration !== _authGeneration){
       return { ok:false, error:"This login attempt was cancelled. Please sign in again." };
     }

@@ -48,7 +48,7 @@ const R = {
   INVOICE: ["SUPER_ADMIN", "ADMIN", "ACCOUNTANT"],         // generate invoices
   MONEY: ["SUPER_ADMIN", "ACCOUNTANT"],                    // record / reverse payments, request adjustments
   APPROVE: ["SUPER_ADMIN", "ADMIN"],                       // approve / reject adjustments
-  VOID: ["SUPER_ADMIN"],
+  VOID: ["SUPER_ADMIN", "ADMIN"],
   READ: ["SUPER_ADMIN", "ADMIN", "ACCOUNTANT"],            // invoices, payments, receipts
   REPORT: ["SUPER_ADMIN", "ADMIN", "ACCOUNTANT", "PROPRIETOR"],   // Proprietor: reports only
 };

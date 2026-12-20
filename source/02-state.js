@@ -59,8 +59,8 @@ function apiCall(path, options){
     });
 }
 
-function apiLogin(username, password){
-  return apiCall("/auth-login", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ username:username, password:password }) });
+function apiLogin(identifier, password, portalType){
+  return apiCall("/auth-login", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ identifier:identifier, password:password, portalType:portalType || "STAFF" }) });
 }
 function apiLogout(){
   return apiCall("/auth-logout", { method:"POST" });
