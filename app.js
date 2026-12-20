@@ -2272,8 +2272,6 @@ function renderShell(){
     '</div>'+
     '<div class="topbar-right">'+
       '<button class="sync-status-chip" id="sync-status-chip" data-action="sync-retry" type="button" aria-live="polite" title="Offline synchronization status" style="display:none">Sync status</button>'+
-      '<select class="pill-select hide-mobile" data-action="change-session">'+sessionOptions+'</select>'+
-      '<select class="pill-select hide-mobile" data-action="change-term">'+termOptions+'</select>'+
       '<div class="user-menu">'+
         '<button class="user-chip" data-action="toggle-user-menu">'+
           '<span class="avatar-sm">'+escapeHtml(user.name.split(" ").map(function(w){return w[0];}).slice(0,2).join(""))+'</span>'+
@@ -2288,13 +2286,6 @@ function renderShell(){
       '</div>'+
     '</div>'+
   '</header>'+
-  '<div class="mobile-term-bar">'+
-    '<label class="mobile-term-label" for="mobile-session-select">Academic Period</label>'+
-    '<div class="mobile-term-controls">'+
-      '<select id="mobile-session-select" class="pill-select mobile-term-select" data-action="change-session" aria-label="Academic session">'+sessionOptions+'</select>'+
-      '<select id="mobile-term-select" class="pill-select mobile-term-select" data-action="change-term" aria-label="Academic term">'+termOptions+'</select>'+
-    '</div>'+
-  '</div>'+
   '<div class="app-body">'+
     '<nav class="sidebar" id="sidebar">'+navHtml+'</nav>'+
     '<main class="content" id="view-content"></main>'+
@@ -2517,9 +2508,21 @@ function statCard(label, value, tone){
 
 function renderDashboard(){
   var user = state.currentUser;
-  if (isWholeSchoolRole(user.role)) return renderAdminDashboard();
-  if (user.role === "PROPRIETOR" || user.role === "ACCOUNTANT") return renderOversightDashboard();
-  return renderTeacherDashboard();
+  var dashboard = isWholeSchoolRole(user.role) ? renderAdminDashboard()
+    : (user.role === "PROPRIETOR" || user.role === "ACCOUNTANT") ? renderOversightDashboard()
+    : renderTeacherDashboard();
+  var sessionOptions = state.sessions.map(function(s){
+    return '<option value="'+s.id+'"'+(s.id===state.currentSessionId?' selected':'')+'>'+escapeHtml(s.name)+'</option>';
+  }).join("");
+  var termOptions = state.terms.filter(function(t){return t.sessionId===state.currentSessionId;}).map(function(t){
+    return '<option value="'+t.id+'"'+(t.id===state.currentTermId?' selected':'')+'>'+escapeHtml(t.name)+'</option>';
+  }).join("");
+  return '<section class="dashboard-period-panel" aria-label="Academic period">'+
+    '<div class="dashboard-period-heading">Academic Period</div>'+
+    '<div class="dashboard-period-controls">'+
+      '<label><span>Academic year</span><select class="pill-select" data-action="change-session" aria-label="Academic year">'+sessionOptions+'</select></label>'+
+      '<label><span>Term</span><select class="pill-select" data-action="change-term" aria-label="Academic term">'+termOptions+'</select></label>'+
+    '</div></section>'+dashboard;
 }
 
 /* Proprietor / Accountant landing page (counts only; richer dashboards arrive with the dashboard module). */
