@@ -122,7 +122,7 @@ function parDoCreate(){
   if (!phone && !email){ msg.textContent = "Enter a phone number or an email address."; return; }
   if (!PAR.pick.length){ msg.textContent = "Choose at least one child."; return; }
   el("pc-go").disabled = true;
-  parPost({ action:"parent-create", name: name, phone: phone, email: email, smsOptIn: !!el("pc-sms").checked, relationship: el("pc-rel").value, studentIds: PAR.pick }).then(function(res){
+  parPost({ action:"parent-create", name: name, phone: phone, email: email, smsOptIn: !!(el("pc-sms") && el("pc-sms").checked), relationship: el("pc-rel").value, studentIds: PAR.pick }).then(function(res){
     if (!res.ok){ el("pc-go").disabled = false; msg.textContent = res.error || "Could not create the account."; return; }
     PAR.list = null;
     parSecretModal("Account created", res.account.name, [["Username", res.username], ["Temporary password", res.temporaryPassword]],
