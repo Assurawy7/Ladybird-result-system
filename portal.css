@@ -123,3 +123,18 @@
 @media(prefers-reduced-motion:reduce){
   .p-btn{transition:none;}
 }
+
+/* Accessibility and small-screen finishing touches — visual only. */
+#portal :where(button,a,input,select,textarea,[tabindex]):focus-visible{
+  outline:3px solid rgba(43,114,184,.28);
+  outline-offset:3px;
+}
+#portal .p-in{font-size:16px;}
+#portal .p-btn:disabled,
+#portal .p-btn-sm:disabled{opacity:.58;cursor:not-allowed;}
+#portal .p-row{min-width:0;overflow-wrap:anywhere;}
+#portal .p-amt{overflow-wrap:normal;}
+@media(max-width:380px){
+  #portal .p-stats{grid-template-columns:repeat(2,minmax(0,1fr));}
+  #portal .p-stat:last-child:nth-child(odd){grid-column:1 / -1;}
+}
