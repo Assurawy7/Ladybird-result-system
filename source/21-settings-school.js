@@ -52,12 +52,14 @@ function renderSessionsSettings(){
     var termCount = state.terms.filter(function(t){return t.sessionId===s.id;}).length;
     return '<tr><td>'+escapeHtml(s.name)+'</td><td>'+termCount+' term(s)</td>'+
       '<td><span class="status-badge status-'+(s.active?'active':'inactive')+'">'+(s.active?'Active':'Inactive')+'</span></td>'+
-      '<td class="actions-cell"><button class="btn btn-sm btn-ghost" onclick="renameEntity(\'sessions\',\''+s.id+'\')">Rename</button></td></tr>';
+      '<td class="actions-cell"><button class="btn btn-sm btn-ghost" onclick="renameEntity(\'sessions\',\''+s.id+'\')">Rename</button>'+
+      '<button class="btn btn-sm btn-ghost" style="color:#8E2A3B" onclick="deleteAcademicSession(\''+s.id+'\')">Delete</button></td></tr>';
   }).join("");
   var termRows = state.terms.filter(function(t){return t.sessionId===state.currentSessionId;}).sort(function(a,b){return a.order-b.order;}).map(function(t){
     return '<tr><td>'+escapeHtml(t.name)+'</td><td>'+t.order+'</td>'+
       '<td><input type="date" class="field-input field-input-sm" value="'+(t.nextTermStartDate||'')+'" onchange="updateTermStartDate(\''+t.id+'\',this.value)"/></td>'+
-      '<td class="actions-cell"><button class="btn btn-sm btn-ghost" onclick="renameEntity(\'terms\',\''+t.id+'\')">Rename</button></td></tr>';
+      '<td class="actions-cell"><button class="btn btn-sm btn-ghost" onclick="renameEntity(\'terms\',\''+t.id+'\')">Rename</button>'+
+      '<button class="btn btn-sm btn-ghost" style="color:#8E2A3B" onclick="deleteAcademicTerm(\''+t.id+'\')">Delete</button></td></tr>';
   }).join("");
   return '<div class="grid-2">'+
     '<div class="card"><div class="card-header"><h3>Academic Sessions</h3></div>'+
@@ -71,6 +73,33 @@ function renderSessionsSettings(){
     '</div>'+
   '</div>' + renderTermArchivesPanel();
 }
+
+function deleteAcademicSession(sessionId){
+  var session = byId(state.sessions, sessionId); if (!session) return;
+  if (sessionId === state.currentSessionId){ toast("Switch to another academic session before deleting this one.", "error"); return; }
+  if (state.terms.some(function(t){return t.sessionId===sessionId;})){ toast("This session still contains terms. Delete or preserve those terms first.", "error"); return; }
+  if (!window.confirm("Delete academic session "+session.name+"? This cannot be undone.")) return;
+  state.sessions = state.sessions.filter(function(x){return x.id!==sessionId;});
+  addAudit(state, "Academic session deleted", session.name);
+  scheduleSave(); renderApp();
+}
+function deleteAcademicTerm(termId){
+  var term = byId(state.terms, termId); if (!term) return;
+  if (termId === state.currentTermId){ toast("The currently selected term cannot be deleted.", "error"); return; }
+  var hasRows = ["scores","teacherAssignments"].some(function(key){
+    return (state[key]||[]).some(function(x){return x.termId===termId;});
+  });
+  var hasMaps = ["subjectProgress","classSubjectStatus","classApproval","studentComments","domainScores","attendance"].some(function(key){
+    return Object.keys(state[key]||{}).some(function(k){return k.indexOf(termId)>-1;});
+  });
+  var archived = (typeof _termArchiveRows!=="undefined" && _termArchiveRows.some(function(x){return x.term_id===termId || x.termId===termId;}));
+  if (hasRows || hasMaps || archived){ toast("This term has academic or archived history. Keep it for records; do not delete it.", "error"); return; }
+  if (!window.confirm("Delete "+term.name+"? This cannot be undone.")) return;
+  state.terms = state.terms.filter(function(x){return x.id!==termId;});
+  addAudit(state, "Academic term deleted", term.name);
+  scheduleSave(); renderApp();
+}
+
 function addSession(){
   var name = el("new-session-name").value.trim();
   if (!name){ toast("Enter a session name.", "error"); return; }
