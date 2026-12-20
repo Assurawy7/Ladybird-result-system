@@ -460,7 +460,7 @@ function generateParentRegistrationForm(studentId){
     '<table><tr><th>Parent / Guardian Full Name</th><td style="height:34px"></td></tr><tr><th>Relationship to Student</th><td></td></tr><tr><th>Alternative Phone Number</th><td></td></tr><tr><th>Parent Email (optional)</th><td></td></tr></table>'+
     '<div class="signatures"><div>Parent / Guardian Signature & Date</div><div>School Official / Form Teacher & Date</div></div>'+
     '<div class="foot">'+escapeHtml(school.website||"")+' · Generated from the school student management system.</div>'+
-    '<script>window.addEventListener("load",function(){setTimeout(function(){window.focus();window.print();},400)});<\\/script></body></html>';
+    '<script>window.addEventListener("load",function(){setTimeout(function(){window.focus();window.print();},400)});</script></body></html>';
   var win = window.open("", "_blank");
   if (!win) { toast("Allow pop-ups to generate the printable form.", "error"); return; }
   win.document.open(); win.document.write(doc); win.document.close();
