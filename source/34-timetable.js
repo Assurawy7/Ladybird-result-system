@@ -63,10 +63,16 @@ function renderTimetableManager(){
 function timetableOptions(items, label){
   return (items||[]).map(function(x){return '<option value="'+escapeHtml(x.id)+'">'+escapeHtml(x.name||x.fullName||x.username||x.id)+'</option>';}).join('');
 }
+var _ttDragRow=null;
+function renumberTimetableGroup(day,classId){var root=document.getElementById("tt-editor-rows");if(!root)return;var n=1;Array.prototype.forEach.call(root.querySelectorAll(".tt-editor-row"),function(row){var d=row.querySelector('[data-tt="day"]').value,c=row.querySelector('[data-tt="class"]').value;if(d===day&&c===classId)row.querySelector('[data-tt="period"]').value=n++;});}
 function addTimetableEditorRow(initial){
   var root=document.getElementById("tt-editor-rows");if(!root)return;
-  var row=document.createElement("div");row.className="tt-editor-row card";
-  row.innerHTML='<div class="form-grid">'+
+  var row=document.createElement("div");row.className="tt-editor-row card";row.draggable=true;row.setAttribute("aria-label","Timetable period. Drag to reorder within the same day and class.");
+  row.addEventListener("dragstart",function(e){_ttDragRow=row;row.classList.add("tt-dragging");if(e.dataTransfer){e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain","timetable-period");}});
+  row.addEventListener("dragend",function(){row.classList.remove("tt-dragging");_ttDragRow=null;});
+  row.addEventListener("dragover",function(e){if(_ttDragRow&&_ttDragRow!==row)e.preventDefault();});
+  row.addEventListener("drop",function(e){if(!_ttDragRow||_ttDragRow===row)return;e.preventDefault();var dayA=_ttDragRow.querySelector('[data-tt="day"]').value,dayB=row.querySelector('[data-tt="day"]').value,classA=_ttDragRow.querySelector('[data-tt="class"]').value,classB=row.querySelector('[data-tt="class"]').value;if(dayA!==dayB||classA!==classB){toast("Drag periods within the same day and class. Change the day or class using the fields.","warn");return;}var rect=row.getBoundingClientRect(),after=e.clientY>rect.top+rect.height/2,root=row.parentNode;root.insertBefore(_ttDragRow,after?row.nextSibling:row);renumberTimetableGroup(dayA,classA);});
+  row.innerHTML='<div class="tt-drag-handle" title="Drag to reorder" aria-hidden="true">⠿ Drag to reorder</div><div class="form-grid">'+
     '<label>Day<select data-tt="day"><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="7">Sunday</option></select></label>'+
     '<label>Period<input data-tt="period" type="number" min="1" max="20" value="1"></label>'+
     '<label>Start<input data-tt="start" type="time" value="08:00"></label>'+

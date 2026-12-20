@@ -9,14 +9,21 @@
 <link rel="icon" href="icons/icon-192.png"/>
 <link rel="apple-touch-icon" href="icons/icon-192.png"/>
 <link rel="stylesheet" href="styles.css"/>
-<!-- Backend is now Netlify Functions + Neon PostgreSQL (see netlify/functions/
-     and source/02-state.js) - no client SDK needed, app.js talks to
-     same-origin /.netlify/functions/* endpoints via fetch(). -->
+<link rel="stylesheet" href="portal.css"/>
 </head>
 <body>
   <div id="app-root"></div>
+  <div id="portal"></div>
+  <div id="p-viewer"><div class="bar"><button id="p-close">&larr; Back</button><span id="p-viewer-title"></span><button id="p-print">Print / Save as PDF</button></div><div class="body" id="p-viewer-body"></div></div>
   <div id="modal-root" class="modal-root"></div>
   <div id="print-area"></div>
-  <script src="app.js"></script>
+  <script>
+    (function(){
+      var parentMode = new URLSearchParams(window.location.search).get("portal") === "parent";
+      function load(src, next){ var s=document.createElement("script");s.src=src;s.onload=next||null;document.body.appendChild(s); }
+      if(parentMode){document.body.classList.add("parent-portal-mode");load("portal-fit.js",function(){load("portal.js");});}
+      else load("app.js");
+    })();
+  </script>
 </body>
 </html>
