@@ -159,8 +159,15 @@ exports.handler = async (event) => {
       if (!isUnseeded) {
         let archivedTerms = [];
         try {
-          const ar = await client.query("SELECT session_id, term_id FROM term_archives WHERE status='COMPLETE'");
+          const ar = await client.query("SELECT session_id, term_id, id FROM term_archives WHERE status='COMPLETE'");
           archivedTerms = ar.rows;
+          try {
+            const restored = await client.query("SELECT archive_id FROM term_archive_restores");
+            const restoredIds = new Set(restored.rows.map((x) => x.archive_id));
+            archivedTerms = archivedTerms.filter((x) => !restoredIds.has(x.id));
+          } catch (restoreLookupError) {
+            if (restoreLookupError.code !== "42P01") throw restoreLookupError;
+          }
         } catch (archiveLookupError) {
           if (archiveLookupError.code !== "42P01") throw archiveLookupError;
         }
