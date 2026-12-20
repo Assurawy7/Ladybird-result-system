@@ -7057,6 +7057,7 @@ function parOpenCreate(){
     '<div><label class="field-label">Relationship</label><select class="field-input" id="pc-rel">'+feesOptions([["Mother","Mother"],["Father","Father"],["Guardian","Guardian"],["Other","Other"]],"Guardian")+'</select></div>'+
     '<div><label class="field-label">Phone number</label><input class="field-input" id="pc-phone" inputmode="tel" placeholder="e.g. 08031234567"/></div>'+
     '<div><label class="field-label">Email (optional)</label><input class="field-input" id="pc-email" type="email"/></div></div>'+
+    '<label class="form-check"><input type="checkbox" id="pc-sms"/> Parent has agreed to receive school SMS messages on this number</label>'+
     '<p class="muted">The phone number becomes the parent\'s username (or the email, if there is no phone).</p>'+
     '<label class="field-label">Children *</label>'+parPickerHtml()+'<p class="muted" id="pc-msg" style="color:#8E2A3B"></p></div>'+
     '<div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal()">Cancel</button><button class="btn btn-primary" id="pc-go" onclick="parDoCreate()">Create account</button></div>', { wide:true });
@@ -7068,7 +7069,7 @@ function parDoCreate(){
   if (!phone && !email){ msg.textContent = "Enter a phone number or an email address."; return; }
   if (!PAR.pick.length){ msg.textContent = "Choose at least one child."; return; }
   el("pc-go").disabled = true;
-  parPost({ action:"parent-create", name: name, phone: phone, email: email, relationship: el("pc-rel").value, studentIds: PAR.pick }).then(function(res){
+  parPost({ action:"parent-create", name: name, phone: phone, email: email, smsOptIn: !!el("pc-sms").checked, relationship: el("pc-rel").value, studentIds: PAR.pick }).then(function(res){
     if (!res.ok){ el("pc-go").disabled = false; msg.textContent = res.error || "Could not create the account."; return; }
     PAR.list = null;
     parSecretModal("Account created", res.account.name, [["Username", res.username], ["Temporary password", res.temporaryPassword]],
@@ -7089,6 +7090,7 @@ function parOpen(id){
   PAR.openId = id;
   openModal('<div class="modal-header"><h3>'+escapeHtml(p.name)+'</h3><button class="icon-btn" onclick="closeModal()">'+ICONS("x")+'</button></div>'+
     '<div class="modal-body"><p class="muted">'+escapeHtml(p.username||"")+(p.phone?' &middot; '+escapeHtml(p.phone):'')+(p.email?' &middot; '+escapeHtml(p.email):'')+' &middot; <span class="status-badge '+(p.active?'status-active':'status-inactive')+'">'+(p.active?'Active':'Off')+'</span></p>'+
+    '<p class="muted">SMS notifications: <b>'+(p.smsOptIn?'Opted in':'Not opted in')+'</b></p><button class="btn btn-sm btn-secondary" onclick="parSetSmsConsent(\''+escapeHtml(p.id)+'\','+(!p.smsOptIn)+')">'+(p.smsOptIn?'Disable SMS':'Enable SMS with parent consent')+'</button>'+
     '<h4 class="fees-h">Children</h4>'+(p.children.length ? p.children.map(function(c){ return '<div class="par-child"><span>'+escapeHtml(c.name)+' <span class="muted">'+escapeHtml(c.relationship||"")+'</span></span><button class="btn btn-sm btn-ghost" style="color:#8E2A3B" onclick="parUnlink(\''+escapeHtml(p.id)+'\',\''+escapeHtml(c.studentId)+'\')">Remove</button></div>'; }).join("") : '<p class="muted">No children linked.</p>')+
     '<h4 class="fees-h">Link another child</h4>'+parPickerHtmlSingle()+
     '<p class="muted" id="po-msg" style="color:#8E2A3B"></p></div>'+
@@ -7110,6 +7112,10 @@ function parUnlink(accountId, studentId){
   parPost({ action:"parent-unlink", accountId: accountId, studentId: studentId }).then(function(res){
     if (res.ok){ toast("Child removed from this parent. They can no longer see that child.", "success"); PAR.list = null; closeModal(); renderApp(); } else feesFail(res);
   });
+}
+function parSetSmsConsent(accountId, smsOptIn){
+  if(!window.confirm(smsOptIn?"Confirm that this parent has agreed to receive SMS messages?":"Disable SMS messages for this parent?"))return;
+  parPost({action:"parent-sms-consent",accountId:accountId,smsOptIn:!!smsOptIn}).then(function(r){if(r.ok){PAR.list=null;closeModal();renderApp();toast(smsOptIn?"SMS consent enabled.":"SMS consent disabled.");}else feesFail(r);});
 }
 function parSetActive(accountId, active){
   parPost({ action:"parent-active", accountId: accountId, active: active }).then(function(res){
@@ -7136,7 +7142,8 @@ function renderParAnnounce(){
     '<label class="field-label">Title *</label><input class="field-input" id="an-title" maxlength="120" placeholder="e.g. Resumption date"/>'+
     '<label class="field-label">Message *</label><textarea class="field-input" id="an-body" rows="5" maxlength="2000" placeholder="Write your message to parents"></textarea>'+
     '<p class="muted" id="an-msg" style="color:#8E2A3B"></p><button class="btn btn-primary" id="an-go" onclick="parSendAnnouncement()">Send announcement</button>'+
-    '<p class="muted" style="margin-top:10px">Parents see it in their portal and get an alert. Delivery by SMS, email and WhatsApp is not part of this version.</p></div>';
+    (whole ? '<label class="form-check"><input type="checkbox" id="an-sms"/> Also send SMS to parents who have opted in (Termii charges may apply)</label>' : '')+
+    '<p class="muted" style="margin-top:10px">Parents receive an in-portal alert. SMS goes only to parents who have opted in and have a valid phone number.</p></div>';
 }
 function parAudChanged(){ el("an-class-wrap").style.display = el("an-aud").value === "CLASS" ? "block" : "none"; }
 function parSendAnnouncement(){
@@ -7144,9 +7151,9 @@ function parSendAnnouncement(){
   if (!title || !body){ msg.textContent = "Write a title and a message."; return; }
   if (aud === "CLASS" && !el("an-class").value){ msg.textContent = "Choose a class."; return; }
   el("an-go").disabled = true;
-  parPost({ action:"announcement-post", audience: aud, classArmId: aud === "CLASS" ? el("an-class").value : undefined, title: title, body: body }).then(function(res){
+  parPost({ action:"announcement-post", audience: aud, classArmId: aud === "CLASS" ? el("an-class").value : undefined, title: title, body: body, sendSms: !!(el("an-sms")&&el("an-sms").checked) }).then(function(res){
     el("an-go").disabled = false;
-    if (res.ok){ el("an-title").value = ""; el("an-body").value = ""; msg.textContent = ""; toast("Sent. " + res.notified + " parent account(s) were alerted.", "success"); }
+    if (res.ok){ el("an-title").value = ""; el("an-body").value = ""; if(el("an-sms"))el("an-sms").checked=false; msg.textContent = ""; var sm=res.sms?(" SMS: "+res.sms.sent+" sent, "+res.sms.failed+" failed."):""; toast("Sent. " + res.notified + " parent account(s) were alerted."+sm, res.sms&&res.sms.failed?"warn":"success"); }
     else msg.textContent = res.error || "Could not send the announcement.";
   });
 }
