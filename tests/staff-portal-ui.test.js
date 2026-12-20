@@ -111,7 +111,7 @@ const kids = full.students.filter((s) => s.classArmId === armId && ["Active", "R
   t("T21 creating without a child is stopped on the device", /at least one child/.test(ctx.__els["pc-msg"].textContent) && posts("portal-admin").length === 0);
   run("PAR.pick = [" + JSON.stringify(kids[0].id) + ", " + JSON.stringify(kids[1].id) + "]; parDoCreate()"); await tick();
   const pwMatch = /<span>Temporary password<\/span><code>([^<]+)<\/code>/.exec(ctx.__modal || "");
-  t("T22 the account is created and the temporary password is shown ONCE, in a large box, with the portal address", !!pwMatch && pwMatch[1].length === 10 && /08031112222/.test(ctx.__modal) && /portal\.html/.test(ctx.__modal) && /shown only once/.test(ctx.__modal));
+  t("T22 the account is created and the temporary password is shown ONCE, in a large box, with the portal address", !!pwMatch && pwMatch[1].length === 10 && /08031112222/.test(ctx.__modal) && /\?portal=parent/.test(ctx.__modal) && /shown only once/.test(ctx.__modal));
   run("PAR.list = null; renderParList()"); await tick(); html = run("renderParList()");
   t("T23 the list now shows the parent, both children, and Active", /Mrs Bello/.test(html) && /Hostile/.test(html) && /status-active/.test(html) && !/<img src=x onerror/.test(html) && !new RegExp(pwMatch[1]).test(html), "the password must never appear in the list");
   const pid = (await store.read((x) => x.listAccounts("PARENT")))[0].id;
