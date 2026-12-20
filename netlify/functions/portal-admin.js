@@ -8,11 +8,12 @@
 "use strict";
 const { getAuthedUserLight } = require("./_auth");
 const R = require("./_portal-runtime");
+const Reg = require("./_account-registration");
 
-const GET = { parents: (s, a, q) => s.listParents(a, { search: q.search }) };
+const GET = { parents: (s, a, q) => s.listParents(a, { search: q.search }), "registration-requests": (s, a) => Reg.list(a) };
 const POST = {
   "parent-create": (s, a, b) => s.createParent(a, b), "parent-link": (s, a, b) => s.linkStudent(a, b), "parent-unlink": (s, a, b) => s.unlinkStudent(a, b),
-  "parent-active": (s, a, b) => s.setAccountActive(a, b), "parent-reset-code": (s, a, b) => s.issueResetCode(a, b), "parent-sms-consent": (s, a, b) => s.setSmsConsent(a, b), "announcement-post": (s, a, b) => s.postAnnouncement(a, b),
+  "parent-active": (s, a, b) => s.setAccountActive(a, b), "parent-reset-code": (s, a, b) => s.issueResetCode(a, b), "parent-sms-consent": (s, a, b) => s.setSmsConsent(a, b), "registration-review": (s, a, b) => Reg.review(a, b, s), "announcement-post": (s, a, b) => s.postAnnouncement(a, b),
 };
 exports.handler = async (event) => {
   try {
