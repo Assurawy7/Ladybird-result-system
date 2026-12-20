@@ -8,9 +8,21 @@ function statCard(label, value, tone){
 
 function renderDashboard(){
   var user = state.currentUser;
-  if (isWholeSchoolRole(user.role)) return renderAdminDashboard();
-  if (user.role === "PROPRIETOR" || user.role === "ACCOUNTANT") return renderOversightDashboard();
-  return renderTeacherDashboard();
+  var dashboard = isWholeSchoolRole(user.role) ? renderAdminDashboard()
+    : (user.role === "PROPRIETOR" || user.role === "ACCOUNTANT") ? renderOversightDashboard()
+    : renderTeacherDashboard();
+  var sessionOptions = state.sessions.map(function(s){
+    return '<option value="'+s.id+'"'+(s.id===state.currentSessionId?' selected':'')+'>'+escapeHtml(s.name)+'</option>';
+  }).join("");
+  var termOptions = state.terms.filter(function(t){return t.sessionId===state.currentSessionId;}).map(function(t){
+    return '<option value="'+t.id+'"'+(t.id===state.currentTermId?' selected':'')+'>'+escapeHtml(t.name)+'</option>';
+  }).join("");
+  return '<section class="dashboard-period-panel" aria-label="Academic period">'+
+    '<div class="dashboard-period-heading">Academic Period</div>'+
+    '<div class="dashboard-period-controls">'+
+      '<label><span>Academic year</span><select class="pill-select" data-action="change-session" aria-label="Academic year">'+sessionOptions+'</select></label>'+
+      '<label><span>Term</span><select class="pill-select" data-action="change-term" aria-label="Academic term">'+termOptions+'</select></label>'+
+    '</div></section>'+dashboard;
 }
 
 /* Proprietor / Accountant landing page (counts only; richer dashboards arrive with the dashboard module). */
