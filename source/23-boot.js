@@ -26,7 +26,11 @@ function triggerInstall(){
    when parsing has already completed; otherwise wait for the event. */
 function bootLadybirdApp(){
   var root = el("app-root");
-  if (root) root.innerHTML = '<div class="boot-loading"><div class="boot-brand"><img src="icons/icon-192.png" alt="Ladybird School crest" decoding="async"/><strong>Ladybird School</strong><span>Audu Bako Memorial College</span></div><div class="boot-spinner"></div><p>Connecting to the live school database…</p></div>';
+  if (root){
+    var splashTitle=String(document.title||"").toLowerCase().indexOf("ladybird")>-1?"Ladybird School":String(document.title||"School Portal").split(" - ")[0];
+    var splashSubtitle=splashTitle.toLowerCase().indexOf("ladybird")>-1?"Audu Bako Memorial College":"Secure academic workspace";
+    root.innerHTML = '<div class="boot-loading"><div class="boot-brand"><img src="icons/icon-192.png" alt="School crest" decoding="async"/><strong>'+escapeHtml(splashTitle)+'</strong><span>'+escapeHtml(splashSubtitle)+'</span></div><div class="boot-spinner"></div><p>Connecting to the live school database…</p></div>';
+  }
   loadState(function(){ restoreLocalSession(); renderApp(); });
   if ("serviceWorker" in navigator){
     navigator.serviceWorker.register("service-worker.js").catch(function(){ /* offline install optional */ });

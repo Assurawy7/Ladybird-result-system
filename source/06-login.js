@@ -33,7 +33,7 @@ function renderLoginView(){
   '<div class="login-screen"><div class="login-card">'+
     '<div class="login-brand">'+
       (state.school.logo ? '<img src="'+state.school.logo+'" class="login-logo" data-pk="logo" decoding="async" alt="School crest"/>' : '<img src="icons/icon-192.png" class="login-logo" data-pk="logo" decoding="async" alt="Ladybird School crest"/>')+
-      '<h1>'+escapeHtml(state.school.name)+'</h1><p class="login-school-subtitle">Audu Bako Memorial College</p>'+
+      '<h1>'+escapeHtml(state.school.name)+'</h1><p class="login-school-subtitle">'+escapeHtml(schoolLoginSubtitle())+'</p>'+
     '</div>'+
     '<div class="login-portal-choices">'+cards+'</div>'+
     '<form id="login-form">'+

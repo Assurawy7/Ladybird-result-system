@@ -71,6 +71,15 @@ function ICONS(name){
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="icon">'+(paths[name]||'')+'</svg>';
 }
 
+function schoolBrandSubtitle(){
+  var name=String(state&&state.school&&state.school.name||"").toLowerCase();
+  return name.indexOf("ladybird")>-1 ? "Audu Bako Memorial College" : "Result Management";
+}
+function schoolLoginSubtitle(){
+  var name=String(state&&state.school&&state.school.name||"").toLowerCase();
+  return name.indexOf("ladybird")>-1 ? "Audu Bako Memorial College" : String(state&&state.school&&state.school.motto||"");
+}
+
 function renderApp(){
   try { if (state && state.school && state.school.name) document.title = state.school.name + " - Results"; } catch (e) { /* title is cosmetic */ }
   if (typeof applyLadybirdDesign === "function" && state && state.school) applyLadybirdDesign(state.school.designTokens);
