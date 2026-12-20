@@ -109,7 +109,7 @@ function renderStudentsView(){
     '<select onchange="updateStudentFilter(\'filterSection\', this.value)">'+sectionOptions+'</select>'+
     '<select onchange="updateStudentFilter(\'filterClass\', this.value)">'+classOptions+'</select>'+
     '<select onchange="updateStudentFilter(\'filterStatus\', this.value)">'+'<option value="">All Statuses</option>'+statusOptions+'</select>'+
-    '<select onchange="updateStudentFilter(\'filterReli\', this.value)"><option value="">All Religious Studies</option><option value="CRK"'+(filterReli==="CRK"?' selected':'')+'>CRK students only</option><option value="ISLAMIC"'+(filterReli==="ISLAMIC"?' selected':'')+'>Islamic Studies students only</option></select>'+
+    '<select onchange="updateStudentFilter(\'filterReli\', this.value)"><option value="">All Religion Groups</option><option value="CRK"'+(filterReli==="CRK"?' selected':'')+'>CRK students only</option><option value="ISLAMIC"'+(filterReli==="ISLAMIC"?' selected':'')+'>Islamic Studies students only</option></select>'+
     '<input type="search" placeholder="Search name or admission no." value="'+escapeHtml(search)+'" oninput="updateStudentFilter(\'search\', this.value)"/>'+
   '</div>'+
   '<div class="card">'+

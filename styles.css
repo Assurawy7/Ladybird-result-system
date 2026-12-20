@@ -1610,3 +1610,10 @@ img,svg,video,canvas{max-width:100%}
 @media(max-width:560px){.topbar{min-height:62px}.brand{max-width:calc(100vw - 128px);gap:7px}.brand-logo{width:34px!important;height:34px!important}.brand-text strong{font-size:12px;max-width:100%}.brand-text .brand-subtitle{font-size:8.5px}.user-chip{min-width:40px;min-height:40px}.avatar-sm{width:32px!important;height:32px!important;min-width:32px;flex-basis:32px}.stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.stat-grid>.stat-card:nth-child(7){grid-column:span 2}.table-wrap{margin-left:0!important;margin-right:0!important;max-width:100%;border-radius:12px}.data-table{min-width:660px}.tab-bar-wrap{margin-left:0!important;margin-right:0!important;border-radius:13px}.login-screen{padding:16px 12px 0;display:flex;flex-direction:column;justify-content:center}.login-card{padding:24px 18px 22px}.login-footer{margin-top:auto}.login-portal-card{min-width:0;gap:10px}.login-portal-card>span:nth-child(2){min-width:0}.login-portal-card small{white-space:normal;line-height:1.35}.boot-loading{min-height:100svh}}
 @media(max-width:360px){.brand{max-width:calc(100vw - 112px)}.brand-text .brand-subtitle{display:none}.mobile-nav .mnav-item{font-size:9px}.login-card{padding-inline:14px}.login-portal-mark{width:38px;height:38px;min-width:38px}}
 @media(prefers-reduced-motion:reduce){.boot-brand{animation:none!important}}
+
+/* Mobile labels and multi-tab controls retain their complete readable text. */
+.tab-bar{display:flex;flex-wrap:nowrap;max-width:100%;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+.tab-bar>button,.tab-bar>.tab-btn{flex:0 0 auto;white-space:nowrap}
+.subject-flags{white-space:nowrap;font-variant-numeric:tabular-nums}
+.subject-flags span{display:inline-block;margin-right:7px}
+@media(max-width:560px){.filter-bar select,.filter-bar input{font-size:13px;text-overflow:clip}.subject-flags span{display:block;margin:2px 0}}
