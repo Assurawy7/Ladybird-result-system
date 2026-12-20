@@ -54,11 +54,25 @@
       '<label class="p-l">Username, phone number or email</label><input class="p-in" id="l-id" autocomplete="username" autocapitalize="none" inputmode="email"/>' +
       '<label class="p-l">Password</label><input class="p-in" id="l-pw" type="password" autocomplete="current-password"/>' +
       '<div class="p-err ' + (good ? "p-ok" : "") + '" id="l-err">' + esc(msg || "") + '</div><button class="p-btn" id="l-go">Sign in</button>' +
-      '<button class="p-link" id="l-forgot">I forgot my password</button><p class="p-note">New here? The school gives you a username and a temporary password.</p></div></div>');
+      '<button class="p-link" id="l-forgot">I forgot my password</button><button class="p-link" id="l-create">Create parent account</button><p class="p-note">New parent accounts are verified by the school before access is granted.</p></div></div>');
     document.getElementById("l-forgot").onclick = function () { loginScreen("reset"); };
+    document.getElementById("l-create").onclick = registrationScreen;
     function go() { var b = document.getElementById("l-go"); b.disabled = true;
       auth("login", { identifier: val("l-id"), password: val("l-pw") }).then(function (r) { b.disabled = false; if (r.ok) { S.account = r.account; boot(); } else document.getElementById("l-err").textContent = r.error || "Could not sign in."; }); }
     document.getElementById("l-go").onclick = go; document.getElementById("l-pw").onkeydown = function (e) { if (e.key === "Enter") go(); };
+  }
+  function registrationScreen(msg) {
+    shell('<div class="p-login"><h1>'+esc(S.school.name||"Parent Portal")+'</h1><div class="sub">Request a verified parent account</div><div class="p-card" style="margin:0">'+
+      '<label class="p-l">Parent / guardian full name *</label><input class="p-in" id="reg-name"/>'+
+      '<label class="p-l">Phone number</label><input class="p-in" id="reg-phone" inputmode="tel"/>'+
+      '<label class="p-l">Email address</label><input class="p-in" id="reg-email" type="email"/>'+
+      '<label class="p-l">Child full name *</label><input class="p-in" id="reg-child"/>'+
+      '<label class="p-l">Child admission number *</label><input class="p-in" id="reg-admission"/>'+
+      '<label class="p-l">Relationship</label><select class="p-in" id="reg-rel"><option>Mother</option><option>Father</option><option selected>Guardian</option><option>Other</option></select>'+
+      '<div class="p-err" id="reg-error">'+esc(msg||"")+'</div><button class="p-btn" id="reg-go">Submit registration request</button><button class="p-link" id="reg-back">Back to sign in</button>'+
+      '<p class="p-note">The school will verify your child’s details before activating access. This form does not reveal student records.</p></div></div>');
+    document.getElementById("reg-back").onclick=function(){loginScreen();};
+    document.getElementById("reg-go").onclick=function(){var b=this;b.disabled=true;fetch(API+"account-registration",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({accountType:"PARENT",fullName:val("reg-name"),phone:val("reg-phone"),email:val("reg-email"),childName:val("reg-child"),admissionNo:val("reg-admission"),relationship:val("reg-rel")})}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not submit request.");return j;});}).then(function(j){shell('<div class="p-login"><div class="p-card"><h2>Request received</h2><p>'+esc(j.message||"The school office will review your request.")+'</p><button class="p-btn" id="reg-done">Back to sign in</button></div></div>');document.getElementById("reg-done").onclick=function(){loginScreen();};}).catch(function(e){document.getElementById("reg-error").textContent=e.message;b.disabled=false;});};
   }
   function val(id) { return document.getElementById(id).value; }
 

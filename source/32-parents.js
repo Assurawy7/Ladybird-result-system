@@ -6,7 +6,7 @@
    Passwords and codes are shown ONCE, here, and are never stored or shown again.
    ========================================================================== */
 
-var PAR = { tab:"parents", list:null, search:"", loading:false, pick:[], pickClass:"" };
+var PAR = { tab:"parents", list:null, requests:null, requestsLoading:false, search:"", loading:false, pick:[], pickClass:"" };
 
 function parGet(action, params){
   var q = "?action=" + encodeURIComponent(action);
@@ -19,18 +19,46 @@ function parCanAnnounce(){
   var u = state.currentUser;
   return ["SUPER_ADMIN","ADMIN","PRINCIPAL"].indexOf(u.role) > -1 || (u.role === "TEACHER" && myFormClassArmIds(u.id).length > 0);
 }
-function parPortalUrl(){ return location.origin + "/portal.html"; }
+function parPortalUrl(){ return location.origin + "/?portal=parent"; }
 
 function renderParentsView(){
   var user = state.currentUser;
   assertPermission(parCanManage() || parCanAnnounce(), "You do not have access to parents and announcements.");
   if (!parCanManage()) PAR.tab = "announce";
-  var tabs = (parCanManage() ? [["parents","Parent accounts"]] : []).concat([["announce","Announcements"]]);
+  var tabs = (parCanManage() ? [["parents","Parent accounts"],["requests","Registration requests"]] : []).concat([["announce","Announcements"]]);
   var tabHtml = tabs.map(function(t){ return '<button class="tab-btn'+(PAR.tab===t[0]?' active':'')+'" onclick="parSwitchTab(\''+t[0]+'\')">'+t[1]+'</button>'; }).join("");
   return '<div class="page-header"><h2>Parents &amp; Announcements</h2><p>Parents sign in at <b>'+escapeHtml(parPortalUrl())+'</b></p></div><div class="tab-bar tab-bar-wrap">'+tabHtml+'</div>' +
-    (PAR.tab === "announce" ? renderParAnnounce() : renderParList());
+    (PAR.tab === "announce" ? renderParAnnounce() : PAR.tab === "requests" ? renderParRequests() : renderParList());
 }
 function parSwitchTab(t){ PAR.tab = t; renderApp(); }
+
+function parLoadRequests(){
+  if(PAR.requests||PAR.requestsLoading)return;
+  PAR.requestsLoading=true;
+  parGet("registration-requests").then(function(r){PAR.requestsLoading=false;PAR.requests=r.ok?r:{error:r.error||"Could not load requests."};if(state.view==="parents"&&PAR.tab==="requests")renderApp();});
+}
+function renderParRequests(){
+  assertPermission(parCanManage(),"Only an Administrator can review registration requests.");
+  parLoadRequests();
+  if(!PAR.requests)return '<div class="card"><p class="muted">Loading registration requests…</p></div>';
+  if(PAR.requests.error)return '<div class="card"><p>'+escapeHtml(PAR.requests.error)+'</p><button class="btn btn-secondary" onclick="PAR.requests=null;renderApp()">Retry</button></div>';
+  var rows=PAR.requests.requests||[];
+  if(!rows.length)return '<div class="card"><div class="empty-state"><h3>No pending requests</h3><p>New parent and staff account requests will appear here.</p></div></div>';
+  return '<div class="card"><div class="card-header"><h3>Pending account requests</h3><button class="btn btn-secondary btn-sm" onclick="PAR.requests=null;renderApp()">Refresh</button></div>'+
+    rows.map(function(r){return '<article class="list-row" style="align-items:flex-start"><div class="grow"><strong>'+escapeHtml(r.fullName)+'</strong><div class="muted">'+escapeHtml(r.accountType)+' · '+escapeHtml(r.phone||r.email||"")+'</div>'+
+      (r.accountType==="PARENT"?'<div class="muted">Child: '+escapeHtml(r.childName)+' · Admission: '+escapeHtml(r.admissionNo)+' · '+escapeHtml(r.relationship||"Guardian")+'</div>':'<div class="muted">New staff account (Teacher role; class and subject assignment required after approval).</div>')+
+      '<div class="muted">'+escapeHtml(String(r.createdAt||"").slice(0,16).replace("T"," "))+'</div></div>'+
+      '<div class="form-actions"><button class="btn btn-primary btn-sm" onclick="parReviewRegistration(\''+escapeHtml(r.id)+'\',\'APPROVE\')">Approve</button><button class="btn btn-ghost btn-sm" onclick="parReviewRegistration(\''+escapeHtml(r.id)+'\',\'REJECT\')">Reject</button></div></article>';}).join("")+'</div>';
+}
+function parReviewRegistration(id,decision){
+  if(!window.confirm(decision==="APPROVE"?"Approve this request and create the account?":"Reject this registration request?"))return;
+  parPost({action:"registration-review",id:id,decision:decision}).then(function(r){
+    if(!r.ok){toast(r.error||"Could not review request.","error");return;}
+    PAR.requests=null;
+    if(r.status==="APPROVED")parSecretModal("Account approved",r.name,[["Portal",r.accountType],["Username",r.username],["Temporary password",r.temporaryPassword]],r.accountType==="PARENT"?"Give these credentials to the verified parent. They must change the password at first sign-in.":"Give these credentials to the staff member. Assign their classes and subjects before they begin work.");
+    else {toast("Request rejected.","success");renderApp();}
+  });
+}
 
 /* ---------------- parent list ---------------- */
 function parLoad(){

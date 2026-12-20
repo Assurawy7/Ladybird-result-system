@@ -45,6 +45,7 @@ function renderLoginView(){
       '<div id="login-error" class="login-error" style="display:none"></div>'+
       '<button type="submit" class="btn btn-primary btn-block" id="login-submit">Sign In</button>'+
       '<button type="button" class="login-forgot-link" id="login-forgot">Forgot password?</button>'+
+      (selected==="STAFF" ? '<button type="button" class="login-create-link" id="staff-create">Create a staff account</button>' : '')+
     '</form>'+
     (showDemo ? '<div class="login-demo-note">Demo accounts (password: <code>demo123</code>)</div><div class="demo-accounts">'+demoRows+'</div>' : '')+
     '<button class="btn btn-secondary btn-block install-app-btn" style="display:'+(installPromptAvailable?'':'none')+';margin-top:14px" onclick="triggerInstall()">'+ICONS("plus")+' Install App</button>'+
@@ -61,6 +62,16 @@ function bindLoginEvents(){
       if(result.ok){renderApp();return;}
       submitBtn.disabled=false;submitBtn.textContent="Sign In";err.textContent=result.error;err.style.display="block";
     });
+  });
+  var staffCreate=el("staff-create");
+  if(staffCreate)staffCreate.addEventListener("click",function(){
+    openModal('<div class="modal-header"><h3>Request a staff account</h3><button class="icon-btn" onclick="closeModal()">×</button></div>'+
+      '<div class="modal-body"><p class="muted">Staff registration is reviewed by the school administrator. Approved staff receive a temporary sign-in password.</p>'+
+      '<label class="field-label">Full name *</label><input class="field-input" id="sr-name" maxlength="100"/>'+
+      '<label class="field-label">Phone number</label><input class="field-input" id="sr-phone" inputmode="tel"/>'+
+      '<label class="field-label">Email</label><input class="field-input" id="sr-email" type="email"/>'+
+      '<p class="muted" id="sr-msg"></p></div><div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal()">Cancel</button><button class="btn btn-primary" id="sr-submit">Submit request</button></div>');
+    el("sr-submit").onclick=function(){var b=this;b.disabled=true;fetch("/.netlify/functions/account-registration",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({accountType:"STAFF",fullName:el("sr-name").value,phone:el("sr-phone").value,email:el("sr-email").value})}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not submit request.");return j;});}).then(function(j){el("sr-msg").textContent=j.message||"Request submitted.";}).catch(function(e){el("sr-msg").textContent=e.message;}).finally(function(){b.disabled=false;});};
   });
   var forgot=el("login-forgot");
   if(forgot)forgot.addEventListener("click",function(){

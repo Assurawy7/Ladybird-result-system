@@ -2414,6 +2414,9 @@ function closeModal(){
 /* ==========================================================================
    06 - LOGIN VIEW: role-aware entry points on one school website.
    ========================================================================== */
+/* ==========================================================================
+   06 - LOGIN VIEW: role-aware entry points on one school website.
+   ========================================================================== */
 var LOGIN_PORTAL = "ADMIN";
 var DEMO_ACCOUNTS_DISPLAY = [
   { u:"superadmin", label:"Super Admin", portal:"ADMIN" },
@@ -2458,6 +2461,7 @@ function renderLoginView(){
       '<div id="login-error" class="login-error" style="display:none"></div>'+
       '<button type="submit" class="btn btn-primary btn-block" id="login-submit">Sign In</button>'+
       '<button type="button" class="login-forgot-link" id="login-forgot">Forgot password?</button>'+
+      (selected==="STAFF" ? '<button type="button" class="login-create-link" id="staff-create">Create a staff account</button>' : '')+
     '</form>'+
     (showDemo ? '<div class="login-demo-note">Demo accounts (password: <code>demo123</code>)</div><div class="demo-accounts">'+demoRows+'</div>' : '')+
     '<button class="btn btn-secondary btn-block install-app-btn" style="display:'+(installPromptAvailable?'':'none')+';margin-top:14px" onclick="triggerInstall()">'+ICONS("plus")+' Install App</button>'+
@@ -2474,6 +2478,16 @@ function bindLoginEvents(){
       if(result.ok){renderApp();return;}
       submitBtn.disabled=false;submitBtn.textContent="Sign In";err.textContent=result.error;err.style.display="block";
     });
+  });
+  var staffCreate=el("staff-create");
+  if(staffCreate)staffCreate.addEventListener("click",function(){
+    openModal('<div class="modal-header"><h3>Request a staff account</h3><button class="icon-btn" onclick="closeModal()">×</button></div>'+
+      '<div class="modal-body"><p class="muted">Staff registration is reviewed by the school administrator. Approved staff receive a temporary sign-in password.</p>'+
+      '<label class="field-label">Full name *</label><input class="field-input" id="sr-name" maxlength="100"/>'+
+      '<label class="field-label">Phone number</label><input class="field-input" id="sr-phone" inputmode="tel"/>'+
+      '<label class="field-label">Email</label><input class="field-input" id="sr-email" type="email"/>'+
+      '<p class="muted" id="sr-msg"></p></div><div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal()">Cancel</button><button class="btn btn-primary" id="sr-submit">Submit request</button></div>');
+    el("sr-submit").onclick=function(){var b=this;b.disabled=true;fetch("/.netlify/functions/account-registration",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({accountType:"STAFF",fullName:el("sr-name").value,phone:el("sr-phone").value,email:el("sr-email").value})}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not submit request.");return j;});}).then(function(j){el("sr-msg").textContent=j.message||"Request submitted.";}).catch(function(e){el("sr-msg").textContent=e.message;}).finally(function(){b.disabled=false;});};
   });
   var forgot=el("login-forgot");
   if(forgot)forgot.addEventListener("click",function(){
@@ -6997,7 +7011,7 @@ function attCopyToReportCards(){
    Passwords and codes are shown ONCE, here, and are never stored or shown again.
    ========================================================================== */
 
-var PAR = { tab:"parents", list:null, search:"", loading:false, pick:[], pickClass:"" };
+var PAR = { tab:"parents", list:null, requests:null, requestsLoading:false, search:"", loading:false, pick:[], pickClass:"" };
 
 function parGet(action, params){
   var q = "?action=" + encodeURIComponent(action);
@@ -7010,18 +7024,46 @@ function parCanAnnounce(){
   var u = state.currentUser;
   return ["SUPER_ADMIN","ADMIN","PRINCIPAL"].indexOf(u.role) > -1 || (u.role === "TEACHER" && myFormClassArmIds(u.id).length > 0);
 }
-function parPortalUrl(){ return location.origin + "/portal.html"; }
+function parPortalUrl(){ return location.origin + "/?portal=parent"; }
 
 function renderParentsView(){
   var user = state.currentUser;
   assertPermission(parCanManage() || parCanAnnounce(), "You do not have access to parents and announcements.");
   if (!parCanManage()) PAR.tab = "announce";
-  var tabs = (parCanManage() ? [["parents","Parent accounts"]] : []).concat([["announce","Announcements"]]);
+  var tabs = (parCanManage() ? [["parents","Parent accounts"],["requests","Registration requests"]] : []).concat([["announce","Announcements"]]);
   var tabHtml = tabs.map(function(t){ return '<button class="tab-btn'+(PAR.tab===t[0]?' active':'')+'" onclick="parSwitchTab(\''+t[0]+'\')">'+t[1]+'</button>'; }).join("");
   return '<div class="page-header"><h2>Parents &amp; Announcements</h2><p>Parents sign in at <b>'+escapeHtml(parPortalUrl())+'</b></p></div><div class="tab-bar tab-bar-wrap">'+tabHtml+'</div>' +
-    (PAR.tab === "announce" ? renderParAnnounce() : renderParList());
+    (PAR.tab === "announce" ? renderParAnnounce() : PAR.tab === "requests" ? renderParRequests() : renderParList());
 }
 function parSwitchTab(t){ PAR.tab = t; renderApp(); }
+
+function parLoadRequests(){
+  if(PAR.requests||PAR.requestsLoading)return;
+  PAR.requestsLoading=true;
+  parGet("registration-requests").then(function(r){PAR.requestsLoading=false;PAR.requests=r.ok?r:{error:r.error||"Could not load requests."};if(state.view==="parents"&&PAR.tab==="requests")renderApp();});
+}
+function renderParRequests(){
+  assertPermission(parCanManage(),"Only an Administrator can review registration requests.");
+  parLoadRequests();
+  if(!PAR.requests)return '<div class="card"><p class="muted">Loading registration requests…</p></div>';
+  if(PAR.requests.error)return '<div class="card"><p>'+escapeHtml(PAR.requests.error)+'</p><button class="btn btn-secondary" onclick="PAR.requests=null;renderApp()">Retry</button></div>';
+  var rows=PAR.requests.requests||[];
+  if(!rows.length)return '<div class="card"><div class="empty-state"><h3>No pending requests</h3><p>New parent and staff account requests will appear here.</p></div></div>';
+  return '<div class="card"><div class="card-header"><h3>Pending account requests</h3><button class="btn btn-secondary btn-sm" onclick="PAR.requests=null;renderApp()">Refresh</button></div>'+
+    rows.map(function(r){return '<article class="list-row" style="align-items:flex-start"><div class="grow"><strong>'+escapeHtml(r.fullName)+'</strong><div class="muted">'+escapeHtml(r.accountType)+' · '+escapeHtml(r.phone||r.email||"")+'</div>'+
+      (r.accountType==="PARENT"?'<div class="muted">Child: '+escapeHtml(r.childName)+' · Admission: '+escapeHtml(r.admissionNo)+' · '+escapeHtml(r.relationship||"Guardian")+'</div>':'<div class="muted">New staff account (Teacher role; class and subject assignment required after approval).</div>')+
+      '<div class="muted">'+escapeHtml(String(r.createdAt||"").slice(0,16).replace("T"," "))+'</div></div>'+
+      '<div class="form-actions"><button class="btn btn-primary btn-sm" onclick="parReviewRegistration(\''+escapeHtml(r.id)+'\',\'APPROVE\')">Approve</button><button class="btn btn-ghost btn-sm" onclick="parReviewRegistration(\''+escapeHtml(r.id)+'\',\'REJECT\')">Reject</button></div></article>';}).join("")+'</div>';
+}
+function parReviewRegistration(id,decision){
+  if(!window.confirm(decision==="APPROVE"?"Approve this request and create the account?":"Reject this registration request?"))return;
+  parPost({action:"registration-review",id:id,decision:decision}).then(function(r){
+    if(!r.ok){toast(r.error||"Could not review request.","error");return;}
+    PAR.requests=null;
+    if(r.status==="APPROVED")parSecretModal("Account approved",r.name,[["Portal",r.accountType],["Username",r.username],["Temporary password",r.temporaryPassword]],r.accountType==="PARENT"?"Give these credentials to the verified parent. They must change the password at first sign-in.":"Give these credentials to the staff member. Assign their classes and subjects before they begin work.");
+    else {toast("Request rejected.","success");renderApp();}
+  });
+}
 
 /* ---------------- parent list ---------------- */
 function parLoad(){
@@ -7173,6 +7215,7 @@ function parSendAnnouncement(){
     else msg.textContent = res.error || "Could not send the announcement.";
   });
 }
+
 /* ==========================================================================
    33 - TERM ARCHIVES
    Immutable historical term snapshots; records stay out of the active state.
