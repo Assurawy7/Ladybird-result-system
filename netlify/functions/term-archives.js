@@ -217,7 +217,13 @@ exports.handler = async (event) => {
         }
         return out(200, { ok: true, archive: meta });
       }
-      const r = await query("SELECT a.id, a.session_id, a.term_id, a.session_name, a.term_name, a.source_revision, a.archived_by_name, a.archived_at, a.record_counts, a.checksum, a.status, (r.archive_id IS NOT NULL) AS restored FROM term_archives a LEFT JOIN term_archive_restores r ON r.archive_id=a.id ORDER BY a.archived_at DESC");
+      let r;
+      try {
+        r = await query("SELECT a.id, a.session_id, a.term_id, a.session_name, a.term_name, a.source_revision, a.archived_by_name, a.archived_at, a.record_counts, a.checksum, a.status, (r.archive_id IS NOT NULL) AS restored FROM term_archives a LEFT JOIN term_archive_restores r ON r.archive_id=a.id ORDER BY a.archived_at DESC");
+      } catch (listError) {
+        if (listError.code !== "42P01") throw listError;
+        r = await query("SELECT id, session_id, term_id, session_name, term_name, source_revision, archived_by_name, archived_at, record_counts, checksum, status, FALSE AS restored FROM term_archives ORDER BY archived_at DESC");
+      }
       return out(200, { ok: true, archives: r.rows });
     }
 
