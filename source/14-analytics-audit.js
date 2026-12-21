@@ -39,7 +39,7 @@ function renderAnalyticsView(){
   var completionPct = totals.subjects ? Math.round(totals.complete / totals.subjects * 100) : 0;
 
   var subjectStats = {};
-  state.classArms.forEach(function(ca){
+  state.classArms.filter(function(ca){return ca.active;}).forEach(function(ca){
     subjectsForClassArm(ca, termId).forEach(function(su){
       var res = computeSubjectClassResults(ca.id, su.id, sessionId, termId);
       var complete = res.rows.filter(function(r){return r.calc.isComplete && !r.calc.hasAbsent && !r.calc.hasExcused;});
