@@ -158,6 +158,34 @@ for (const roleId of ["pr", "su"]) {
   t("D1-34 a teacher cannot submit progress for an unassigned academic period",!progress.subjectProgress["cA::eng::other-session::other-term"]);
 }
 
+// ---- server-side teacher assignment validation (no DB writes)
+{
+  const base=world();
+  base.sessions=[{id:"s",name:"2026/2027"}];
+  base.terms=[{id:"t",sessionId:"s",name:"First Term"}];
+  base.sections=[{id:"sec"}];
+  base.classArms=[{id:"cA",sectionId:"sec",active:true}];
+  base.subjects=[{id:"eng",sectionIds:["sec"],departmentIds:[],active:true}];
+  const valid=clone(base);
+  valid.teacherAssignments.push({id:"new-valid",teacherId:"t1",subjectId:"eng",classArmId:"cA",sessionId:"s",termId:"t",active:true});
+  t("D1-35 server accepts a valid new teacher assignment",!(()=>{try{S.validateAssignmentChanges(base,valid);return false;}catch(e){return true;}})());
+  const wrongTerm=clone(base);
+  wrongTerm.teacherAssignments.push({id:"new-wrong-term",teacherId:"t1",subjectId:"eng",classArmId:"cA",sessionId:"s",termId:"unknown",active:true});
+  t("D1-36 server rejects an assignment with an unknown/mismatched term",(()=>{try{S.validateAssignmentChanges(base,wrongTerm);return false;}catch(e){return e.status===422;}})());
+  const inactive=clone(base);
+  inactive.users.find((u)=>u.id==="t1").active=false;
+  inactive.teacherAssignments.push({id:"new-inactive",teacherId:"t1",subjectId:"eng",classArmId:"cA",sessionId:"s",termId:"t",active:true});
+  t("D1-37 server rejects assignments to inactive teachers",(()=>{try{S.validateAssignmentChanges(base,inactive);return false;}catch(e){return e.status===422;}})());
+  const co=clone(base);
+  co.teacherAssignments.push({id:"co1",teacherId:"t1",subjectId:"eng",classArmId:"cA",sessionId:"s",termId:"t",active:true,coTeaching:true});
+  co.teacherAssignments.push({id:"co2",teacherId:"t2",subjectId:"eng",classArmId:"cA",sessionId:"s",termId:"t",active:true,coTeaching:true});
+  t("D1-38 server accepts explicit co-teaching assignments",!(()=>{try{S.validateAssignmentChanges(base,co);return false;}catch(e){return true;}})());
+  const noCo=clone(base);
+  noCo.teacherAssignments.push({id:"nc1",teacherId:"t1",subjectId:"eng",classArmId:"cA",sessionId:"s",termId:"t",active:true});
+  noCo.teacherAssignments.push({id:"nc2",teacherId:"t2",subjectId:"eng",classArmId:"cA",sessionId:"s",termId:"t",active:true});
+  t("D1-39 server blocks conflicting teachers unless both explicitly allow co-teaching",(()=>{try{S.validateAssignmentChanges(base,noCo);return false;}catch(e){return e.status===422;}})());
+}
+
 // ---- the real state-get handler
 const stateGet = require(R + "/netlify/functions/state-get.js").handler;
 DB.state = world(); DB.sessions = { [require("crypto").createHash("sha256").update("tok-t1").digest("hex")]: "t1", [require("crypto").createHash("sha256").update("tok-ad").digest("hex")]: "ad" };
