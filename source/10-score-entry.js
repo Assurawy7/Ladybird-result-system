@@ -36,7 +36,7 @@ function persistScoreDraft(rec){
   }
 }
 
-function restoreScoreDrafts(subjectId,classArmId,sessionId,termId){
+function restoreScoreDrafts(subjectId,classArmId,sessionId,termId,eligibleStudents){
   var storageKey = scoreDraftStorageKey();
   if (!storageKey) return 0;
   var restored = 0, changed = false, drafts;
@@ -46,6 +46,9 @@ function restoreScoreDrafts(subjectId,classArmId,sessionId,termId){
     var draft = drafts[key];
     if (!draft || !draft.studentId) { delete drafts[key]; changed=true; return; }
     if (draft.sessionId!==sessionId || draft.termId!==termId || draft.classArmId!==classArmId || draft.subjectId!==subjectId) return;
+    var student = byId(state.students,draft.studentId);
+    var eligible = student && student.classArmId===classArmId && (!eligibleStudents || eligibleStudents.some(function(item){return item.id===draft.studentId;}));
+    if (!eligible){ delete drafts[key]; changed=true; return; }
     var rec = getScoreRecord(draft.studentId,subjectId,classArmId,sessionId,termId);
     if (!rec) rec = ensureScoreRecord(draft.studentId,subjectId,classArmId,sessionId,termId);
     if (Number(draft.updatedAt)>Number(rec.updatedAt||0)){
@@ -99,7 +102,7 @@ function renderScoreEntryView(){
   var scheme = getAssessmentScheme(subject, classArm);
   var grading = getGradingScheme(subject, classArm);
   var students = studentsForSubject(subject, classArmId, termId).sort(function(a,b){return a.name.localeCompare(b.name);});
-  var recoveredDrafts = restoreScoreDrafts(subjectId,classArmId,sessionId,termId);
+  var recoveredDrafts = restoreScoreDrafts(subjectId,classArmId,sessionId,termId,students);
   if (recoveredDrafts){
     setSaveIndicator("Recovered "+recoveredDrafts+" unsaved score draft(s) — saving…");
     scheduleSave();
