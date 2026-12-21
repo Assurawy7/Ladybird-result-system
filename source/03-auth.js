@@ -67,6 +67,9 @@ function logout(){
   _authGeneration++;
   stopLiveSync();
   apiLogout().catch(function(){ /* privacy cleanup must still happen */ });
+  if (typeof ladybirdClearOfflineSnapshot === "function"){
+    ladybirdClearOfflineSnapshot().catch(function(err){ console.warn("Could not clear the signed-out offline snapshot.", err); });
+  }
   clearPrivateStateAfterAuthLoss();
   renderApp();
 }
