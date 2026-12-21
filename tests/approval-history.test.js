@@ -47,4 +47,4 @@ const bounded=Array.from({length:35},(_,i)=>({action:"A"+i,status:"PUBLISHED",by
 const compact=ctx.appendClassApprovalEvent({status:"PUBLISHED",history:bounded},{action:"Latest",status:"PUBLISHED",by:"admin-1",at:99});
 assert.strictEqual(compact.history.length,30);
 assert.strictEqual(compact.history[29].action,"Latest");
-console.log("Approval history tests: 12 assertions passed.");
+console.log("Approval history regression checks passed.");
