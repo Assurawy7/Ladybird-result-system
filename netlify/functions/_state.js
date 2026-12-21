@@ -148,7 +148,7 @@ function validateSubjectChanges(serverState, finalState) {
     }
     const incompatible = (finalState.teacherAssignments || []).some((a) => a.active && a.subjectId === su.id && (() => {
       const cls = byId(finalState.classArms, a.classArmId);
-      return !cls || !su.sectionIds.includes(cls.sectionId) || (cls.departmentId && (su.departmentIds || []).length && !su.departmentIds.includes(cls.departmentId));
+      return !cls || !su.sectionIds.includes(cls.sectionId);
     })());
     if (incompatible) throw Object.assign(new Error("Subject sections/departments conflict with an existing active teacher assignment."), { status: 422 });
   }
@@ -221,7 +221,7 @@ function validateAssignmentChanges(serverState, finalState) {
     if (classArm.departmentId) {
       const classDepartment = byId(finalState.departments, classArm.departmentId);
       if (!classDepartment || classDepartment.sectionId !== classArm.sectionId) throw Object.assign(new Error("The class department must belong to the class section."), { status: 422 });
-      if ((subject.departmentIds || []).length && !subject.departmentIds.includes(classArm.departmentId)) throw Object.assign(new Error("The subject is not applicable to the selected class department."), { status: 422 });
+      // Department-specific subjects may be assigned to a mixed class; student-level department membership controls visibility.
     }
   }
   const changedKeys = new Set(changedTeacher.filter((a) => a.active).map((a) => [a.subjectId, a.classArmId, a.sessionId, a.termId].join("::")));
