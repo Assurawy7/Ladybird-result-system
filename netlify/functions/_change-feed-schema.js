@@ -43,7 +43,10 @@ function changedRootKeys(before, after) {
 const SNAPSHOT_KEYS = new Set([
   "users", "teacherAssignments", "formTeacherAssignments", "sections",
   "classArms", "departments", "subjects", "sessions", "terms",
-  "assessmentSchemes", "gradingSchemes", "school"
+  "assessmentSchemes", "gradingSchemes", "school", "__app", "__version",
+  "currentSessionId", "currentTermId", "commentTemplates", "signatures",
+  "affectiveDomains", "psychomotorDomains", "ratingLevels", "customFieldDefs",
+  "reportTemplates", "rankingConfig", "isDemoData"
 ]);
 
 function requiresSnapshot(keys) {
