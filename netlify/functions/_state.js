@@ -134,6 +134,14 @@ function mergeAppendOnly(serverArr, payloadArr) {
 
 /* ---------------- authorization: reconcile, don't reject ---------------- */
 
+// Only these school-record fields are writable by PRINCIPAL and ACADEMIC_SUPERVISOR.
+// Shared configuration (school identity, sessions, grading, assignments, etc.) is
+// deliberately read-only for these roles. Unknown/future fields fail closed.
+const ACADEMIC_WRITE_KEYS = [
+  "students", "scores", "classSubjectStatus", "classApproval",
+  "studentComments", "domainScores", "attendance", "subjectProgress", "users",
+];
+
 const RESTRICTED_SETTINGS_KEYS = [
   "sections", "classArms", "departments", "subjects", "assessmentSchemes",
   "gradingSchemes", "sessions", "terms", "teacherAssignments",
@@ -332,9 +340,11 @@ function buildAuthorizedState(auth, serverState, payload, wasStale) {
     // Whole-school academic access, but settings-type collections and
     // publish/reopen are still gated - matches canManageSettings()/
     // canPublish() being false for these roles client-side.
-    Object.keys(payload).forEach((key) => {
-      if (key === "auditLog" || key === "notifications") return; // handled above
-      if (RESTRICTED_SETTINGS_KEYS.indexOf(key) > -1) return; // not theirs - keep server's
+    ACADEMIC_WRITE_KEYS.forEach((key) => {
+      // Missing fields are not writes. This fixed allowlist prevents shared
+      // settings, runtime metadata, and unknown/future properties from being
+      // copied from a client-controlled payload into the persisted record.
+      if (!Object.prototype.hasOwnProperty.call(payload, key)) return;
       if (key === "users") { finalState.users = overlayOwnUserRecord(serverState.users, payload.users, user); return; }
       if (key === "classSubjectStatus") {
         finalState.classSubjectStatus = overlayMapByKey(
