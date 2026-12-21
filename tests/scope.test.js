@@ -187,6 +187,20 @@ for (const roleId of ["pr", "su"]) {
   t("D1-39 server blocks conflicting teachers unless both explicitly allow co-teaching",(()=>{try{S.validateAssignmentChanges(base,noCo);return false;}catch(e){return e.status===422;}})());
 }
 
+// Historical assignment, teacher and subject records cannot be hard-deleted by a stale/admin payload.
+{
+  const before=world(), after=clone(before);
+  after.teacherAssignments=[]; after.formTeacherAssignments=[];
+  after.users=after.users.filter((u)=>u.role!=="TEACHER");
+  after.subjects=after.subjects.filter((su)=>su.id!=="eng");
+  S.preserveAssignmentHistory(before,after);
+  S.protectTeachersWithAssignmentHistory(before,after);
+  S.protectSubjectsWithAcademicHistory(before,after);
+  t("D1-40 removed assignments are retained as inactive history",after.teacherAssignments.length===before.teacherAssignments.length && after.teacherAssignments.every((a)=>a.active===false));
+  t("D1-41 teachers referenced by assignment history cannot be hard-deleted",["t1","t2","t4"].every((id)=>after.users.some((u)=>u.id===id)));
+  t("D1-42 subjects referenced by scores/assignments cannot be hard-deleted",after.subjects.some((su)=>su.id==="eng"));
+}
+
 // ---- the real state-get handler
 const stateGet = require(R + "/netlify/functions/state-get.js").handler;
 DB.state = world(); DB.sessions = { [require("crypto").createHash("sha256").update("tok-t1").digest("hex")]: "t1", [require("crypto").createHash("sha256").update("tok-ad").digest("hex")]: "ad" };
