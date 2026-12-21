@@ -100,6 +100,18 @@ function makeT(q, opts) {
         [f.classArmId, f.sessionId, f.termId]);
       return { totalDays:Number(r.rows[0] && r.rows[0].total_days || 0), rows:rows.rows.map(x=>({studentId:x.student_id,P:Number(x.p),A:Number(x.a),L:Number(x.l),E:Number(x.e)})) };
     },
+    async attendanceSummaryForRange(f) {
+      const r = await q("WITH register_total AS (" +
+        "SELECT COUNT(*)::int AS total FROM attendance_registers WHERE class_arm_id=$1 AND att_date BETWEEN $2::date AND $3::date) " +
+        "SELECT m.student_id, r.att_date::text AS date, m.status, register_total.total AS register_total " +
+        "FROM attendance_marks m JOIN attendance_registers r ON r.id=m.register_id CROSS JOIN register_total " +
+        "WHERE r.class_arm_id=$1 AND r.att_date BETWEEN $2::date AND $3::date " +
+        "ORDER BY m.student_id, r.att_date",
+        [f.classArmId, f.from, f.to]);
+      const first = r.rows[0];
+      return { totalRegisters:Number(first && first.register_total || 0),
+        rows:r.rows.map(x=>({studentId:x.student_id,date:x.date,status:x.status})) };
+    },
     async linkedAccounts(studentId) {
       return (await q("SELECT g.account_id FROM guardian_students g JOIN portal_accounts a ON a.id = g.account_id WHERE g.student_id = $1 AND g.active AND a.active", [studentId])).rows.map((r) => r.account_id);
     },
