@@ -97,7 +97,7 @@ function openSubjectForm(subjectId, presetDeptId){
     '<div class="form-grid">'+
       '<div><label class="field-label">Subject Name *</label><input class="field-input" id="sub-name" value="'+escapeHtml(su?su.name:'')+'"/></div>'+
       '<div><label class="field-label">Subject Code</label><input class="field-input" id="sub-code" value="'+escapeHtml(su?su.code:'')+'"/></div>'+
-      '<div><label class="field-label">Pass Mark</label><input class="field-input" type="number" min="0" max="100" step="0.5" id="sub-pass" value="'+(su?su.passMark:40)+'"/></div>'+
+      '<div><label class="field-label">Pass Mark</label><input class="field-input" type="number" min="0" max="100" step="0.5" id="sub-pass" value="'+(su && su.passMark!=null ? su.passMark : 40)+'"/></div>'+
       '<div><label class="field-label">Type</label><select class="field-input" id="sub-core">'+
         '<option value="true"'+((su?su.core:!presetDeptId)?' selected':'')+'>Core (compulsory)</option>'+
         '<option value="false"'+((su?!su.core:!!presetDeptId)?' selected':'')+'>Elective</option>'+
