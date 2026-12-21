@@ -43,7 +43,7 @@ body{font-size:14px;line-height:1.5;min-height:100vh;
   background:
     radial-gradient(900px 520px at 96% -8%,rgba(47,99,221,.11),transparent 62%),
     radial-gradient(780px 460px at -6% 108%,rgba(201,162,75,.12),transparent 60%),
-    linear-gradient(180deg,color-mix(in srgb,var(--bg) 96%,#FFFFFF) 0%,var(--bg) 100%);}
+    linear-gradient(180deg,var(--bg) 0%,var(--bg) 100%);}
 @media (min-width:881px){ body{background-attachment:fixed;} }
 button,input,select,textarea{font-family:inherit;font-size:14px;}
 h1,h2,h3,h4{margin:0;color:var(--navy-800);}
@@ -222,7 +222,7 @@ select{cursor:pointer;}
 
 /* Personal dashboard welcome panel */
 .dashboard-welcome{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:22px 24px;margin-bottom:18px;overflow:hidden;
-  background:linear-gradient(120deg,var(--card,#fff),color-mix(in srgb,var(--card,#fff) 88%,var(--accent,#C9A24B)));border-color:color-mix(in srgb,var(--accent,#C9A24B) 28%,transparent);}
+  background:var(--card,#fff);border-color:var(--line-strong,#CFD8E8);}
 .dashboard-welcome-eyebrow{display:block;color:var(--royal-600);font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;}
 .dashboard-welcome h2{font-size:clamp(21px,3vw,29px);font-weight:850;letter-spacing:-.035em;margin:4px 0;color:var(--text);}
 .dashboard-welcome-copy p{color:var(--text-soft);margin:0;font-size:13px;}
