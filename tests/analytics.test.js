@@ -42,4 +42,6 @@ assert(html.includes("In review:1"));
 assert(html.includes("Published subjects:1"));
 assert(html.includes("JSS 1")&&html.includes("JSS 2"));
 assert(html.includes("Scores complete")&&html.includes("Admin review")&&html.includes("Class stage"));
-console.log("Academic analytics tests: 9 passed.");
+assert(html.includes('role="progressbar" aria-label="Overall result completion"'),"completion visual exposes accessible progress semantics");
+assert(html.includes('aria-valuenow="50"')&&html.includes("2 of 4 class-subject combinations complete"),"completion visual matches existing analytics totals");
+console.log("Academic analytics tests: 11 passed.");
