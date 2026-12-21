@@ -132,6 +132,32 @@ function mergeAppendOnly(serverArr, payloadArr) {
   return server.concat(additions);
 }
 
+function validateSubjectChanges(serverState, finalState) {
+  const oldSubjects = new Map((serverState.subjects || []).map((su) => [su.id, su]));
+  const changed = (finalState.subjects || []).filter((su) => !oldSubjects.has(su.id) || jstr(oldSubjects.get(su.id)) !== jstr(su));
+  const codes = new Map();
+  (finalState.subjects || []).forEach((su) => {
+    const code = String(su.code || "").trim().toUpperCase();
+    if (!code) return;
+    if (codes.has(code) && codes.get(code) !== su.id) throw Object.assign(new Error("Subject code "+code+" is already in use."), { status: 422 });
+    codes.set(code, su.id);
+  });
+  for (const su of changed) {
+    const passMark = Number(su.passMark);
+    if (!Number.isFinite(passMark) || passMark < 0 || passMark > 100) throw Object.assign(new Error("Subject pass mark must be between 0 and 100."), { status: 422 });
+    if (!Array.isArray(su.sectionIds) || !su.sectionIds.length) throw Object.assign(new Error("Every subject must have at least one applicable section."), { status: 422 });
+    for (const deptId of su.departmentIds || []) {
+      const dept = byId(finalState.departments, deptId);
+      if (!dept || !su.sectionIds.includes(dept.sectionId)) throw Object.assign(new Error("Each subject department must belong to an applicable section."), { status: 422 });
+    }
+    const incompatible = (finalState.teacherAssignments || []).some((a) => a.active && a.subjectId === su.id && (() => {
+      const cls = byId(finalState.classArms, a.classArmId);
+      return !cls || !su.sectionIds.includes(cls.sectionId) || (cls.departmentId && (su.departmentIds || []).length && !su.departmentIds.includes(cls.departmentId));
+    })());
+    if (incompatible) throw Object.assign(new Error("Subject sections/departments conflict with an existing active teacher assignment."), { status: 422 });
+  }
+}
+
 function preserveAssignmentHistory(serverState, finalState) {
   const keepMissing = (key) => {
     const current = new Set((finalState[key] || []).map((a) => a && a.id).filter(Boolean));
@@ -414,6 +440,7 @@ function buildAuthorizedState(auth, serverState, payload, wasStale) {
     preserveAssignmentHistory(serverState, result);
     protectTeachersWithAssignmentHistory(serverState, result);
     protectSubjectsWithAcademicHistory(serverState, result);
+    validateSubjectChanges(serverState, result);
     validateAssignmentChanges(serverState, result);
     return result;
   }
@@ -524,6 +551,7 @@ module.exports = {
   buildAuthorizedState,
   protectSuperAdmins,
   validateAssignmentChanges,
+  validateSubjectChanges,
   preserveAssignmentHistory,
   protectTeachersWithAssignmentHistory,
   protectSubjectsWithAcademicHistory,
