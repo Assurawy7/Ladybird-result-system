@@ -24,9 +24,9 @@ function openTeacherProfile(teacherId){
   var t=byId(state.users,teacherId); if(!t) return;
   var subjects=state.teacherAssignments.filter(function(a){return a.teacherId===teacherId;});
   var forms=state.formTeacherAssignments.filter(function(a){return a.teacherId===teacherId;});
-  var activeSubjects=subjects.filter(function(a){return a.active;});
+  var activeSubjects=subjects.filter(function(a){return a.active && a.sessionId===state.currentSessionId && a.termId===state.currentTermId;});
   var activeClasses=new Set(activeSubjects.map(function(a){return a.classArmId;})).size;
-  var activeForms=forms.filter(function(a){return a.active;}).length;
+  var activeForms=forms.filter(function(a){return a.active && a.sessionId===state.currentSessionId;}).length;
   var rows=subjects.map(function(a){return '<tr><td>'+escapeHtml(subjectName(a.subjectId))+'</td><td>'+escapeHtml(classArmName(a.classArmId))+'</td><td>'+escapeHtml(sessionName(a.sessionId)||"Legacy")+'</td><td>'+escapeHtml(termName(a.termId)||"—")+'</td><td>'+(a.active?'Active':'Historical')+'</td></tr>';}).join("");
   var formRows=forms.map(function(a){return '<tr><td>'+escapeHtml(classArmName(a.classArmId))+'</td><td>'+escapeHtml(sessionName(a.sessionId)||"Legacy")+'</td><td>'+(a.active?'Active':'Historical')+'</td></tr>';}).join("");
   var html='<div class="modal-header"><h3>'+escapeHtml(t.name)+' — Teacher Profile</h3><button class="icon-btn" onclick="closeModal()">'+ICONS("x")+'</button></div>'+
@@ -39,12 +39,12 @@ function renderTeacherList(){
   var filter = (state.viewParams||{}).teacherStatusFilter || "all";
   var teachers = state.users.filter(function(u){ return u.role==="TEACHER" && (filter==="all" || (filter==="active" ? u.active!==false : u.active===false)); });
   var activeTeacherCount=(state.users||[]).filter(function(u){return u.role==="TEACHER" && u.active!==false;}).length;
-  var activeSubjectAssignments=(state.teacherAssignments||[]).filter(function(a){return a.active;}).length;
-  var activeFormAssignments=(state.formTeacherAssignments||[]).filter(function(a){return a.active;}).length;
+  var activeSubjectAssignments=(state.teacherAssignments||[]).filter(function(a){return a.active && a.sessionId===state.currentSessionId && a.termId===state.currentTermId;}).length;
+  var activeFormAssignments=(state.formTeacherAssignments||[]).filter(function(a){return a.active && a.sessionId===state.currentSessionId;}).length;
   var workloadHtml='<div class="card"><div class="stats-grid"><div><strong>'+activeTeacherCount+'</strong><span>Active teachers</span></div><div><strong>'+activeSubjectAssignments+'</strong><span>Subject assignments</span></div><div><strong>'+activeFormAssignments+'</strong><span>Form-class assignments</span></div></div></div>';
   var rows = teachers.map(function(t){
-    var subjCount = state.teacherAssignments.filter(function(a){return a.teacherId===t.id && a.active;}).length;
-    var formCount = state.formTeacherAssignments.filter(function(a){return a.teacherId===t.id && a.active;}).length;
+    var subjCount = state.teacherAssignments.filter(function(a){return a.teacherId===t.id && a.active && a.sessionId===state.currentSessionId && a.termId===state.currentTermId;}).length;
+    var formCount = state.formTeacherAssignments.filter(function(a){return a.teacherId===t.id && a.active && a.sessionId===state.currentSessionId;}).length;
     return '<tr><td><span class="avatar-sm">'+escapeHtml(t.name.split(" ").map(function(w){return w[0];}).slice(0,2).join(""))+'</span> '+escapeHtml(t.name)+'</td>'+
       '<td>'+escapeHtml(t.username)+'</td><td>'+subjCount+' subject assignment(s)</td><td>'+formCount+' form class(es)</td>'+
       '<td><span class="status-badge status-'+(t.active!==false?'active':'inactive')+'">'+(t.active!==false?'Active':'Inactive')+'</span></td>'+
