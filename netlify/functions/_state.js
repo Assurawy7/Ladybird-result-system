@@ -212,7 +212,11 @@ function validateAssignmentChanges(serverState, finalState) {
     if (!classArm || classArm.active === false) throw Object.assign(new Error("Assignment requires an active class."), { status: 422 });
     if (!session || !term || term.sessionId !== a.sessionId || !a.sessionId || !a.termId) throw Object.assign(new Error("Assignment session and term must exist and belong together."), { status: 422 });
     if (!(subject.sectionIds || []).includes(classArm.sectionId)) throw Object.assign(new Error("The subject is not applicable to the selected class section."), { status: 422 });
-    if (classArm.departmentId && (subject.departmentIds || []).length && !subject.departmentIds.includes(classArm.departmentId)) throw Object.assign(new Error("The subject is not applicable to the selected class department."), { status: 422 });
+    if (classArm.departmentId) {
+      const classDepartment = byId(finalState.departments, classArm.departmentId);
+      if (!classDepartment || classDepartment.sectionId !== classArm.sectionId) throw Object.assign(new Error("The class department must belong to the class section."), { status: 422 });
+      if ((subject.departmentIds || []).length && !subject.departmentIds.includes(classArm.departmentId)) throw Object.assign(new Error("The subject is not applicable to the selected class department."), { status: 422 });
+    }
   }
   const changedKeys = new Set(changedTeacher.filter((a) => a.active).map((a) => [a.subjectId, a.classArmId, a.sessionId, a.termId].join("::")));
   const groups = new Map();
