@@ -381,4 +381,4 @@ exports.handler = async (event) => {
   }
 };
 
-exports._internals = { termStateSlice, loadRelationalHistory, archiveClassSummary, sliceSnapshotForClass, stableStringify, restoreArchivedTerm, mergeArchivedAcademicState };
+exports._internals = { keyBelongsToTerm, termStateSlice, loadRelationalHistory, archiveClassSummary, sliceSnapshotForClass, stableStringify, restoreArchivedTerm, mergeArchivedAcademicState };
