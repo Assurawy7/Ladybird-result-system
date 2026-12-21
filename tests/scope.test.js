@@ -166,6 +166,7 @@ for (const roleId of ["pr", "su"]) {
   base.sections=[{id:"sec"}];
   base.classArms=[{id:"cA",sectionId:"sec",active:true}];
   base.subjects=[{id:"eng",sectionIds:["sec"],departmentIds:[],active:true}];
+  base.teacherAssignments=[]; base.formTeacherAssignments=[];
   const valid=clone(base);
   valid.teacherAssignments.push({id:"new-valid",teacherId:"t1",subjectId:"eng",classArmId:"cA",sessionId:"s",termId:"t",active:true});
   t("D1-35 server accepts a valid new teacher assignment",!(()=>{try{S.validateAssignmentChanges(base,valid);return false;}catch(e){return true;}})());
