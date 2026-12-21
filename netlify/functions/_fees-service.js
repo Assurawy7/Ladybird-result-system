@@ -49,6 +49,7 @@ const R = {
   MONEY: ["SUPER_ADMIN", "ACCOUNTANT"],                    // record / reverse payments, request adjustments
   APPROVE: ["SUPER_ADMIN", "ADMIN"],                       // approve / reject adjustments
   VOID: ["SUPER_ADMIN", "ADMIN"],
+  BULK_VOID: ["SUPER_ADMIN", "ADMIN", "ACCOUNTANT"],
   EDIT_INVOICE: ["SUPER_ADMIN", "ADMIN"],
   READ: ["SUPER_ADMIN", "ADMIN", "ACCOUNTANT"],            // invoices, payments, receipts
   REPORT: ["SUPER_ADMIN", "ADMIN", "ACCOUNTANT", "PROPRIETOR"],   // Proprietor: reports only
@@ -290,6 +291,29 @@ function createFeesService(store, opts) {
     });
   }
 
+  /* Bulk void preserves financial history and refuses every invoice with a payment. */
+  async function bulkVoidInvoices(actor, input) {
+    need(actor, R.BULK_VOID);
+    const reason = str(input.reason, 300);
+    if (reason.length < 5) throw bad("Give a reason (at least 5 characters).");
+    if (!input.sessionId || !input.termId) throw bad("Choose a valid academic session and term.");
+    return store.tx(async (t) => {
+      const rows = await t.listInvoiceTotals({sessionId:input.sessionId,termId:input.termId,classArmId:input.classArmId||undefined});
+      let voided=0, skippedPaid=0, skippedVoid=0;
+      for (const row of rows) {
+        if (row.invoice.voidAt) { skippedVoid++; continue; }
+        if (row.totals.paidKobo > 0) { skippedPaid++; continue; }
+        await t.voidInvoice(row.invoice.id, actor.id, reason);
+        voided++;
+      }
+      await audit(t, actor, "INVOICES_BULK_VOIDED", input.classArmId || input.sessionId+"/"+input.termId, {
+        sessionId:input.sessionId, termId:input.termId, classArmId:input.classArmId||null,
+        voided, skippedPaid, skippedVoid, reason
+      });
+      return { ok:true, voided, skippedPaid, skippedVoid, total:rows.length };
+    });
+  }
+
   async function editInvoice(actor, input) {
     need(actor, R.EDIT_INVOICE);
     const dueDate = input.dueDate ? str(input.dueDate, 10) : null;
@@ -475,7 +499,7 @@ function createFeesService(store, opts) {
 
   return {
     listCategories, saveCategory, listStructures, saveStructure, setStructureActive, structureHistory,
-    generateInvoices, listInvoices, getInvoice, voidInvoice, editInvoice, requestAdjustment, pendingAdjustments, decideAdjustment,
+    generateInvoices, listInvoices, getInvoice, voidInvoice, bulkVoidInvoices, editInvoice, requestAdjustment, pendingAdjustments, decideAdjustment,
     recordPayment, reversePayment, getReceipt, reports, summary,
   };
 }
