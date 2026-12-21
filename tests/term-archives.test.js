@@ -1,7 +1,7 @@
 "use strict";
 const assert = require("assert");
 const { _internals } = require("../netlify/functions/term-archives");
-const { termStateSlice, archiveClassSummary, sliceSnapshotForClass, stableStringify, mergeArchivedAcademicState } = _internals;
+const { keyBelongsToTerm, termStateSlice, archiveClassSummary, sliceSnapshotForClass, stableStringify, mergeArchivedAcademicState } = _internals;
 
 const sessionId = "session-a", termId = "term-1";
 const state = {
@@ -34,6 +34,22 @@ assert.strictEqual(slice.classApproval["class_session-a_term-1"].status, "APPROV
 assert.strictEqual(slice.studentComments["student_session-a_term-1"].principalComment, "Good");
 assert.strictEqual(slice.domainScores["student_session-a_term-1"].affective !== undefined, true);
 assert.strictEqual(slice.attendance["student_session-a_term-1"].present, 80);
+assert.strictEqual(keyBelongsToTerm("class::subject::session-a::term-1", {}, "term-1", sessionId), true);
+assert.strictEqual(keyBelongsToTerm("class::subject::session-a::term-10", {}, "term-1", sessionId), false);
+assert.strictEqual(keyBelongsToTerm("student_session-a_term-10", {}, "term-1", sessionId), false);
+assert.strictEqual(keyBelongsToTerm("student_session-a_term-1", {}, "term-1", sessionId), true);
+const adjacentTerms = termStateSlice({
+  studentComments: {
+    "student::session-a::term-1": { note: "old" },
+    "student::session-a::term-10": { note: "newer" },
+    "student_session-a_term-1": { note: "legacy-old" },
+    "student_session-a_term-10": { note: "legacy-newer" }
+  }
+}, sessionId, "term-1");
+assert.deepStrictEqual(Object.keys(adjacentTerms.studentComments).sort(), [
+  "student::session-a::term-1", "student_session-a_term-1"
+].sort());
+
 
 const snapshot = {
   referenceData: {
