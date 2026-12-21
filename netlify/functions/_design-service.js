@@ -9,12 +9,13 @@ const forbidden=()=>new FeesError(403,"Only Admin or Super Admin can manage scho
 function normalizeConfig(input){
  if(!input||typeof input!=="object"||Array.isArray(input))throw bad();
  const t=input.designTokens||{},r=input.receiptDesign||{},d=input.dashboardLayouts||{};
- const keys=["primary","accent","page","surface","text"];
- const defaults={primary:"#2150BE",accent:"#C9A24B",page:"#F1F4FA",surface:"#FFFFFF",text:"#142033"};
+ const keys=["primary","accent","page","surface","card","statCard","text"];
+ const defaults={primary:"#2150BE",accent:"#C9A24B",page:"#F1F4FA",surface:"#FFFFFF",card:"#FFFFFF",statCard:"#F2F6FD",text:"#142033"};
  const tokens={};
  for(const k of keys){const v=t[k]===undefined?defaults[k]:t[k];if(typeof v!=="string"||!HEX.test(v))throw bad();tokens[k]=v.toUpperCase();}
  const radius=["10px","14px","18px"].includes(t.radius)?t.radius:"14px";
- const font=["system","serif"].includes(t.font)?t.font:"system";
+ const fonts=["inter","arial","segoe","roboto","lato","montserrat","poppins","nunito","georgia","merriweather"];
+ const font=fonts.includes(t.font)?t.font:"inter";
  const accent=r.accent===undefined?"#2150BE":r.accent;
  if(typeof accent!=="string"||!HEX.test(accent))throw bad();
  const receipt={accent:accent.toUpperCase(),density:r.density==="compact"?"compact":"standard",showMotto:r.showMotto!==false,showContact:r.showContact!==false};
