@@ -24,10 +24,13 @@ function openTeacherProfile(teacherId){
   var t=byId(state.users,teacherId); if(!t) return;
   var subjects=state.teacherAssignments.filter(function(a){return a.teacherId===teacherId;});
   var forms=state.formTeacherAssignments.filter(function(a){return a.teacherId===teacherId;});
+  var activeSubjects=subjects.filter(function(a){return a.active;});
+  var activeClasses=new Set(activeSubjects.map(function(a){return a.classArmId;})).size;
+  var activeForms=forms.filter(function(a){return a.active;}).length;
   var rows=subjects.map(function(a){return '<tr><td>'+escapeHtml(subjectName(a.subjectId))+'</td><td>'+escapeHtml(classArmName(a.classArmId))+'</td><td>'+escapeHtml(sessionName(a.sessionId)||"Legacy")+'</td><td>'+escapeHtml(termName(a.termId)||"—")+'</td><td>'+(a.active?'Active':'Historical')+'</td></tr>';}).join("");
   var formRows=forms.map(function(a){return '<tr><td>'+escapeHtml(classArmName(a.classArmId))+'</td><td>'+escapeHtml(sessionName(a.sessionId)||"Legacy")+'</td><td>'+(a.active?'Active':'Historical')+'</td></tr>';}).join("");
   var html='<div class="modal-header"><h3>'+escapeHtml(t.name)+' — Teacher Profile</h3><button class="icon-btn" onclick="closeModal()">'+ICONS("x")+'</button></div>'+
-    '<div class="modal-body"><p><strong>Username:</strong> '+escapeHtml(t.username)+' · <strong>Status:</strong> '+(t.active?'Active':'Inactive')+'</p>'+
+    '<div class="modal-body"><p><strong>Username:</strong> '+escapeHtml(t.username)+' · <strong>Status:</strong> '+(t.active?'Active':'Inactive')+'</p><div class="stats-grid"><div><strong>'+activeSubjects.length+'</strong><span>Active subject assignments</span></div><div><strong>'+activeClasses+'</strong><span>Classes taught</span></div><div><strong>'+activeForms+'</strong><span>Form classes</span></div></div>'+
     '<h4>Subject assignment history ('+subjects.length+')</h4><div class="table-wrap"><table class="data-table"><thead><tr><th>Subject</th><th>Class</th><th>Session</th><th>Term</th><th>Status</th></tr></thead><tbody>'+(rows||'<tr><td colspan="5">No subject assignments.</td></tr>')+'</tbody></table></div>'+
     '<h4>Form-class history ('+forms.length+')</h4><div class="table-wrap"><table class="data-table"><thead><tr><th>Class</th><th>Session</th><th>Status</th></tr></thead><tbody>'+(formRows||'<tr><td colspan="3">No form assignments.</td></tr>')+'</tbody></table></div></div>';
   openModal(html,{wide:true});
