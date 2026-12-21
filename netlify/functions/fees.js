@@ -42,6 +42,7 @@ const POST = {
   "structure-active": (s, a, b) => s.setStructureActive(a, b.id, b.active).then((structure) => ({ structure })),
   "invoices-generate": (s, a, b) => s.generateInvoices(a, b),
   "invoice-void": (s, a, b) => s.voidInvoice(a, b),
+  "invoices-bulk-void": (s, a, b) => s.bulkVoidInvoices(a, b),
   "invoice-edit": (s, a, b) => s.editInvoice(a, b),
   "adjustment-request": (s, a, b) => s.requestAdjustment(a, b).then((adjustment) => ({ adjustment })),
   "adjustment-decide": (s, a, b) => s.decideAdjustment(a, b).then((adjustment) => ({ adjustment })),
