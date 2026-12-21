@@ -60,12 +60,9 @@ assert.match(server, /SELECT user_id, request_hash, response FROM sync_ops_appli
 assert.match(server, /INSERT INTO sync_ops_applied/, "server must persist idempotency response transactionally");
 assert.match(server, /replayed:\s*true/, "server must identify replayed responses");
 assert.match(migration, /CREATE TABLE IF NOT EXISTS sync_ops_applied/, "migration must create the operation ledger");
-assert.match(worker, /ladybirdWorkerHasPendingSync/, "service worker must inspect the persistent queue");
-assert.match(worker, /Service-worker update deferred/, "service worker must defer updates while work is pending");
-assert.match(worker, /Service-worker activation deferred/, "activation must re-check for offline work after installation");
-assert.match(worker, /return ladybirdWorkerHasPendingSync\(\);/, "install must check the queue again after caching assets");
-assert.match(worker, /return self\.clients\.claim\(\);/, "clients are claimed only after the activation queue check succeeds");
-assert.match(worker, /op\.status === "failed"/, "service worker must preserve failed operations until recovery");
+assert.match(worker, /App-shell updates are independent of the durable IndexedDB queue/, "service worker must document queue-independent shell updates");
+assert.doesNotMatch(worker, /indexedDB|ladybirdWorkerHasPendingSync|update deferred/, "service worker updates must not inspect or block on the durable queue");
+assert.match(worker, /return self\.clients\.claim\(\);/, "new app shell must claim clients after cache activation");
 assert.doesNotThrow(() => new vm.Script(app), "generated application bundle must parse");
 assert.doesNotThrow(() => new vm.Script(sw), "generated service worker must parse");
 const lock = JSON.parse(read("package-lock.json"));
