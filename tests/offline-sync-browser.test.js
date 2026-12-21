@@ -65,6 +65,25 @@ const { chromium } = require("playwright");
     check("offline snapshot survives reload and remains scoped", !!snap &&
       snap.state.marker === "private snapshot" && snap.revision === 8);
 
+    const staleSnapshot = await reloaded.evaluate(async () => {
+      _authGeneration = 4;
+      const pending = ladybirdSaveOfflineSnapshot(9, { marker: "stale callback" });
+      _authGeneration = 5;
+      await pending;
+      return ladybirdLoadOfflineSnapshot();
+    });
+    check("a delayed snapshot write cannot overwrite data after auth generation changes",
+      !!staleSnapshot && staleSnapshot.state.marker === "private snapshot" && staleSnapshot.revision === 8);
+
+    await reloaded.evaluate(() => ladybirdSyncTransaction(["snapshots"], "readwrite", tx => {
+      tx.objectStore("snapshots").put({
+        scopeKey: "school-a:teacher-1", userId: "teacher-1", tenantId: "school-a",
+        revision: 9, savedAt: Date.now() + 60000, state: { marker: "future" }
+      });
+    }));
+    const futureSnapshot = await reloaded.evaluate(() => ladybirdLoadOfflineSnapshot());
+    check("future-dated private snapshots are rejected", futureSnapshot === null);
+
     // Same origin, different authenticated identity and school.
     await reloaded.evaluate(() => { state.currentUser.id = "teacher-2"; });
     const otherUserItems = await reloaded.evaluate(() => ladybirdListQueuedOperations());
@@ -113,6 +132,16 @@ const { chromium } = require("playwright");
       return ["offline-op-3","offline-op-4"].map(id => items.find(x => x.opId === id).status);
     });
     check("manual recovery processes failed operations oldest-first", order[0] === "retry" && order[1] === "retry");
+
+    await reloaded.evaluate(async () => {
+      state.currentUser = { id: "teacher-1" };
+      await ladybirdSaveOfflineSnapshot(8, { marker: "clear-on-logout" });
+      await ladybirdClearOfflineSnapshot();
+    });
+    const afterLogoutSnapshot = await reloaded.evaluate(() => ladybirdLoadOfflineSnapshot());
+    const queueAfterLogout = await reloaded.evaluate(() => ladybirdListQueuedOperations());
+    check("explicit logout clears the private snapshot but preserves queued operations",
+      afterLogoutSnapshot === null && queueAfterLogout.length === 4);
 
     await reloaded.evaluate(() => { state.currentUser = null; });
     const signedOutUpdate = await reloaded.evaluate(() =>
