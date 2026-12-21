@@ -37,11 +37,16 @@ function ladybirdDashboardWidgetVisible(role,id){
 }
 function renderLadybirdDashboardDesigner(){
  var layouts=normalizeLadybirdDashboardLayouts(state.school&&state.school.dashboardLayouts);
- return Object.keys(LADYBIRD_DASHBOARD_WIDGETS).map(function(role){
+ var roleLabels={TEACHER:"Teacher dashboard",ADMIN:"Administrator dashboard",PROPRIETOR:"Proprietor dashboard",ACCOUNTANT:"Accountant dashboard"};
+ var widgetLabels={workspace:"My teaching workspace",classes:"Assigned classes",workload:"Teaching workload",summary:"Academic summary",completion:"Class result completion",grades:"Grade distribution",students:"Active students",staff:"Teaching staff"};
+ return '<div class="dashboard-layout-intro"><h3>Dashboard layout</h3><p>Choose which existing dashboard sections are visible for each staff role. These settings do not change anyone\'s access permissions.</p></div>'+
+ Object.keys(LADYBIRD_DASHBOARD_WIDGETS).map(function(role){
   var checks=LADYBIRD_DASHBOARD_WIDGETS[role].map(function(w){
-   return '<label class="checkbox-row"><input type="checkbox" data-dashboard-role="'+role+'" data-dashboard-widget="'+w.id+'" '+(layouts[role][w.id]?'checked':'')+'/> '+w.id+'</label>';
+   var label=widgetLabels[w.id]||w.id;
+   var id="dashboard-widget-"+role.toLowerCase()+"-"+w.id;
+   return '<label class="checkbox-row" for="'+id+'"><input id="'+id+'" type="checkbox" data-dashboard-role="'+role+'" data-dashboard-widget="'+w.id+'" '+(layouts[role][w.id]?'checked':'')+'/> <span>'+label+'</span></label>';
   }).join("");
-  return '<div class="card"><div class="card-header"><h4>'+role+' dashboard</h4></div>'+checks+'</div>';
+  return '<div class="card dashboard-layout-card"><div class="card-header"><div><h4>'+roleLabels[role]+'</h4><p class="muted small">Select the sections displayed on this role\'s dashboard.</p></div></div><div class="dashboard-layout-options">'+checks+'</div></div>';
  }).join("");
 }
 function saveLadybirdDashboardLayouts(){
