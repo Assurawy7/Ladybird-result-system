@@ -64,7 +64,7 @@ run('state.teacherAssignments.push({id:"bio-prev",teacherId:"tea1",subjectId:"bi
 run('state.viewParams={assignmentSessionId:"s1",assignmentTermId:"t2"}');
 run('copyPreviousTermAssignments()');
 t("copy-forward preserves department-specific subjects for mixed classes",run('state.teacherAssignments.some(function(a){return a.subjectId==="bio"&&a.classArmId==="ss2"&&a.termId==="t2"&&a.active!==false;})'));
-t("copy-forward explains each category of invalid assignment",/Invalid: .*teacher, .*subject, .*class, .*section mismatch/.test(teachers));
+t("copy-forward explains each category of invalid assignment",/Invalid: .*teacher, .*subject, .*class, .*section mismatch/.test(fs.readFileSync(R+"/source/09-teachers.js","utf8")));
 run('initLadybirdBackNavigation(); goto("teachers",{tab:"subject-assign"});');
 t("in-app navigation adds a browser history entry",historyCalls.filter(x=>x.type==="push").length>=2);
 listeners.popstate();
