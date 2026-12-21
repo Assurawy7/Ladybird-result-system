@@ -134,6 +134,38 @@ function makeT(q, opts) {
       const r = await q("SELECT " + cols + ", b.items_kobo, b.adjustments_kobo, b.paid_kobo FROM invoices i JOIN invoice_balances b ON b.invoice_id = i.id" + (w.length ? " WHERE " + w.join(" AND ") : ""), p);
       return r.rows.map((x) => ({ invoice: mInv(x), totals: { itemsKobo: n(x.items_kobo), adjustmentsKobo: n(x.adjustments_kobo), paidKobo: n(x.paid_kobo) } }));
     },
+    async listInvoiceTotalsPage(f) {
+      f = f || {};
+      const w = [], p = [];
+      if (f.sessionId) { p.push(f.sessionId); w.push("i.session_id = $" + p.length); }
+      if (f.termId) { p.push(f.termId); w.push("i.term_id = $" + p.length); }
+      if (f.classArmId) { p.push(f.classArmId); w.push("i.class_arm_id = $" + p.length); }
+      if (f.studentId) { p.push(f.studentId); w.push("i.student_id = $" + p.length); }
+      if (f.search) {
+        p.push("%" + String(f.search).trim().toLowerCase() + "%");
+        const n = "$" + p.length;
+        w.push("(lower(i.student_name) LIKE " + n + " OR lower(i.admission_no) LIKE " + n + " OR lower(i.invoice_no) LIKE " + n + ")");
+      }
+      const status = String(f.status || "").toUpperCase();
+      if (status === "VOID") w.push("i.void_at IS NOT NULL");
+      else if (status === "PAID") w.push("i.void_at IS NULL AND b.items_kobo > 0 AND (b.items_kobo - b.adjustments_kobo - b.paid_kobo) <= 0");
+      else if (status === "PART_PAID") w.push("i.void_at IS NULL AND b.paid_kobo > 0 AND (b.items_kobo - b.adjustments_kobo - b.paid_kobo) > 0");
+      else if (status === "UNPAID") w.push("i.void_at IS NULL AND b.paid_kobo = 0 AND (b.items_kobo <= 0 OR (b.items_kobo - b.adjustments_kobo - b.paid_kobo) > 0)");
+      const where = w.length ? " WHERE " + w.join(" AND ") : "";
+      const base = " FROM invoices i JOIN invoice_balances b ON b.invoice_id = i.id" + where;
+      const count = await q("SELECT COUNT(*)::bigint AS total" + base, p);
+      const limit = Math.min(Math.max(parseInt(f.limit, 10) || 300, 1), 1000);
+      const offset = Math.min(Math.max(parseInt(f.offset, 10) || 0, 0), Number.MAX_SAFE_INTEGER);
+      const pageParams = p.concat([limit, offset]);
+      const cols = INV.split(", ").map((c) => "i." + c).join(", ");
+      const rows = await q("SELECT " + cols + ", b.items_kobo, b.adjustments_kobo, b.paid_kobo" + base +
+        " ORDER BY lower(i.class_label), lower(i.student_name), i.id LIMIT $" + (p.length + 1) + " OFFSET $" + (p.length + 2), pageParams);
+      return {
+        total: Number(count.rows[0] && count.rows[0].total || 0),
+        rows: rows.rows.map((x) => ({ invoice: mInv(x), totals: { itemsKobo: n(x.items_kobo), adjustmentsKobo: n(x.adjustments_kobo), paidKobo: n(x.paid_kobo) } })),
+        limit, offset,
+      };
+    },
 
     /* ---- adjustments */
     insertAdjustment: (a) => one("INSERT INTO adjustments (id, invoice_id, kind, amount_kobo, reason, status, requested_by, decided_by, decided_at, decision_note) VALUES ($1,$2,$3,$4,$5,$6,$7,$8, CASE WHEN $6 = 'APPROVED' THEN NOW() ELSE NULL END, $9) RETURNING " + ADJ,

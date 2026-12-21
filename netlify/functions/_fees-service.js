@@ -256,12 +256,17 @@ function createFeesService(store, opts) {
     need(actor, R.READ);
     filter = filter || {};
     return store.read(async (t) => {
+      const limit = Math.min(Math.max(parseInt(filter.limit, 10) || 300, 1), 1000);
+      const offset = Math.min(Math.max(parseInt(filter.offset, 10) || 0, 0), Number.MAX_SAFE_INTEGER);
+      if (typeof t.listInvoiceTotalsPage === "function") {
+        const page = await t.listInvoiceTotalsPage(Object.assign({}, filter, { limit, offset }));
+        return { total: page.total, invoices: page.rows.map((r) => withTotals(r.invoice, r.totals)), limit: page.limit, offset: page.offset, hasMore: page.offset + page.rows.length < page.total };
+      }
       let rows = (await t.listInvoiceTotals(filter)).map((r) => withTotals(r.invoice, r.totals));
       if (filter.status) rows = rows.filter((r) => r.status === filter.status);
       if (filter.search) { const q = String(filter.search).toLowerCase(); rows = rows.filter((r) => (r.studentName + " " + r.admissionNo + " " + r.invoiceNo).toLowerCase().indexOf(q) > -1); }
       rows.sort((a, b) => (a.classLabel + a.studentName).localeCompare(b.classLabel + b.studentName));
-      const limit = Math.min(parseInt(filter.limit, 10) || 300, 1000);
-      return { total: rows.length, invoices: rows.slice(0, limit) };
+      return { total: rows.length, invoices: rows.slice(offset, offset + limit), limit, offset, hasMore: offset + limit < rows.length };
     });
   }
 

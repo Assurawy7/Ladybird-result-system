@@ -54,6 +54,13 @@ const struct = { id: "f", categoryId: "c", name: EVIL, description: EVIL, amount
   t("Q5 dates are fetched as text (no timezone shifting): due_date, paid_on", /due_date::text/.test(calls.getInvoice.q[0].sql) && /paid_on::text/.test(calls.getPayment.q[0].sql) && /paid_on::text/.test(calls.listPaymentsForReport.q[0].sql));
   t("Q6 invoice and receipt numbers come from database sequences (never computed by the app)", /nextval\('invoice_no_seq'\)/.test(calls.insertInvoice.q[0].sql) && /nextval\('receipt_no_seq'\)/.test(calls.insertPayment.q[0].sql));
   t("Q7 balances are read from the derived view, never from a stored/typed balance", /invoice_balances/.test(calls.invoiceTotals.q[0].sql) && /invoice_balances/.test(calls.listInvoiceTotals.q[0].sql));
+  const page = await makeT(rec([{ total: "125" }]), {}).listInvoiceTotalsPage({ sessionId: "s", termId: "t", status: "UNPAID", search: "Ali", limit: 25, offset: 50 });
+  const pageQueries = seen.slice(-2);
+  t("Q7b invoice list filters, counts and paginates in PostgreSQL before returning rows",
+    page.total === 125 && page.limit === 25 && page.offset === 50 &&
+    /COUNT\(\*\)/.test(pageQueries[0].sql) && /LIMIT \$4 OFFSET \$5/.test(pageQueries[1].sql) &&
+    /lower\(i.student_name\)/.test(pageQueries[0].sql) && /b.paid_kobo = 0/.test(pageQueries[0].sql) &&
+    pageQueries[1].params.slice(-2).join(",") === "25,50");
   t("Q8 NO statement anywhere updates or deletes payments, reversals, invoice items or fee history", names.every((k) => calls[k].q.every((q) => !/(UPDATE|DELETE\s+FROM)\s+(payments|payment_reversals|invoice_items|fee_structure_history|audit_events)\b/i.test(q.sql))));
   t("Q9 the structure update only sets the columns it is given", /SET name = \$2, amount_kobo = \$3, due_date = \$4, active = \$5, updated_at = NOW\(\)/.test(calls.updateStructure.q[0].sql.replace(/\s+/g, " ")), calls.updateStructure.q[0].sql);
   t("Q10 the status filter lists only live invoices when planning generation (void ones free the slot)", /void_at IS NULL/.test(calls.listInvoiceKeys.q[0].sql) && /void_at IS NULL/.test(calls.listInvoiceFeeIds.q[0].sql));

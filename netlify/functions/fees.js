@@ -29,7 +29,7 @@ const GET = {
   categories: (s, a) => s.listCategories(a).then((categories) => ({ categories })),
   structures: (s, a, q) => s.listStructures(a, { sessionId: q.sessionId, termId: q.termId }).then((structures) => ({ structures })),
   "structure-history": (s, a, q) => s.structureHistory(a, q.id).then((history) => ({ history })),
-  invoices: (s, a, q) => s.listInvoices(a, { sessionId: q.sessionId, termId: q.termId, classArmId: q.classArmId, studentId: q.studentId, status: q.status, search: q.search, limit: q.limit }),
+  invoices: (s, a, q) => s.listInvoices(a, { sessionId: q.sessionId, termId: q.termId, classArmId: q.classArmId, studentId: q.studentId, status: q.status, search: q.search, limit: q.limit, offset: q.offset }),
   invoice: (s, a, q) => s.getInvoice(a, q.id),
   "pending-adjustments": (s, a) => s.pendingAdjustments(a).then((adjustments) => ({ adjustments })),
   receipt: (s, a, q) => s.getReceipt(a, q.id),
