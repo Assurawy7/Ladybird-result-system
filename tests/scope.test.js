@@ -34,9 +34,9 @@ const world = () => ({
     { id: "s1", name: "Aisha", classArmId: "cA", admissionNo: "LB/1", dob: "2012-01-01", guardianPhone: "0801", address: "1 Road", custom: { x: 1 } },
     { id: "s2", name: "Musa", classArmId: "cA", admissionNo: "LB/2", dob: "2012-02-02", guardianPhone: "0802", address: "2 Road" },
     { id: "s3", name: "Ngozi", classArmId: "cB", admissionNo: "LB/3", dob: "2011-03-03", guardianPhone: "0803", address: "3 Road" }],
-  scores: [{ id: "r1", studentId: "s1", subjectId: "eng", classArmId: "cA", components: { ca: 10 } }, { id: "r2", studentId: "s2", subjectId: "eng", classArmId: "cA", components: { ca: 12 } },
-    { id: "r3", studentId: "s1", subjectId: "mth", classArmId: "cA", components: { ca: 9 } }, { id: "r4", studentId: "s3", subjectId: "eng", classArmId: "cB", components: { ca: 20 } }],
-  teacherAssignments: [{ id: "a1", teacherId: "t1", subjectId: "eng", classArmId: "cA", active: true }, { id: "a2", teacherId: "t2", subjectId: "mth", classArmId: "cA", active: true }, { id: "a3", teacherId: "t4", subjectId: "eng", classArmId: "cB", active: true }],
+  scores: [{ id: "r1", studentId: "s1", subjectId: "eng", classArmId: "cA", sessionId:"s", termId:"t", components: { ca: 10 } }, { id: "r2", studentId: "s2", subjectId: "eng", classArmId: "cA", sessionId:"s", termId:"t", components: { ca: 12 } },
+    { id: "r3", studentId: "s1", subjectId: "mth", classArmId: "cA", sessionId:"s", termId:"t", components: { ca: 9 } }, { id: "r4", studentId: "s3", subjectId: "eng", classArmId: "cB", sessionId:"s", termId:"t", components: { ca: 20 } }],
+  teacherAssignments: [{ id: "a1", teacherId: "t1", subjectId: "eng", classArmId: "cA", sessionId:"s", termId:"t", active: true }, { id: "a2", teacherId: "t2", subjectId: "mth", classArmId: "cA", sessionId:"s", termId:"t", active: true }, { id: "a3", teacherId: "t4", subjectId: "eng", classArmId: "cB", sessionId:"s", termId:"t", active: true }],
   formTeacherAssignments: [{ id: "f1", teacherId: "t2", classArmId: "cA", active: true }, { id: "f2", teacherId: "t4", classArmId: "cB", active: true }],
   classSubjectStatus: { "cA::eng::s::t": "PENDING", "cA::mth::s::t": "SUBMITTED", "cB::eng::s::t": "PENDING" },
   subjectProgress: { "cA::eng::s::t": { percent: 50 }, "cB::eng::s::t": { percent: 70 } },
@@ -139,6 +139,23 @@ for (const roleId of ["pr", "su"]) {
     secured.sections[0].id === "sec" &&
     secured.isDemoData === false &&
     !Object.prototype.hasOwnProperty.call(secured, "injectedAdminFlag"));
+}
+
+// A score record cannot be edited by borrowing an assignment from another term.
+{
+  const w=world(), teacher=user("t1"), incoming=clone(w);
+  incoming.scores[0].sessionId="other-session";
+  incoming.scores[0].termId="other-term";
+  incoming.scores[0].components.ca=99;
+  const secured=S.buildAuthorizedState({user:teacher},w,incoming,false);
+  t("D1-32 a teacher cannot move an assigned score into another session/term",secured.scores.find((x)=>x.id==="r1").sessionId==="s" && secured.scores.find((x)=>x.id==="r1").termId==="t" && secured.scores.find((x)=>x.id==="r1").components.ca===10);
+  const forged=clone(w);
+  forged.scores.push({id:"cross-term-score",studentId:"s1",subjectId:"eng",classArmId:"cA",sessionId:"other-session",termId:"other-term",components:{ca:99}});
+  const added=S.buildAuthorizedState({user:teacher},w,forged,false);
+  t("D1-33 a teacher cannot add a score outside the exact assigned session/term",!added.scores.some((x)=>x.id==="cross-term-score"));
+  forged.subjectProgress["cA::eng::other-session::other-term"]={percent:100,by:"t1"};
+  const progress=S.buildAuthorizedState({user:teacher},w,forged,false);
+  t("D1-34 a teacher cannot submit progress for an unassigned academic period",!progress.subjectProgress["cA::eng::other-session::other-term"]);
 }
 
 // ---- the real state-get handler
