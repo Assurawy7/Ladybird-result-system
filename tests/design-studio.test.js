@@ -73,5 +73,8 @@ assert.ok(designerHtml.includes('data-dashboard-role="TEACHER"')&&designerHtml.i
 assert.ok(designerHtml.includes('data-dashboard-role="ADMIN"')&&designerHtml.includes('data-dashboard-widget="grades"'),"admin widget controls render");
 assert.ok(designerHtml.includes('data-dashboard-role="PROPRIETOR"')&&designerHtml.includes('data-dashboard-widget="staff"'),"proprietor widget controls render");
 assert.ok(designerHtml.includes('data-dashboard-role="ACCOUNTANT"')&&designerHtml.includes('data-dashboard-widget="classes"'),"accountant widget controls render");
+assert.ok(designerHtml.includes("Teacher dashboard")&&designerHtml.includes("Administrator dashboard"),"dashboard roles use readable labels");
+assert.ok(designerHtml.includes("My teaching workspace")&&designerHtml.includes("Class result completion"),"dashboard widgets use readable labels");
+assert.ok(designerHtml.includes("do not change anyone\\'s access permissions")&&designerHtml.includes('for="dashboard-widget-teacher-workspace"'),"dashboard controls explain permission safety and have explicit labels");
 assert.deepStrictEqual(JSON.parse(JSON.stringify(context.normalizeLadybirdReceiptDesign({accent:"url(javascript:alert(1))",density:"huge",showMotto:0,showContact:false}))),{accent:"#14213D",density:"standard",showMotto:true,showContact:false});
 console.log("Design Studio tests: dashboard layout + receipt hostile-input assertions restored and passing.");
