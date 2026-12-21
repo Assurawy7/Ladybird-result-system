@@ -133,11 +133,13 @@ function canAccessClassArm(state, user, classArmId) {
   if (isWholeSchoolRole(user.role)) return true;
   return myFormClassArmIds(state, user.id).indexOf(classArmId) > -1;
 }
-function canEnterScores(state, user, subjectId, classArmId) {
+function canEnterScores(state, user, subjectId, classArmId, sessionId, termId) {
   if (!user) return false;
   if (isWholeSchoolRole(user.role)) return true;
   return mySubjectAssignments(state, user.id).some(
-    (a) => a.subjectId === subjectId && a.classArmId === classArmId
+    (a) => a.subjectId === subjectId && a.classArmId === classArmId &&
+      (sessionId == null || a.sessionId === sessionId) &&
+      (termId == null || a.termId === termId)
   );
 }
 function isFormTeacherOf(state, user, classArmId) {
