@@ -125,7 +125,10 @@ function feesLoadMoreInvoices(){
   var current = FEES.invoices;
   if (!current || current.error || !current.hasMore || FEES.loading.more) return;
   FEES.loading.more = true;
+  var requestedFilter = [state.currentSessionId, state.currentTermId, FEES.filter.classArmId, FEES.filter.status, FEES.filter.search].join("|");
   feesInvoiceQuery(current.offset + current.invoices.length).then(function(res){
+    var liveFilter = [state.currentSessionId, state.currentTermId, FEES.filter.classArmId, FEES.filter.status, FEES.filter.search].join("|");
+    if (FEES.invoices !== current || liveFilter !== requestedFilter) return;
     if (!res || !res.ok) { toast((res && res.error) || "Could not load more invoices.", "error"); return; }
     var seen = {};
     (current.invoices || []).forEach(function(x){ seen[x.id] = true; });
