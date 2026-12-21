@@ -56,6 +56,12 @@ function attLoadRegister(){
     ATT.edits = {}; ATT.notes = {}; ATT.reason = "";
     if (ATT.reg.students) ATT.reg.students.forEach(function(s){ if (s.status) ATT.edits[s.id] = s.status; if (s.note) ATT.notes[s.id] = s.note; });
     if (state.view === "attendance") renderApp();
+  }).catch(function(err){
+    console.warn("Attendance register request failed:",err);
+    if (ATT.classArmId + "|" + ATT.date !== key) return;
+    ATT.loadingKey = "";
+    ATT.reg = { _key:key, error:"Unable to load the attendance register. Check your connection and try again.", offline:true };
+    if (state.view === "attendance") renderApp();
   });
 }
 function renderAttRegister(classSel){
