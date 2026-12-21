@@ -2034,3 +2034,25 @@ th.sticky-col{background:linear-gradient(180deg,#E6EDF7 0%,#DCE6F2 100%);}
   .dashboard-layout-options{grid-template-columns:minmax(0,1fr)}
   .dashboard-layout-options .checkbox-row{min-height:46px}
 }
+
+
+/* Accessible progress visual for the academic analytics overview. */
+.analytics-completion-card{padding:18px 20px}
+.analytics-completion-card .card-header{align-items:flex-start}
+.analytics-completion-value{
+  flex:0 0 auto;color:var(--royal-700);font-size:clamp(22px,4vw,30px);
+  font-weight:850;letter-spacing:-.04em;font-variant-numeric:tabular-nums;
+}
+.analytics-completion-track{
+  width:100%;height:13px;overflow:hidden;border-radius:999px;
+  background:#E8EDF5;border:1px solid #DCE4EF;
+}
+.analytics-completion-track span{
+  display:block;height:100%;min-width:0;border-radius:inherit;
+  background:linear-gradient(90deg,#2459C8 0%,#087653 100%);
+  transition:width 420ms ease;
+}
+.analytics-completion-card>p{margin:9px 0 0}
+.lb-error-state{border-color:#E8C9C5;background:linear-gradient(145deg,#FFFCFB,#FFF4F1)}
+@media(max-width:480px){.analytics-completion-card{padding:15px}.analytics-completion-card .card-header{gap:8px}}
+@media(prefers-reduced-motion:reduce){.analytics-completion-track span{transition:none}}
