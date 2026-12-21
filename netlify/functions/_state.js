@@ -203,6 +203,10 @@ function validateAssignmentChanges(serverState, finalState) {
   const oldTeacher = new Map((serverState.teacherAssignments || []).map((a) => [a.id, a]));
   const changedTeacher = (finalState.teacherAssignments || []).filter((a) => !oldTeacher.has(a.id) || jstr(oldTeacher.get(a.id)) !== jstr(a));
   for (const a of changedTeacher) {
+    const before = oldTeacher.get(a.id);
+    if (before && ["teacherId", "subjectId", "classArmId", "sessionId", "termId"].some((key) => before[key] !== a[key])) {
+      throw Object.assign(new Error("An assignment's teacher, subject, class, session and term are historical identity fields and cannot be edited. Deactivate it and create a new assignment instead."), { status: 422 });
+    }
     if (!a.active) continue;
     const teacher = byId(finalState.users, a.teacherId);
     const subject = byId(finalState.subjects, a.subjectId);
@@ -237,6 +241,10 @@ function validateAssignmentChanges(serverState, finalState) {
   const oldForms = new Map((serverState.formTeacherAssignments || []).map((a) => [a.id, a]));
   const changedForms = (finalState.formTeacherAssignments || []).filter((a) => !oldForms.has(a.id) || jstr(oldForms.get(a.id)) !== jstr(a));
   for (const a of changedForms) {
+    const before = oldForms.get(a.id);
+    if (before && ["teacherId", "classArmId", "sessionId"].some((key) => before[key] !== a[key])) {
+      throw Object.assign(new Error("A form-teacher assignment's teacher, class and session cannot be edited. Deactivate it and create a new assignment instead."), { status: 422 });
+    }
     if (!a.active) continue;
     const teacher = byId(finalState.users, a.teacherId);
     const classArm = byId(finalState.classArms, a.classArmId);
