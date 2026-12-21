@@ -1959,3 +1959,24 @@ th.sticky-col{background:linear-gradient(180deg,#E6EDF7 0%,#DCE6F2 100%);}
   .lb-skeleton{animation:none!important}
   .lb-skeleton{background:#E9EEF5}
 }
+
+
+/* Dashboard layout designer: clear, touch-friendly widget controls. */
+.card:has(> .card-header + .checkbox-row input[data-dashboard-role]){
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;
+  align-items:stretch;
+}
+.card:has(> .card-header + .checkbox-row input[data-dashboard-role])>.card-header{grid-column:1/-1}
+.checkbox-row:has(input[data-dashboard-role]){
+  min-width:0;min-height:44px;padding:10px 12px;border:1px solid var(--lb-border-soft);
+  border-radius:12px;background:linear-gradient(145deg,#FBFCFE,#F0F4FA);
+  color:var(--lb-text-strong);font-weight:700;line-height:1.35;
+}
+.checkbox-row:has(input[data-dashboard-role]):focus-within{
+  border-color:var(--royal-400);box-shadow:var(--ring);
+}
+.checkbox-row input[data-dashboard-role]{width:18px;height:18px;flex:0 0 auto;accent-color:var(--royal-600)}
+@media(max-width:560px){
+  .card:has(> .card-header + .checkbox-row input[data-dashboard-role]){grid-template-columns:minmax(0,1fr);gap:8px}
+  .card:has(> .card-header + .checkbox-row input[data-dashboard-role])>.card-header{grid-column:auto}
+}
