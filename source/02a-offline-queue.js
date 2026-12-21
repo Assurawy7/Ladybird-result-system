@@ -193,6 +193,20 @@ function ladybirdLoadOfflineSnapshot(){
   });
 }
 
+/* Explicit sign-out removes the private read snapshot but deliberately leaves
+   queued operations intact. Session expiry does not call this: the same user
+   may authenticate again and recover their pending work. */
+function ladybirdClearOfflineSnapshot(){
+  var identity = ladybirdSyncIdentity();
+  if (!identity) return Promise.resolve(false);
+  var scopeKey = identity.tenantId + ":" + identity.userId;
+  return ladybirdSyncTransaction(["snapshots","meta"], "readwrite", function(tx){
+    tx.objectStore("snapshots").delete(scopeKey);
+    tx.objectStore("meta").delete("last-snapshot:" + scopeKey);
+    return true;
+  });
+}
+
 
 /* Return the oldest recoverable operation for this signed-in user/school.
    A queued operation is immutable: retries must send its original patch,
