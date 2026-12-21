@@ -100,8 +100,8 @@ function addTimetableEditorRow(initial){
   row.innerHTML='<div class="tt-drag-handle" title="Drag to reorder" aria-hidden="true">⠿ Drag to reorder</div><div class="form-grid">'+
     '<label>Day<select data-tt="day"><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="7">Sunday</option></select></label>'+
     '<label>Period<input data-tt="period" type="number" min="1" max="20" value="'+(initial?escapeHtml(initial.periodNo):nextPeriod)+'"></label>'+
-    '<label>Start <span class="tt-required" aria-hidden="true">*</span><input data-tt="start" type="time" value="08:00"></label>'+
-    '<label>End <span class="tt-required" aria-hidden="true">*</span><input data-tt="end" type="time" value="08:40"></label>'+
+    '<label>Start<input data-tt="start" type="time" value="08:00"></label>'+
+    '<label>End<input data-tt="end" type="time" value="08:40"></label>'+
     '<label>Class <span class="tt-required" aria-hidden="true">*</span><select data-tt="class" required><option value="">Select class</option>'+timetableOptions(state.classArms)+'</select></label>'+
     '<label>Subject <span class="tt-required" aria-hidden="true">*</span><select data-tt="subject" required><option value="">Select subject</option>'+timetableOptions(state.subjects)+'</select></label>'+
     '<label>Teacher <span class="tt-required" aria-hidden="true">*</span><select data-tt="teacher" required><option value="">Select teacher</option>'+timetableOptions((state.users||[]).filter(function(u){return u.active&&u.role==="TEACHER";}))+'</select></label>'+
@@ -144,6 +144,7 @@ function saveTimetableDraft(){
     function val(k){var x=row.querySelector('[data-tt="'+k+'"]');return x?x.value:"";}
     var slot={dayOfWeek:Number(val("day")),periodNo:Number(val("period")),startsAt:val("start"),endsAt:val("end"),classArmId:val("class"),subjectId:val("subject"),teacherId:val("teacher"),room:val("room")};
     var errors=[];
+    if(!Number.isInteger(slot.periodNo)||slot.periodNo<1||slot.periodNo>20)errors.push("Period number must be between 1 and 20.");
     if(!slot.classArmId)errors.push("Select a class.");
     if(!slot.subjectId)errors.push("Select a subject.");
     if(!slot.teacherId)errors.push("Select a teacher.");
