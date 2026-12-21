@@ -51,7 +51,7 @@ t("teacher assignment list groups multiple subjects under one teacher card",(htm
 t("teacher summary opens a separate assignment detail view",/openSubjectTeacherAssignments\('tea1','s1','t1'\)/.test(html));
 run('state.viewParams={assignmentSessionId:"s1",assignmentTermId:"t1"}');
 html=run('renderSubjectAssignments()');
-t("switching back to a previous term displays that term's assignments",/Teacher One/.test(html) && /2 assignment\\(s\\)/.test(html));
+t("switching back to a previous term displays that term's assignments",/Teacher One/.test(html) && html.indexOf("2 assignment(s)")>-1);
 run('state.viewParams={assignmentSessionId:"s1",assignmentTermId:"t2"}');
 run('copyPreviousTermAssignments()');
 let targetCount=run('state.teacherAssignments.filter(function(a){return a.sessionId==="s1"&&a.termId==="t2"&&a.active!==false;}).length');
