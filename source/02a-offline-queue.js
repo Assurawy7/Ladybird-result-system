@@ -170,12 +170,21 @@ function ladybirdSaveOfflineSnapshot(revision, snapshot){
   var identity = ladybirdSyncIdentity();
   if (!identity) return Promise.resolve(false);
   var scopeKey = identity.tenantId + ":" + identity.userId;
+  var authGeneration = typeof _authGeneration === "number" ? _authGeneration : null;
   return ladybirdSyncTransaction(["snapshots","meta"], "readwrite", function(tx){
+    // A snapshot save can outlive the request that started it. Re-check both
+    // the authenticated scope and auth generation immediately before writing,
+    // so a delayed callback cannot recreate private data after logout/account switch.
+    var current = ladybirdSyncIdentity();
+    if (!current || current.userId !== identity.userId || current.tenantId !== identity.tenantId ||
+        (authGeneration !== null && authGeneration !== _authGeneration)) return false;
+    var savedAt = Date.now(), safeRevision = Number(revision);
+    if (!Number.isFinite(safeRevision) || safeRevision < 0) safeRevision = 0;
     tx.objectStore("snapshots").put({
       scopeKey:scopeKey, userId:identity.userId, tenantId:identity.tenantId,
-      revision:Number(revision)||0, savedAt:Date.now(), state:snapshot
+      revision:safeRevision, savedAt:savedAt, state:snapshot
     });
-    tx.objectStore("meta").put({ key:"last-snapshot:" + scopeKey, at:Date.now(), revision:Number(revision)||0 });
+    tx.objectStore("meta").put({ key:"last-snapshot:" + scopeKey, at:savedAt, revision:safeRevision });
     return true;
   });
 }
@@ -187,7 +196,17 @@ function ladybirdLoadOfflineSnapshot(){
   return ladybirdSyncTransaction(["snapshots"], "readonly", function(tx){
     return new Promise(function(resolve,reject){
       var req = tx.objectStore("snapshots").get(scopeKey);
-      req.onsuccess = function(){ resolve(req.result || null); };
+      req.onsuccess = function(){
+        var item = req.result;
+        var current = ladybirdSyncIdentity();
+        // Never surface expired, malformed, or cross-scope snapshots.
+        if (!item || !current || item.userId !== identity.userId || item.tenantId !== identity.tenantId ||
+            current.userId !== identity.userId || current.tenantId !== identity.tenantId ||
+            !Number.isFinite(Number(item.savedAt)) || Date.now() - Number(item.savedAt) > 7*24*60*60*1000) {
+          resolve(null); return;
+        }
+        resolve(item);
+      };
       req.onerror = function(){ reject(req.error || new Error("Could not load offline snapshot.")); };
     });
   });
