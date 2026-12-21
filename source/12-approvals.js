@@ -2,6 +2,43 @@
    12 - ADMIN / PRINCIPAL APPROVAL QUEUE
    ========================================================================== */
 
+/* Keep a compact, durable lifecycle trail alongside the current approval state.
+   Older records without history remain readable through legacyApprovalEvents(). */
+function appendClassApprovalEvent(approval, event){
+  var next = Object.assign({}, approval || {});
+  var history = Array.isArray(next.history) ? next.history.slice() : [];
+  history.push({
+    action: String(event.action || "Status updated"),
+    status: String(event.status || next.status || "IN_PROGRESS"),
+    by: event.by || null,
+    at: Number(event.at || Date.now()),
+    reason: event.reason ? String(event.reason).trim() : ""
+  });
+  next.history = history.slice(-30);
+  return next;
+}
+
+function legacyApprovalEvents(approval){
+  var a = approval || {}, events = [];
+  if (a.reviewedAt) events.push({action:"Form Teacher approval",status:"FORM_APPROVED",by:a.reviewedBy,at:a.reviewedAt});
+  if (a.publishedAt) events.push({action:"Results published",status:"PUBLISHED",by:a.publishedBy,at:a.publishedAt});
+  if (a.reopenedAt) events.push({action:"Results reopened",status:"FORM_APPROVED",by:a.reopenedBy,at:a.reopenedAt,reason:a.reopenReason||""});
+  return (Array.isArray(a.history) ? a.history : []).length ? a.history : events;
+}
+
+function showClassApprovalHistory(classArmId){
+  var key = [classArmId, state.currentSessionId, state.currentTermId].join("::");
+  var approval = (state.classApproval || {})[key] || {};
+  var events = legacyApprovalEvents(approval).slice().reverse();
+  var rows = events.map(function(item){
+    var actor = (state.users || []).find(function(u){return u.id===item.by;});
+    var when = item.at ? new Date(item.at).toLocaleString() : "—";
+    return '<tr><td>'+escapeHtml(when)+'</td><td>'+escapeHtml(item.action)+'</td><td>'+escapeHtml(statusLabel(item.status))+'</td><td>'+escapeHtml(actor ? actor.name : (item.by || "—"))+'</td><td>'+escapeHtml(item.reason || "—")+'</td></tr>';
+  }).join("");
+  openModal('<div class="modal-header"><h3>Approval History — '+escapeHtml(classArmName(classArmId))+'</h3><button class="icon-btn" onclick="closeModal()">'+ICONS("x")+'</button></div>'+
+    '<div class="modal-body">'+(rows ? '<div class="table-wrap"><table class="data-table"><thead><tr><th>Date</th><th>Action</th><th>Status</th><th>By</th><th>Reason</th></tr></thead><tbody>'+rows+'</tbody></table></div>' : '<div class="empty-state"><h3>No approval activity yet</h3><p>New approval actions will appear here.</p></div>')+'</div>',{wide:true});
+}
+
 function renderApprovalsView(){
   var user = state.currentUser;
   assertPermission(isWholeSchoolRole(user.role), "Only Admin/Principal can access approvals.");
@@ -30,6 +67,7 @@ function renderApprovalsView(){
       '<td>'+(r.ov.classAverage!==null?r.ov.classAverage+"%":"—")+'</td>'+
       '<td><span class="status-badge status-'+r.approval.status.toLowerCase()+'">'+statusLabel(r.approval.status)+'</span></td>'+
       '<td class="actions-cell">'+
+        '<button class="btn btn-sm btn-ghost" onclick="showClassApprovalHistory(\''+r.ca.id+'\')">History</button>'+
         '<button class="btn btn-sm btn-ghost" onclick="goto(\'form-review\',{classArmId:\''+r.ca.id+'\'})">View</button>'+
         (canPublishRow ? '<button class="btn btn-sm btn-primary" onclick="publishClass(\''+r.ca.id+'\')">Publish</button>' : '')+
         (canReopen ? '<button class="btn btn-sm btn-secondary" onclick="reopenClass(\''+r.ca.id+'\')">Reopen</button>' : '')+
@@ -43,7 +81,7 @@ function renderApprovalsView(){
       '<button class="btn btn-primary" onclick="publishAllEligible()">Publish All Eligible ('+eligibleCount+')</button>'+
     '</div>' : '')+
   '<div class="card">'+
-    '<div class="table-wrap"><table class="data-table"><thead><tr><th></th><th>Class</th><th>Students</th><th>Class Avg</th><th>Status</th><th></th></tr></thead><tbody>'+tableRows+'</tbody></table></div>'+
+    '<div class="table-wrap"><table class="data-table"><thead><tr><th></th><th>Class</th><th>Students</th><th>Class Avg</th><th>Status</th><th>History / Actions</th></tr></thead><tbody>'+tableRows+'</tbody></table></div>'+
   '</div>';
 }
 
@@ -52,7 +90,9 @@ function renderApprovalsView(){
 function publishClassCore(classArmId){
   var user = state.currentUser;
   var key = [classArmId, state.currentSessionId, state.currentTermId].join("::");
-  state.classApproval[key] = Object.assign(state.classApproval[key]||{}, { status:"PUBLISHED", publishedBy:user.id, publishedAt: Date.now() });
+  var now = Date.now();
+  var current = Object.assign({}, state.classApproval[key] || {}, { status:"PUBLISHED", publishedBy:user.id, publishedAt:now });
+  state.classApproval[key] = appendClassApprovalEvent(current, { action:"Results published", status:"PUBLISHED", by:user.id, at:now });
   subjectsForClassArm(byId(state.classArms, classArmId), state.currentTermId).forEach(function(su){
     var k = [classArmId, su.id, state.currentSessionId, state.currentTermId].join("::");
     if (state.classSubjectStatus[k]==="ADMIN_REVIEW") state.classSubjectStatus[k] = "PUBLISHED";
@@ -100,8 +140,10 @@ function reopenClass(classArmId){
   if (!reason){ toast("A reason is required to reopen results.", "error"); return; }
   var key = [classArmId, state.currentSessionId, state.currentTermId].join("::");
   var prev = state.classApproval[key];
-  state.classApproval[key] = Object.assign({}, prev, { status:"FORM_APPROVED", reopenedBy:user.id, reopenedAt: Date.now(), reopenReason: reason,
-    previousStatus: prev ? prev.status : null });
+  var now = Date.now();
+  var reopened = Object.assign({}, prev || {}, { status:"FORM_APPROVED", reopenedBy:user.id, reopenedAt:now, reopenReason:reason,
+    previousStatus:prev ? prev.status : null });
+  state.classApproval[key] = appendClassApprovalEvent(reopened, { action:"Results reopened", status:"FORM_APPROVED", by:user.id, at:now, reason:reason });
   subjectsForClassArm(byId(state.classArms, classArmId), state.currentTermId).forEach(function(su){
     var k = [classArmId, su.id, state.currentSessionId, state.currentTermId].join("::");
     if (state.classSubjectStatus[k]==="PUBLISHED") state.classSubjectStatus[k] = "ADMIN_REVIEW";
