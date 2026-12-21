@@ -108,6 +108,39 @@ t("D1-27 PROPRIETOR is read-only (record edits ignored) but may update their own
 r = S.buildAuthorizedState({ user: user("ac") }, server(), (() => { const p = world(); p.scores[0].components.ca = 99; p.users.find((u) => u.id === "ad").role = "SUPER_ADMIN"; return p; })(), false);
 t("D1-28 ACCOUNTANT cannot change scores or anyone's role through the school-record save", r.scores[0].components.ca === 10 && r.users.find((u) => u.id === "ad").role === "ADMIN");
 
+// ---- principal / academic supervisor: explicit fail-closed write allowlist
+for (const roleId of ["pr", "su"]) {
+  const incoming = world();
+  incoming.students[0].name = "Updated academic record";
+  incoming.scores[0].components.ca = 17;
+  incoming.studentComments["s1::s::t"].formTeacherComment = "Updated comment";
+  incoming.users.find((u) => u.id === roleId).name = "Updated own profile";
+  incoming.users.find((u) => u.id === "ad").role = "SUPER_ADMIN";
+  incoming.school.name = "FORGED SCHOOL";
+  incoming.rankingConfig = { basis: "forged" };
+  incoming.currentSessionId = "forged-session";
+  incoming.classArms = [{ id: "forged-class" }];
+  incoming.sections = [{ id: "forged-section" }];
+  incoming.isDemoData = true;
+  incoming.injectedAdminFlag = true;
+  const secured = S.buildAuthorizedState({ user: user(roleId) }, world(), incoming, false);
+  t(roleId + " can still update permitted student, score and comment records",
+    secured.students[0].name === "Updated academic record" &&
+    secured.scores[0].components.ca === 17 &&
+    secured.studentComments["s1::s::t"].formTeacherComment === "Updated comment");
+  t(roleId + " can update own profile but cannot change another user's role",
+    secured.users.find((u) => u.id === roleId).name === "Updated own profile" &&
+    secured.users.find((u) => u.id === "ad").role === "ADMIN");
+  t(roleId + " cannot alter shared configuration or inject unknown top-level fields",
+    secured.school.name === "Ladybird" &&
+    secured.rankingConfig.basis === "average" &&
+    secured.currentSessionId === "s1" &&
+    secured.classArms[0].id === "cA" &&
+    secured.sections[0].id === "sec" &&
+    secured.isDemoData === false &&
+    !Object.prototype.hasOwnProperty.call(secured, "injectedAdminFlag"));
+}
+
 // ---- the real state-get handler
 const stateGet = require(R + "/netlify/functions/state-get.js").handler;
 DB.state = world(); DB.sessions = { [require("crypto").createHash("sha256").update("tok-t1").digest("hex")]: "t1", [require("crypto").createHash("sha256").update("tok-ad").digest("hex")]: "ad" };
