@@ -85,6 +85,10 @@ function renderAnalyticsView(){
     statCard("In review", totals.submitted+totals.review, "info")+
     statCard("Published subjects", totals.published, "good")+
   '</div>'+
+  '<div class="card analytics-completion-card"><div class="card-header"><div><h3>Overall result completion</h3><p class="muted small">Share of active class-subject combinations with complete scores.</p></div><strong class="analytics-completion-value">'+completionPct+'%</strong></div>'+
+    '<div class="analytics-completion-track" role="progressbar" aria-label="Overall result completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+completionPct+'" aria-valuetext="'+totals.complete+' of '+totals.subjects+' class-subject combinations complete"><span style="width:'+completionPct+'%"></span></div>'+
+    '<p class="muted small">'+totals.complete+' of '+totals.subjects+' class-subject combinations complete</p>'+
+  '</div>'+
   '<div class="card"><div class="card-header"><h3>Class Completion &amp; Approval Pipeline</h3><span class="muted">Fully scored subjects are counted separately from workflow status.</span></div>'+
     (classCompletionRows ? '<div class="table-wrap"><table class="data-table"><thead><tr><th>Class</th><th>Students</th><th>Scores complete</th><th>Unassigned</th><th>Pending</th><th>Returned</th><th>Submitted</th><th>Admin review</th><th>Published</th><th>Class avg</th><th>Class stage</th></tr></thead><tbody>'+classCompletionRows+'</tbody></table></div>' : '<div class="empty-inline">No active classes.</div>')+
   '</div>'+
