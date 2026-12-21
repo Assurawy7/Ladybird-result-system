@@ -17,11 +17,11 @@ function renderTeachersView(){
   return '<div class="page-header"><h2>Teachers &amp; Assignments</h2><p>Manage teacher accounts and their class/subject assignments.</p></div>'+
     '<div class="tab-bar">'+tabHtml+'</div>'+ body;
 }
-function switchTeacherTab(t){ state.viewParams = { tab: t }; renderApp(); }
+function switchTeacherTab(t){ goto("teachers",{ tab: t }); }
 function filterTeacherStatus(value){ state.viewParams = Object.assign({},state.viewParams||{},{teacherStatusFilter:value}); renderApp(); }
 function filterAssignmentSession(value){
   var terms=state.terms.filter(function(t){return value==="all" || t.sessionId===value;});
-  state.viewParams=Object.assign({},state.viewParams||{},{assignmentSessionId:value,assignmentTermId:terms.length?terms[0].id:"all"});
+  state.viewParams=Object.assign({},state.viewParams||{},{assignmentSessionId:value,assignmentTermId:value==="all"?"all":(terms.length?terms[0].id:"all")});
   renderApp();
 }
 function filterAssignmentTerm(value){ state.viewParams=Object.assign({},state.viewParams||{},{assignmentTermId:value}); renderApp(); }
