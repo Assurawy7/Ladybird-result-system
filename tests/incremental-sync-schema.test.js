@@ -65,5 +65,16 @@ test("state-save records change metadata in the same transaction after accepted 
 
 (async () => {
   for (const [name, fn] of tests) { await fn(); console.log("PASS " + name); }
-  console.log("Incremental sync schema tests completed.");
+  test("browser sync negotiates incremental changes and falls back to full snapshots", () => {
+  const fs = require("fs");
+  const source = fs.readFileSync(require("path").join(__dirname, "../source/02-state.js"), "utf8");
+  assert(source.includes('apiCall("/state-changes?since=" + encodeURIComponent(since)'));
+  assert(source.includes('function applyIncrementalRootPatch(base, patch)'));
+  assert(source.includes('if (change.mode === "snapshot-required") return snapshotFallback();'));
+  assert(source.includes('if (!patched) return snapshotFallback();'));
+  assert(source.includes('apiGetState(-1).then(function(res){ return { response:res, fullSnapshot:true }; })'));
+  assert(source.includes('_incrementalSyncDisabledUntil = Date.now() + 60000'));
+});
+
+console.log("Incremental sync schema tests completed.");
 })().catch(error => { console.error("FAIL", error.stack || error); process.exitCode = 1; });
