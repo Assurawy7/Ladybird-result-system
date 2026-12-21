@@ -24,7 +24,7 @@ assert.strictEqual(context.normalizeLadybirdDesign({radius:"999px"}).radius,"14p
 assert.strictEqual(context.normalizeLadybirdDesign({font:"url(x)"}).font,"inter","font is allow-listed");
 assert.strictEqual(context.normalizeLadybirdDesign({font:"merriweather"}).font,"merriweather","ten-font allow-list accepts supported font ids");
 assert.strictEqual(context.normalizeLadybirdDesign({card:"#123456",statCard:"#654321"}).card,"#123456");
-context.applyLadybirdDesign({primary:"#123456",accent:"#654321",page:"#EEEEEE",surface:"#FFFFFF",text:"#111111",radius:"18px",font:"serif"});
+context.applyLadybirdDesign({primary:"#123456",accent:"#654321",page:"#EEEEEE",surface:"#FFFFFF",text:"#111111",radius:"18px",font:"georgia"});
 assert.strictEqual(values["--royal-600"],"#123456");
 assert.strictEqual(values["--radius"],"18px");
 assert.strictEqual(values["--card"],"#FFFFFF");
