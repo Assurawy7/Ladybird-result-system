@@ -69,6 +69,14 @@ async function saveDraft(actor, input) {
       for(const k of keys){if(seen.has(k)) throw new FeesError(409,"There is a class, teacher or room clash in period "+period+".","TIMETABLE_CLASH");seen.add(k);}
       return {id:clean(x.id,80)||"ts_"+require("crypto").randomBytes(10).toString("hex"),day,period,start,end,classArmId:x.classArmId,subjectId:x.subjectId,teacherId:x.teacherId,room:room||null};
     });
+    for(let i=0;i<normalized.length;i++){
+      for(let j=i+1;j<normalized.length;j++){
+        const a=normalized[i],b=normalized[j];
+        if(a.day!==b.day||!(a.start<b.end&&b.start<a.end))continue;
+        if(a.classArmId===b.classArmId)throw new FeesError(409,"Rows "+(i+1)+" and "+(j+1)+" overlap for the same class on this day.","TIMETABLE_TIME_OVERLAP");
+        if(a.teacherId===b.teacherId)throw new FeesError(409,"Rows "+(i+1)+" and "+(j+1)+" overlap for the same teacher on this day.","TIMETABLE_TIME_OVERLAP");
+      }
+    }
     let id=input.versionId?clean(input.versionId,100):"tt_"+require("crypto").randomBytes(10).toString("hex");
     if(input.versionId){
       const v=await c.query("SELECT id,status FROM tt_versions WHERE id=$1 FOR UPDATE",[id]);
