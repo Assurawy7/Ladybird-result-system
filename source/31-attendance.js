@@ -62,7 +62,7 @@ function renderAttRegister(classSel){
   attLoadRegister();
   var bar = '<div class="card fees-toolbar">'+classSel+'<div><label class="field-label">Date</label><input type="date" class="field-input field-input-sm" max="'+attToday()+'" value="'+ATT.date+'" onchange="attSetDate(this.value)"/></div></div>';
   var r = ATT.reg;
-  if (!r || r._key !== ATT.classArmId + "|" + ATT.date) return bar + '<div class="empty-state"><p>Loading&hellip;</p></div>';
+  if (!r || r._key !== ATT.classArmId + "|" + ATT.date) return bar + '<div class="card" role="status" aria-busy="true"><div class="card-header"><h3>Loading attendance register</h3></div><div class="lb-skeleton-list"><span class="lb-skeleton lb-skeleton-line"></span><span class="lb-skeleton lb-skeleton-line"></span><span class="lb-skeleton lb-skeleton-line"></span><span class="lb-skeleton lb-skeleton-line"></span></div><span class="sr-only">Loading attendance register</span></div>';
   if (r.error) return bar + '<div class="empty-state"><h3>Could not open the register</h3><p>'+escapeHtml(r.error)+'</p><button class="btn btn-secondary" onclick="attReload()">Try again</button></div>';
   if (!r.students.length) return bar + '<div class="empty-state"><p>There are no active students in this class.</p></div>';
   var counts = { P:0, A:0, L:0, E:0, none:0 };
