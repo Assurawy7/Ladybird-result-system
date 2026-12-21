@@ -85,6 +85,21 @@ function makeT(q, opts) {
       if (!ids.length) return [];
       return many("SELECT register_id, student_id, status, note FROM attendance_marks WHERE register_id = ANY($1::text[])", [ids], (r) => ({ registerId: r.register_id, studentId: r.student_id, status: r.status, note: r.note }));
     },
+    async listStudentAttendance(f) {
+      return many("SELECT r.att_date::text AS date, m.status FROM attendance_marks m JOIN attendance_registers r ON r.id = m.register_id " +
+        "WHERE r.class_arm_id = $1 AND m.student_id = $2 AND r.att_date BETWEEN $3::date AND $4::date ORDER BY r.att_date DESC",
+        [f.classArmId, f.studentId, f.from, f.to], (r) => ({ date: r.date, status: r.status }));
+    },
+    async attendanceCountsForTerm(f) {
+      const r = await q("SELECT COUNT(*)::int AS total_days FROM attendance_registers WHERE class_arm_id=$1 AND session_id=$2 AND term_id=$3",
+        [f.classArmId, f.sessionId, f.termId]);
+      const rows = await q("SELECT m.student_id, COUNT(*) FILTER (WHERE m.status='P')::int AS p, " +
+        "COUNT(*) FILTER (WHERE m.status='A')::int AS a, COUNT(*) FILTER (WHERE m.status='L')::int AS l, " +
+        "COUNT(*) FILTER (WHERE m.status='E')::int AS e FROM attendance_marks m JOIN attendance_registers r ON r.id=m.register_id " +
+        "WHERE r.class_arm_id=$1 AND r.session_id=$2 AND r.term_id=$3 GROUP BY m.student_id",
+        [f.classArmId, f.sessionId, f.termId]);
+      return { totalDays:Number(r.rows[0] && r.rows[0].total_days || 0), rows:rows.rows.map(x=>({studentId:x.student_id,P:Number(x.p),A:Number(x.a),L:Number(x.l),E:Number(x.e)})) };
+    },
     async linkedAccounts(studentId) {
       return (await q("SELECT g.account_id FROM guardian_students g JOIN portal_accounts a ON a.id = g.account_id WHERE g.student_id = $1 AND g.active AND a.active", [studentId])).rows.map((r) => r.account_id);
     },
