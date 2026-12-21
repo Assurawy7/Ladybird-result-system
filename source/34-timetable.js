@@ -160,10 +160,18 @@ function saveTimetableDraft(){
     for(var j=i+1;j<slots.length;j++){
       var a=slots[i],b=slots[j];
       if(a.dayOfWeek!==b.dayOfWeek||!(a.startsAt<b.endsAt&&b.startsAt<a.endsAt))continue;
-      var clash=a.classArmId&&a.classArmId===b.classArmId?"the same class":a.teacherId&&a.teacherId===b.teacherId?"the same teacher":null;
-      if(clash){
+      var clashes=[];
+      if(a.classArmId&&a.classArmId===b.classArmId)clashes.push("the same class");
+      if(a.teacherId&&a.teacherId===b.teacherId)clashes.push("the same teacher");
+      if(a.room&&b.room&&a.room.trim().toLowerCase()===b.room.trim().toLowerCase())clashes.push("room "+a.room);
+      if(clashes.length){
         invalid=true;
-        [i,j].forEach(function(index){var box=rows[index].querySelector(".tt-row-error");var msg="This time overlaps another period for "+clash+" on the same day.";if(box){box.textContent+=(box.textContent?" ":"")+msg;box.style.display="block";}rows[index].classList.add("tt-row-invalid");});
+        [i,j].forEach(function(index){
+          var box=rows[index].querySelector(".tt-row-error");
+          var msg="This time overlaps another period for "+clashes.join(", ")+".";
+          if(box){box.textContent+=(box.textContent?" ":"")+msg;box.style.display="block";}
+          rows[index].classList.add("tt-row-invalid");
+        });
       }
     }
   }
