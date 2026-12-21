@@ -149,9 +149,11 @@ function validateAssignmentChanges(serverState, finalState) {
     if (!(subject.sectionIds || []).includes(classArm.sectionId)) throw Object.assign(new Error("The subject is not applicable to the selected class section."), { status: 422 });
     if (classArm.departmentId && (subject.departmentIds || []).length && !subject.departmentIds.includes(classArm.departmentId)) throw Object.assign(new Error("The subject is not applicable to the selected class department."), { status: 422 });
   }
+  const changedKeys = new Set(changedTeacher.filter((a) => a.active).map((a) => [a.subjectId, a.classArmId, a.sessionId, a.termId].join("::")));
   const groups = new Map();
   (finalState.teacherAssignments || []).filter((a) => a && a.active).forEach((a) => {
     const key = [a.subjectId, a.classArmId, a.sessionId, a.termId].join("::");
+    if (!changedKeys.has(key)) return;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(a);
   });
