@@ -35,6 +35,12 @@ function subjectGroupCard(label, sub, addDeptId, subjects){
 }
 
 function renderSubjectSettings(){
+  var activeSubjects = state.subjects.filter(function(su){return su.active!==false;});
+  var usedIds = new Set((state.teacherAssignments||[]).filter(function(a){return a.active;}).map(function(a){return a.subjectId;}));
+  var assignedSubjects = activeSubjects.filter(function(su){return usedIds.has(su.id);}).length;
+  var unassignedSubjects = activeSubjects.length-assignedSubjects;
+  var coveredClasses = new Set((state.teacherAssignments||[]).filter(function(a){return a.active;}).map(function(a){return a.classArmId;})).size;
+  var usageHtml = '<div class="grid-2"><div class="card"><h3>Subject usage</h3><div class="stats-grid"><div><strong>'+activeSubjects.length+'</strong><span>Active subjects</span></div><div><strong>'+assignedSubjects+'</strong><span>Assigned subjects</span></div><div><strong>'+unassignedSubjects+'</strong><span>Not yet assigned</span></div><div><strong>'+coveredClasses+'</strong><span>Classes covered</span></div></div></div><div class="card"><h3>Coverage check</h3><p class="muted small">Coverage counts active subject assignments across the selected school data. Review unassigned subjects before opening score entry for a new term.</p><strong>'+((unassignedSubjects===0 && activeSubjects.length>0)?"All active subjects have assignments":"Some active subjects still need assignments")+'</strong></div></div>';
   var general = state.subjects.filter(function(su){ return !su.departmentIds || !su.departmentIds.length; });
   var groupsHtml = subjectGroupCard(
     "Compulsory / General",
@@ -51,7 +57,7 @@ function renderSubjectSettings(){
     );
   });
 
-  return '<div class="banner">Subjects are grouped by department. A student only sees Compulsory/General subjects plus whichever department group matches their own profile - set per student in Students &rarr; Edit Profile &rarr; Department.</div>'
+  return usageHtml+'<div class="banner">Subjects are grouped by department. A student only sees Compulsory/General subjects plus whichever department group matches their own profile - set per student in Students &rarr; Edit Profile &rarr; Department.</div>'
     + groupsHtml;
 }
 
