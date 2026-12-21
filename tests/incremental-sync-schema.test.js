@@ -5,7 +5,8 @@ const {
   changeFeedReady, enabled
 } = require("../netlify/functions/_change-feed-schema");
 
-function test(name, fn) { fn(); console.log("PASS " + name); }
+const tests = [];
+function test(name, fn) { tests.push([name, fn]); }
 
 test("detects only changed root-level state domains", () => {
   const keys = changedRootKeys(
@@ -62,4 +63,7 @@ test("state-save records change metadata in the same transaction after accepted 
   assert(source.includes('changedRootKeys(serverState, finalState)'), "feed keys must describe the server-accepted final state");
 });
 
-console.log("Incremental sync schema tests completed.");
+(async () => {
+  for (const [name, fn] of tests) { await fn(); console.log("PASS " + name); }
+  console.log("Incremental sync schema tests completed.");
+})().catch(error => { console.error("FAIL", error.stack || error); process.exitCode = 1; });
