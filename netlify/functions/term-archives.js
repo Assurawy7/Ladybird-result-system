@@ -71,6 +71,19 @@ function archiveClassSummary(snapshot) {
     students: Array.from(new Set(scores.filter((x) => x.classArmId === ca.id).map((x) => x.studentId))).length
   })).filter((ca) => ca.students > 0);
 }
+function keyBelongsToClass(key, classArmId) {
+  const text = String(key || "");
+  const segments = text.split("::");
+  return segments[0] === String(classArmId) ||
+    text.startsWith(String(classArmId) + "_");
+}
+function keyBelongsToStudent(key, studentId) {
+  const text = String(key || "");
+  const segments = text.split("::");
+  return segments[0] === String(studentId) ||
+    text.startsWith(String(studentId) + "_");
+}
+
 function sliceSnapshotForClass(snapshot, classArmId) {
   const copy = JSON.parse(JSON.stringify(snapshot));
   const academic = copy.academic || {}, refs = copy.referenceData || {};
@@ -81,11 +94,11 @@ function sliceSnapshotForClass(snapshot, classArmId) {
   academic.scores = scores;
   academic.teacherAssignments = (academic.teacherAssignments || []).filter((x) => x.classArmId === classArmId);
   ["subjectProgress", "classSubjectStatus", "classApproval"].forEach((key) => {
-    academic[key] = Object.fromEntries(Object.entries(academic[key] || {}).filter(([k]) => k.includes(classArmId)));
+    academic[key] = Object.fromEntries(Object.entries(academic[key] || {}).filter(([k]) => keyBelongsToClass(k, classArmId)));
   });
   ["studentComments", "domainScores", "attendance"].forEach((key) => {
     academic[key] = Object.fromEntries(Object.entries(academic[key] || {}).filter(([k]) =>
-      Array.from(studentIds).some((id) => k.startsWith(id + "_"))
+      Array.from(studentIds).some((id) => keyBelongsToStudent(k, id))
     ));
   });
   delete copy.relational;
@@ -381,4 +394,4 @@ exports.handler = async (event) => {
   }
 };
 
-exports._internals = { keyBelongsToTerm, termStateSlice, loadRelationalHistory, archiveClassSummary, sliceSnapshotForClass, stableStringify, restoreArchivedTerm, mergeArchivedAcademicState };
+exports._internals = { keyBelongsToClass, keyBelongsToStudent, keyBelongsToTerm, termStateSlice, loadRelationalHistory, archiveClassSummary, sliceSnapshotForClass, stableStringify, restoreArchivedTerm, mergeArchivedAcademicState };
