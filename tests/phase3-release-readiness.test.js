@@ -49,7 +49,11 @@ for(const migration of [
  "0008_sync_operation_idempotency.sql",
  "0009_timetable_versions_and_slots.sql",
  "0010_staff_communications.sql",
- "0011_design_studio_versions.sql"
+ "0011_design_studio_versions.sql",
+ "0012_parent_sms_consent_and_delivery.sql",
+ "0013_staff_password_reset.sql",
+ "0014_account_registration_requests.sql",
+ "0015_term_archive_restore.sql"
 ]) assert.ok(fs.existsSync(path.join(root,"db/migrations",migration)),migration+" must exist");
 assert.ok(pkg.scripts.test.includes("tests/phase3-release-readiness.test.js"));
 console.log("Phase 3 release-safety contract checks passed.");
