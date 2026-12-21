@@ -40,6 +40,8 @@ assert.match(queue, /userId:\s*identity\.userId/, "queue records must be user sc
 assert.match(queue, /tenantId:\s*identity\.tenantId/, "queue records must be school scoped");
 assert.match(queue, /function ladybirdGetSyncStatus\(/, "queue status must be available to the interface");
 assert.match(queue, /function ladybirdRetryFailedOperations\(/, "manual recovery must be available");
+assert.match(shell, /Review the reasons before retrying/, "failed sync recovery must show server reasons before retry");
+assert.match(shell, /Retry the oldest failed save only/, "manual recovery must retry one immutable operation at a time");
 assert.match(queue, /status==="failed"/, "failed operations must be explicitly identified");
 assert.match(queue, /function ladybirdClearOfflineSnapshot\(/, "explicit sign-out must clear the private offline snapshot");
 assert.match(client, /ladybirdSaveOfflineSnapshot\(_lastKnownRev, deltaClone\(incoming\)\)/, "authenticated state loads must refresh the private offline snapshot");
