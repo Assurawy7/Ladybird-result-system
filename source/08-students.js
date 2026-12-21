@@ -223,6 +223,7 @@ function openStudentForm(studentId){
       '<div><label class="field-label">Status</label><select class="field-input" id="f-status">'+
         ["Active","Inactive","Graduated","Transferred","Repeated"].map(function(s){return '<option value="'+s+'"'+(stu&&stu.status===s?' selected':(!stu&&s==="Active"?' selected':''))+'>'+s+'</option>';}).join("")+
       '</select></div>'+
+      (stu ? '<div><label class="field-label">Class change type</label><select class="field-input" id="f-transition-type"><option value="CLASS_CHANGE">General class change</option><option value="PROMOTION">Promotion</option><option value="TRANSFER">Transfer</option><option value="REPETITION">Repetition</option><option value="CORRECTION">Record correction</option></select></div>' : '')+
       '<div class="span-2"><label class="field-label">Address *</label><input class="field-input" id="f-address" value="'+escapeHtml(stu?stu.address:'')+'"/></div>'+
     '</div>'+
     '<div id="f-subjects-wrap">'+renderSubjectChecklistFor(section, stu?stu.departmentId:null, stu?stu.subjectIds:undefined)+'</div>'+
@@ -374,7 +375,11 @@ function saveStudentForm(studentId){
     var stu = byId(state.students, studentId);
     var previousClassArmId = stu.classArmId;
     Object.assign(stu, data);
-    appendStudentEnrollmentEvent(stu, { sessionId:state.currentSessionId, classArmId:classArmId, sectionId:ca.sectionId, departmentId:data.departmentId });
+    var transitionTypeField = el("f-transition-type");
+    appendStudentEnrollmentEvent(stu, { sessionId:state.currentSessionId, classArmId:classArmId, sectionId:ca.sectionId, departmentId:data.departmentId }, {
+      transitionType:previousClassArmId!==classArmId && transitionTypeField ? transitionTypeField.value : undefined,
+      reason:previousClassArmId!==classArmId && transitionTypeField ? transitionTypeField.options[transitionTypeField.selectedIndex].text : undefined
+    });
     if (_pendingPhotoDataUrl==="REMOVE"){ stu.photo=""; }
     else if (_pendingPhotoDataUrl){ stu.photo = _pendingPhotoDataUrl; }
     if (previousClassArmId !== classArmId){
