@@ -13,6 +13,14 @@ const context={
 vm.createContext(context);
 vm.runInContext(fs.readFileSync(require.resolve("../source/34-timetable.js"),"utf8"),context);
 // The module declares `var _ttData = null` at load, so the fixture is seeded AFTER loading it.
+context._ttLoading=true;
+const loadingHtml=context.renderTimetableView();
+assert.ok(loadingHtml.includes('aria-busy="true"')&&loadingHtml.includes('lb-skeleton'),"timetable loading uses an accessible skeleton");
+context._ttLoading=false;
+context._ttError="Connection unavailable";
+const errorHtml=context.renderTimetableView();
+assert.ok(errorHtml.includes('role="alert"')&&errorHtml.includes("Try again"),"timetable failures show a retryable error state");
+context._ttError="";
 context._ttData={version:{title:"Published timetable"},slots:[{dayOfWeek:1,periodNo:1,startsAt:"08:00",endsAt:"08:40",classArmId:"c1",subjectId:"s1",teacherId:"t1",room:"A1"}]};
 context.printTimetable();
 assert.strictEqual(printed,1);
