@@ -116,7 +116,9 @@ function approveSubjectResult(classArmId, subjectId){
 }
 function approveClass(classArmId){
   var key = [classArmId, state.currentSessionId, state.currentTermId].join("::");
-  state.classApproval[key] = { status:"FORM_APPROVED", reviewedBy: state.currentUser.id, reviewedAt: Date.now() };
+  var now = Date.now();
+  var current = Object.assign({}, state.classApproval[key] || {}, { status:"FORM_APPROVED", reviewedBy:state.currentUser.id, reviewedAt:now });
+  state.classApproval[key] = appendClassApprovalEvent(current, { action:"Form Teacher approval", status:"FORM_APPROVED", by:state.currentUser.id, at:now });
   // move all approved subjects into ADMIN_REVIEW so principal/admin queue picks them up
   subjectsForClassArm(byId(state.classArms, classArmId), state.currentTermId).forEach(function(su){
     var k = [classArmId, su.id, state.currentSessionId, state.currentTermId].join("::");
