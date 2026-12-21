@@ -181,7 +181,7 @@ function renderSubjectAssignments(){
   return '<div class="card">'+
     '<div class="card-header"><h3>Assign Teacher → Subject(s) → Class(es) → Term(s)</h3><div class="header-actions"><select class="field-input field-input-sm" aria-label="Assignment session" onchange="filterAssignmentSession(this.value)">'+state.sessions.map(function(x){return '<option value="'+x.id+'"'+(selectedSession===x.id?" selected":"")+'>'+escapeHtml(x.name)+'</option>';}).join("")+'<option value="all"'+(selectedSession==="all"?" selected":"")+' >All sessions</option></select>'+
     '<select class="field-input field-input-sm" aria-label="Assignment term" onchange="filterAssignmentTerm(this.value)"><option value="all"'+(selectedTerm==="all"?" selected":"")+'>All terms</option>'+termOptions+'</select>'+copyButton+'</div></div>'+
-    '<p class="muted small">Choose a session and term to review that period's assignments. Copying brings active assignments from the immediately previous term into the current term; existing records are not overwritten.</p>'+
+    '<p class="muted small">Choose a session and term to review assignments for that period. Copying brings active assignments from the immediately previous term into the current term; existing records are not overwritten.</p>'+
     '<label class="field-label">Teacher</label><select class="field-input" id="sa-teacher">'+teacherOptions+'</select>'+
     '<label class="field-label" style="margin-top:12px">Subject(s), grouped by section</label><div class="sa-section-subject-list">'+subjectChecks+'</div>'+
     '<label class="field-label" style="margin-top:12px">Class(es)/Arm(s)</label><div class="check-chip-group">'+classChecks+'</div>'+
