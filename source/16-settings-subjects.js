@@ -9,12 +9,15 @@
 
 function subjectRowHtml(su){
   var offNow = (su.notTaken || []).filter(function(x){ return x.termId === state.currentTermId; }).length;
+  var assignments = (state.teacherAssignments||[]).filter(function(a){return a.subjectId===su.id;});
+  var classCount = Array.from(new Set(assignments.map(function(a){return a.classArmId;}))).length;
+  var teacherCount = Array.from(new Set(assignments.map(function(a){return a.teacherId;}))).length;
   var notes = (su.religiousTrack==="CRK" ? ' <span class="chip">CRK students only</span>' : (su.religiousTrack==="ISLAMIC" ? ' <span class="chip">Islamic Studies students only</span>' : ''))+
     (offNow ? ' <span class="chip chip-warn">Off for '+offNow+' class'+(offNow===1?'':'es')+' this term</span>' : '');
   return '<tr><td>'+escapeHtml(su.name)+' <span class="muted small">('+escapeHtml(su.code)+')</span>'+notes+'</td>'+
-    '<td>'+su.sectionIds.map(sectionName).join(", ")+'</td>'+
+    '<td>'+(su.sectionIds||[]).map(sectionName).join(", ")+'</td>'+
     '<td>'+(su.core?'<span class="chip chip-good">Core</span>':'<span class="chip">Elective</span>')+'</td>'+
-    '<td class="subject-flags"><span>Average: '+(su.includeInAverage?"Yes":"No")+'</span><span>Ranking: '+(su.includeInRanking?"Yes":"No")+'</span></td>'+
+    '<td class="subject-flags"><span>Average: '+(su.includeInAverage?"Yes":"No")+'</span><span>Ranking: '+(su.includeInRanking?"Yes":"No")+'</span></td><td>'+classCount+' class(es) · '+teacherCount+' teacher(s)</td>'+
     '<td><span class="status-badge status-'+(su.active?'active':'inactive')+'">'+(su.active?'Active':'Inactive')+'</span></td>'+
     '<td class="actions-cell"><button class="btn btn-sm btn-ghost" onclick="openSubjectForm(\''+su.id+'\')">Edit</button>'+
     '<button class="btn btn-sm btn-ghost" onclick="toggleActive(\'subjects\',\''+su.id+'\')">'+(su.active?'Deactivate':'Activate')+'</button>'+
@@ -22,11 +25,11 @@ function subjectRowHtml(su){
 }
 
 function subjectGroupCard(label, sub, addDeptId, subjects){
-  var rows = subjects.sort(function(a,b){return (a.order||0)-(b.order||0);}).map(subjectRowHtml).join("");
+  var rows = subjects.slice().sort(function(a,b){return (a.order||0)-(b.order||0);}).map(subjectRowHtml).join("");
   return '<div class="card">'+
     '<div class="card-header"><div><h3>'+escapeHtml(label)+'</h3><p class="muted small">'+escapeHtml(sub)+'</p></div>'+
       '<button class="btn btn-sm btn-secondary" onclick="openSubjectForm(null,'+(addDeptId?"'"+addDeptId+"'":"null")+')">'+ICONS("plus")+' Add</button></div>'+
-    (rows ? '<div class="table-wrap"><table class="data-table"><thead><tr><th>Subject</th><th>Sections</th><th>Type</th><th>Average / Ranking</th><th>Status</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>'
+    (rows ? '<div class="table-wrap"><table class="data-table"><thead><tr><th>Subject</th><th>Sections</th><th>Type</th><th>Average / Ranking</th><th>Coverage</th><th>Status</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>'
       : '<div class="empty-inline">No subjects in this group yet.</div>')+
   '</div>';
 }
@@ -88,7 +91,7 @@ function openSubjectForm(subjectId, presetDeptId){
     '<div class="form-grid">'+
       '<div><label class="field-label">Subject Name *</label><input class="field-input" id="sub-name" value="'+escapeHtml(su?su.name:'')+'"/></div>'+
       '<div><label class="field-label">Subject Code</label><input class="field-input" id="sub-code" value="'+escapeHtml(su?su.code:'')+'"/></div>'+
-      '<div><label class="field-label">Pass Mark</label><input class="field-input" type="number" id="sub-pass" value="'+(su?su.passMark:40)+'"/></div>'+
+      '<div><label class="field-label">Pass Mark</label><input class="field-input" type="number" min="0" max="100" step="0.5" id="sub-pass" value="'+(su?su.passMark:40)+'"/></div>'+
       '<div><label class="field-label">Type</label><select class="field-input" id="sub-core">'+
         '<option value="true"'+((su?su.core:!presetDeptId)?' selected':'')+'>Core (compulsory)</option>'+
         '<option value="false"'+((su?!su.core:!!presetDeptId)?' selected':'')+'>Elective</option>'+
@@ -117,9 +120,18 @@ function saveSubjectForm(subjectId){
   var sectionIds = qsa(".subj-section-check:checked").map(function(c){return c.value;});
   if (!sectionIds.length){ toast("Select at least one applicable section.", "error"); return; }
   var departmentIds = qsa(".subj-dept-check:checked").map(function(c){return c.value;});
+  var passRaw = el("sub-pass").value.trim();
+  var passMark = Number(passRaw);
+  if (passRaw==="" || !Number.isFinite(passMark) || passMark<0 || passMark>100){ toast("Pass mark must be a number from 0 to 100.","error"); return; }
+  var code = (el("sub-code").value.trim() || name.slice(0,3).toUpperCase()).toUpperCase();
+  if (state.subjects.some(function(x){return x.id!==subjectId && String(x.code||"").trim().toUpperCase()===code;})){ toast("That subject code is already in use. Choose a unique code.","error"); return; }
+  var invalidDept = departmentIds.some(function(id){var d=byId(state.departments,id);return !d || sectionIds.indexOf(d.sectionId)<0;});
+  if (invalidDept){ toast("Each selected department must belong to one of the subject's applicable sections.","error"); return; }
+  var incompatibleAssignment = (state.teacherAssignments||[]).some(function(a){if(a.subjectId!==subjectId || !a.active) return false; var c=byId(state.classArms,a.classArmId); return !c || sectionIds.indexOf(c.sectionId)<0 || (c.departmentId && departmentIds.length && departmentIds.indexOf(c.departmentId)<0);});
+  if (incompatibleAssignment){ toast("The section/department change conflicts with existing teacher assignments. Reassign those classes first.","error"); return; }
   var data = {
-    name:name, code: el("sub-code").value.trim() || name.slice(0,3).toUpperCase(),
-    passMark: Number(el("sub-pass").value)||0,
+    name:name, code:code,
+    passMark: passMark,
     core: el("sub-core").value==="true",
     sectionIds: sectionIds, departmentIds: departmentIds,
     religiousTrack: el("sub-reli").value,
@@ -157,9 +169,14 @@ function deleteSubject(subjectId){
   var su = byId(state.subjects, subjectId);
   if (!su) return;
   var hasScores = state.scores.some(function(s){return s.subjectId===subjectId;});
-  var msg = "Delete \""+su.name+"\"? This cannot be undone."+
-    (hasScores ? " Note: some scores have already been recorded for this subject - they will remain in the system but will no longer be linked to a visible subject." : "");
-  if (!window.confirm(msg)) return;
+  var hasAssignments = (state.teacherAssignments||[]).some(function(a){return a.subjectId===subjectId;});
+  var hasProgress = Object.keys(state.subjectProgress||{}).some(function(k){return k.split("::")[1]===subjectId;});
+  var hasStatus = Object.keys(state.classSubjectStatus||{}).some(function(k){return k.split("::")[1]===subjectId;});
+  if (hasScores || hasAssignments || hasProgress || hasStatus){
+    toast("This subject has historical scores, assignments or result records. Deactivate it instead; historical reports will remain linked.","error");
+    return;
+  }
+  if (!window.confirm("Delete "+su.name+"? This subject has no linked academic history.")) return;
   state.subjects = state.subjects.filter(function(s){return s.id!==subjectId;});
   addAudit(state, "Subject deleted", su.name);
   toast("Subject deleted.");
