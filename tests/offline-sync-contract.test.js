@@ -17,6 +17,7 @@ const server = read("netlify/functions/state-save.js");
 const migration = read("db/migrations/0008_sync_operation_idempotency.sql");
 const worker = read("service-worker.template.js");
 const app = read("app.js");
+const authSource = read("source/03-auth.js");
 const sw = read("service-worker.js");
 
 assert.match(client, /ladybirdQueueOperation\s*\(/, "client save path must enqueue an operation");
@@ -44,6 +45,9 @@ assert.match(queue, /function ladybirdClearOfflineSnapshot\(/, "explicit sign-ou
 assert.match(client, /ladybirdSaveOfflineSnapshot\(_lastKnownRev, deltaClone\(incoming\)\)/, "authenticated state loads must refresh the private offline snapshot");
 assert.match(client, /ladybirdSaveOfflineSnapshot\(_lastKnownRev, deltaClone\(savedSnapshot\)\)/, "confirmed saves must refresh the private offline snapshot");
 assert.match(authSource, /ladybirdClearOfflineSnapshot\(\)/, "explicit logout must remove the private snapshot");
+assert.match(queue, /var authGeneration = typeof _authGeneration === "number"/, "snapshot saves must capture the auth generation");
+assert.match(queue, /authGeneration !== _authGeneration/, "late snapshot writes must be rejected after logout or account switch");
+assert.match(queue, /7\*24\*60\*60\*1000/, "private snapshots must expire after seven days");
 
 assert.match(shell, /id="sync-status-chip"/, "app shell must expose a sync status control");
 assert.match(shell, /"sync-retry"/, "sync status control must have a retry action");
@@ -64,7 +68,6 @@ const lock = JSON.parse(read("package-lock.json"));
 assert(!Object.values(lock.packages || {}).some((p) => p && p.extraneous), "lockfile must not contain stale extraneous install entries");
 
 // Logout and expiry clear private in-memory records without deleting the durable sync queue.
-const authSource = read("source/03-auth.js");
 assert.match(client, /function clearPrivateStateAfterAuthLoss\(\)/);
 assert.match(client, /saveAuthGeneration !== _authGeneration/);
 const successGuardStart = client.indexOf("if (saveAuthGeneration !== _authGeneration){");
