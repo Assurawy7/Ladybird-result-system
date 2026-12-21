@@ -1,7 +1,7 @@
 "use strict";
 const assert=require("assert"),fs=require("fs"),vm=require("vm"),path=require("path");
 const store={};
-const state={currentUser:{id:"teacher-1"},school:{id:"school-a"},currentSessionId:"session-a",currentTermId:"term-1",scores:[
+const state={currentUser:{id:"teacher-1"},school:{id:"school-a"},currentSessionId:"session-a",currentTermId:"term-1",students:[{id:"stu-1",classArmId:"jss1"}],scores:[
  {id:"r1",studentId:"stu-1",subjectId:"math",classArmId:"jss1",sessionId:"session-a",termId:"term-1",components:{ca:5},updatedAt:100}
 ]};
 const ctx={state,console,encodeURIComponent,localStorage:{
