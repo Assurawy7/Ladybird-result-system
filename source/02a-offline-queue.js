@@ -200,9 +200,11 @@ function ladybirdLoadOfflineSnapshot(){
         var item = req.result;
         var current = ladybirdSyncIdentity();
         // Never surface expired, malformed, or cross-scope snapshots.
+        var age = item && Number.isFinite(Number(item.savedAt)) ? Date.now() - Number(item.savedAt) : Infinity;
         if (!item || !current || item.userId !== identity.userId || item.tenantId !== identity.tenantId ||
             current.userId !== identity.userId || current.tenantId !== identity.tenantId ||
-            !Number.isFinite(Number(item.savedAt)) || Date.now() - Number(item.savedAt) > 7*24*60*60*1000) {
+            age < 0 || age > 7*24*60*60*1000 ||
+            !item.state || typeof item.state !== "object" || Array.isArray(item.state)) {
           resolve(null); return;
         }
         resolve(item);
