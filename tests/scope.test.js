@@ -187,6 +187,18 @@ for (const roleId of ["pr", "su"]) {
   t("D1-39 server blocks conflicting teachers unless both explicitly allow co-teaching",(()=>{try{S.validateAssignmentChanges(base,noCo);return false;}catch(e){return e.status===422;}})());
 }
 
+// Assignment identity cannot be overwritten; changes are represented by deactivation plus a new record.
+{
+  const base=world();
+  base.sessions=[{id:"s",name:"2026/2027"}]; base.terms=[{id:"t",sessionId:"s",name:"Term"}];
+  const moved=clone(base);
+  moved.teacherAssignments.find((a)=>a.id==="a1").teacherId="t2";
+  t("D1-46 server rejects changing the teacher on an existing historical assignment",(()=>{try{S.validateAssignmentChanges(base,moved);return false;}catch(e){return e.status===422 && /cannot be edited/.test(e.message);}})());
+  const formMoved=clone(base);
+  formMoved.formTeacherAssignments.find((a)=>a.id==="f1").teacherId="t1";
+  t("D1-47 server rejects changing the teacher on a form-teacher history record",(()=>{try{S.validateAssignmentChanges(base,formMoved);return false;}catch(e){return e.status===422 && /cannot be edited/.test(e.message);}})());
+}
+
 // Subject configuration is checked before an administrator's state is persisted.
 {
   const base=world();
