@@ -523,4 +523,8 @@ module.exports = {
   mergeAppendOnly,
   buildAuthorizedState,
   protectSuperAdmins,
+  validateAssignmentChanges,
+  preserveAssignmentHistory,
+  protectTeachersWithAssignmentHistory,
+  protectSubjectsWithAcademicHistory,
 };
