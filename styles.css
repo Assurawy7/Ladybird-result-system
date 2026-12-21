@@ -1980,3 +1980,23 @@ th.sticky-col{background:linear-gradient(180deg,#E6EDF7 0%,#DCE6F2 100%);}
   .card:has(> .card-header + .checkbox-row input[data-dashboard-role]){grid-template-columns:minmax(0,1fr);gap:8px}
   .card:has(> .card-header + .checkbox-row input[data-dashboard-role])>.card-header{grid-column:auto}
 }
+
+
+/* Boot recovery: explain the problem and offer one clear retry action. */
+.boot-error-screen{gap:24px;padding:28px 18px;min-height:100svh}
+.boot-error-card{
+  width:min(100%,440px);box-sizing:border-box;padding:26px 24px 24px;
+  border:1px solid rgba(255,255,255,.16);border-radius:22px;
+  background:rgba(255,255,255,.97);color:#173452;text-align:center;
+  box-shadow:0 22px 60px rgba(0,0,0,.22);
+}
+.boot-error-icon{
+  display:grid;place-items:center;width:42px;height:42px;margin:0 auto 13px;
+  border-radius:14px;background:#FFF0EC;color:#A43B31;font-size:24px;font-weight:900;
+}
+.boot-error-card h2{margin:0 0 9px;color:#173452;font-size:20px;line-height:1.3}
+.boot-error-card p{margin:0 auto 12px;max-width:38ch;color:#52647A;font-size:13px;line-height:1.65}
+.boot-error-card .boot-network-status{color:#8A5B21;font-weight:700}
+.boot-error-card .boot-retry-btn{width:100%;min-height:46px;margin-top:5px}
+@media(max-width:380px){.boot-error-card{padding:22px 17px}.boot-error-card h2{font-size:18px}}
+@media(prefers-reduced-motion:reduce){.boot-brand{animation:none!important}}
