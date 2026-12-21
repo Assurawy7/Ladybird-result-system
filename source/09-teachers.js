@@ -35,6 +35,10 @@ function openTeacherProfile(teacherId){
 function renderTeacherList(){
   var filter = (state.viewParams||{}).teacherStatusFilter || "all";
   var teachers = state.users.filter(function(u){ return u.role==="TEACHER" && (filter==="all" || (filter==="active" ? u.active!==false : u.active===false)); });
+  var activeTeacherCount=(state.users||[]).filter(function(u){return u.role==="TEACHER" && u.active!==false;}).length;
+  var activeSubjectAssignments=(state.teacherAssignments||[]).filter(function(a){return a.active;}).length;
+  var activeFormAssignments=(state.formTeacherAssignments||[]).filter(function(a){return a.active;}).length;
+  var workloadHtml='<div class="card"><div class="stats-grid"><div><strong>'+activeTeacherCount+'</strong><span>Active teachers</span></div><div><strong>'+activeSubjectAssignments+'</strong><span>Subject assignments</span></div><div><strong>'+activeFormAssignments+'</strong><span>Form-class assignments</span></div></div></div>';
   var rows = teachers.map(function(t){
     var subjCount = state.teacherAssignments.filter(function(a){return a.teacherId===t.id && a.active;}).length;
     var formCount = state.formTeacherAssignments.filter(function(a){return a.teacherId===t.id && a.active;}).length;
@@ -45,7 +49,7 @@ function renderTeacherList(){
         '<button class="btn btn-sm btn-ghost" onclick="toggleTeacherActive(\''+t.id+'\')">'+(t.active?'Deactivate':'Activate')+'</button>'+
         '<span class="muted small">History retained</span></td></tr>';
   }).join("");
-  return '<div class="card">'+
+  return workloadHtml+'<div class="card">'+
     '<div class="card-header"><h3>Teachers</h3><div class="header-actions"><select class="field-input field-input-sm" onchange="filterTeacherStatus(this.value)"><option value="all"'+(filter==="all"?" selected":"")+'>All teachers</option><option value="active"'+(filter==="active"?" selected":"")+'>Active</option><option value="inactive"'+(filter==="inactive"?" selected":"")+'>Inactive</option></select><button class="btn btn-primary btn-sm" onclick="openTeacherForm(null)">'+ICONS("plus")+' Add Teacher</button></div></div>'+
     (rows ? '<div class="table-wrap"><table class="data-table"><thead><tr><th>Name</th><th>Username</th><th>Subjects</th><th>Form Class</th><th>Status</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>' : '<div class="empty-state"><h3>No teachers yet</h3></div>')+
     '</div>';
