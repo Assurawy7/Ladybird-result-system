@@ -43,7 +43,7 @@ body{font-size:14px;line-height:1.5;min-height:100vh;
   background:
     radial-gradient(900px 520px at 96% -8%,rgba(47,99,221,.11),transparent 62%),
     radial-gradient(780px 460px at -6% 108%,rgba(201,162,75,.12),transparent 60%),
-    linear-gradient(180deg,#F5F7FC 0%,#EEF2F9 100%);}
+    linear-gradient(180deg,color-mix(in srgb,var(--bg) 96%,#FFFFFF) 0%,var(--bg) 100%);}
 @media (min-width:881px){ body{background-attachment:fixed;} }
 button,input,select,textarea{font-family:inherit;font-size:14px;}
 h1,h2,h3,h4{margin:0;color:var(--navy-800);}
