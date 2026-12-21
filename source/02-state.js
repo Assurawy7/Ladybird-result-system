@@ -71,6 +71,19 @@ function apiGetSession(){
 function apiGetState(since){
   return apiCall("/state-get?since=" + encodeURIComponent(since), { method:"GET" });
 }
+var _incrementalSyncDisabledUntil = 0;
+function apiGetStateChanges(since){
+  if (Date.now() < _incrementalSyncDisabledUntil) return Promise.resolve(null);
+  return apiCall("/state-changes?since=" + encodeURIComponent(since), { method:"GET" }).then(function(res){
+    if (res && (res._httpStatus === 404 || res.reason === "feed-schema-unavailable")){
+      // Keep old deployments and schools without migration 0016 on the
+      // proven snapshot path without paying for a second request every poll.
+      _incrementalSyncDisabledUntil = Date.now() + 60000;
+      return null;
+    }
+    return res;
+  });
+}
 /* The last version of the shared school record this device received from the server
    (photos as "@media" markers). Saves send only the difference from it - see 02b-delta.js.
    null = unknown yet (first-ever setup of an empty school / offline). */
@@ -589,6 +602,22 @@ function hasUnsavedLocalWork(){
 document.addEventListener("input", function(){ _lastInputAt = Date.now(); }, true);
 document.addEventListener("change", function(){ _lastInputAt = Date.now(); }, true);
 
+function applyIncrementalRootPatch(base, patch){
+  if (!base || typeof base !== "object" || !patch || patch.v !== 1 ||
+      !patch.o || typeof patch.o !== "object" || Array.isArray(patch.o)) return null;
+  var next;
+  try { next = deltaClone(base); } catch (e) { return null; }
+  var keys = Object.keys(patch.o);
+  for (var i = 0; i < keys.length; i++){
+    var node = patch.o[keys[i]];
+    // The first protocol version intentionally supports root replacement
+    // only. Unknown patch operations always recover through a full snapshot.
+    if (!node || typeof node !== "object" || !Object.prototype.hasOwnProperty.call(node, "=")) return null;
+    try { next[keys[i]] = deltaClone(node["="]); } catch (e) { return null; }
+  }
+  return next;
+}
+
 function pollOnce(){
   if (_pollInFlight && Date.now() - _pollStartedAt < 20000) return;
   // Don't even ask the server while there is unsaved work: it saves a full
@@ -599,9 +628,37 @@ function pollOnce(){
   _lastPollAt = Date.now();
   if (!_mediaLoading && Date.now() - _mediaLastTry > 60000 && Object.keys(_mediaUnloaded).length) loadMediaInBackground();
   _pollInFlight = true; _pollStartedAt = Date.now();
-  apiGetState(_lastKnownRev).then(function(res){
-    if (!res.ok){
-      if (res._httpStatus === 401){ sessionExpired(); }
+
+  function snapshotFallback(){
+    return apiGetState(-1).then(function(res){ return { response:res, fullSnapshot:true }; });
+  }
+
+  apiGetStateChanges(_lastKnownRev).then(function(change){
+    if (!change) return apiGetState(_lastKnownRev).then(function(res){ return { response:res, fullSnapshot:true }; });
+    if (!change.ok){
+      if (change._httpStatus === 401) return { response:change };
+      if (change._networkError) return { skip:true };
+      return snapshotFallback();
+    }
+    if (change.mode === "unchanged") return { skip:true };
+    if (change.mode === "snapshot-required") return snapshotFallback();
+    if (change.mode !== "patch" || change.fromRevision !== _lastKnownRev ||
+        !Number.isSafeInteger(Number(change.revision)) || Number(change.revision) <= _lastKnownRev) return snapshotFallback();
+
+    var keys = change.patch && change.patch.o ? Object.keys(change.patch.o) : [];
+    if (!keys.length){
+      // A no-op save may advance the revision without changing any state.
+      _lastKnownRev = Number(change.revision);
+      return { skip:true };
+    }
+    var patched = applyIncrementalRootPatch(_serverBase, change.patch);
+    if (!patched) return snapshotFallback();
+    return { response:{ ok:true, changed:true, state:patched, revision:Number(change.revision) }, fullSnapshot:false };
+  }).then(function(result){
+    if (!result || result.skip) return;
+    var res = result.response;
+    if (!res || !res.ok){
+      if (res && res._httpStatus === 401){ sessionExpired(); }
       return;
     }
     if (res.authenticated === false){ sessionExpired(); return; }
@@ -617,7 +674,7 @@ function pollOnce(){
       state.currentUser = keepUser; state.view = keepView; state.viewParams = keepParams;
       _lastKnownRev = res.revision;
       cacheStateLocally();
-      toast("Updated from another device.");
+      toast(result.fullSnapshot ? "Updated from another device." : "Changes synced from another device.");
       renderApp();
     });
   }).catch(function(){ /* transient network hiccup - next poll will retry */ })
