@@ -25,12 +25,13 @@ state={
   sessions:[{id:"s1",name:"2025/2026"}],
   terms:[{id:"t1",sessionId:"s1",name:"First Term"},{id:"t2",sessionId:"s1",name:"Second Term"}],
   sections:[{id:"pri",name:"Primary"},{id:"jss",name:"Junior Secondary"}],
-  departments:[],
+  departments:[{id:"science",name:"Science",sectionId:"jss",active:true},{id:"commercial",name:"Commercial",sectionId:"jss",active:true}],
   subjects:[
     {id:"eng",name:"English",active:true,sectionIds:["pri","jss"],departmentIds:[]},
-    {id:"math",name:"Mathematics",active:true,sectionIds:["pri"],departmentIds:[]}
+    {id:"math",name:"Mathematics",active:true,sectionIds:["pri"],departmentIds:[]},
+    {id:"bio",name:"Biology",active:true,sectionIds:["jss"],departmentIds:["science"]}
   ],
-  classArms:[{id:"c1",name:"Primary 1",sectionId:"pri",active:true}],
+  classArms:[{id:"c1",name:"Primary 1",sectionId:"pri",active:true},{id:"ss2",name:"SS2",sectionId:"jss",departmentId:"commercial",active:true}],
   users:[{id:"admin",name:"Admin",role:"ADMIN",active:true},{id:"tea1",name:"Teacher One",role:"TEACHER",active:true}],
   teacherAssignments:[
     {id:"a1",teacherId:"tea1",subjectId:"eng",classArmId:"c1",sessionId:"s1",termId:"t1",active:true},
@@ -59,6 +60,10 @@ t("one-button copy creates the previous term's active assignments for the curren
 run('copyPreviousTermAssignments()');
 targetCount=run('state.teacherAssignments.filter(function(a){return a.sessionId==="s1"&&a.termId==="t2"&&a.active!==false;}).length');
 t("copy-forward skips duplicates when pressed again",targetCount===2);
+run('state.teacherAssignments.push({id:"bio-prev",teacherId:"tea1",subjectId:"bio",classArmId:"ss2",sessionId:"s1",termId:"t1",active:true})');
+run('state.viewParams={assignmentSessionId:"s1",assignmentTermId:"t2"}');
+run('copyPreviousTermAssignments()');
+t("copy-forward preserves department-specific subjects for mixed classes",run('state.teacherAssignments.some(function(a){return a.subjectId==="bio"&&a.classArmId==="ss2"&&a.termId==="t2"&&a.active!==false;})'));
 run('initLadybirdBackNavigation(); goto("teachers",{tab:"subject-assign"});');
 t("in-app navigation adds a browser history entry",historyCalls.filter(x=>x.type==="push").length>=2);
 listeners.popstate();
