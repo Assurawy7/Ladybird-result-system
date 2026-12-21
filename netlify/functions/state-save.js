@@ -25,6 +25,7 @@ const { applyPatch } = require("./_patch");
 const { respond } = require("./_http");
 const stateCache = require("./_cache");
 const { idempotencyLedgerReady } = require("./_sync-schema");   // guards against code shipping before migration 0008
+const { enabled: incrementalSyncEnabled, changeFeedReady, changedRootKeys } = require("./_change-feed-schema");
 
 function keyBelongsToArchivedTerm(key, value, sessionId, termId) {
   const text = String(key || "");
@@ -96,6 +97,7 @@ exports.handler = async (event) => {
       let auth = null;
       let finalState;
       let ledgerReady = false;   // true only when migration 0008's columns exist
+      let changeFeedReadyForSave = false;
 
       if (isUnseeded && patch) {
         const err = new Error("This school has not been set up yet.");
@@ -134,6 +136,7 @@ exports.handler = async (event) => {
         // same request can therefore be replayed after a lost response without
         // applying the patch or incrementing the revision a second time.
         if (opId) ledgerReady = await idempotencyLedgerReady({ query: poolQuery });
+        if (incrementalSyncEnabled()) changeFeedReadyForSave = await changeFeedReady({ query: poolQuery });
         if (opId && ledgerReady) {
           const prior = await client.query("SELECT user_id, request_hash, response FROM sync_ops_applied WHERE op_id = $1", [opId]);
           if (prior.rows.length) {
@@ -220,6 +223,7 @@ exports.handler = async (event) => {
       await hashIncomingPasswords(finalState);
 
       const nextRevision = serverRevision + 1;
+      const changedKeys = !isUnseeded ? changedRootKeys(serverState, finalState) : [];
       const updatedBy = auth ? auth.user.username : "seed";
       const stateJson = JSON.stringify(finalState);
       const upd = await client.query(
@@ -227,6 +231,14 @@ exports.handler = async (event) => {
         [stateJson, nextRevision, updatedBy]
       );
       const newUpdatedAt = upd && upd.rows && upd.rows[0] ? upd.rows[0].updated_at : null;
+      // Feed metadata commits atomically with the state revision. The feature is
+      // opt-in and schema-guarded; an un-migrated school keeps legacy saves.
+      if (auth && changeFeedReadyForSave) {
+        await client.query(
+          "INSERT INTO school_state_changes (revision, changed_keys) VALUES ($1, $2::jsonb)",
+          [nextRevision, JSON.stringify(changedKeys)]
+        );
+      }
 
       const baseRevision = Number(body.baseRevision);
       // a restored student means the browser's copy is wrong, so it must be handed the corrected record
