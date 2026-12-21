@@ -48,7 +48,7 @@ function appendStudentEnrollmentEvent(stu, enrollment, options){
   var history = Array.isArray(stu.enrollmentHistory) ? stu.enrollmentHistory.slice() : [];
   var sessionId = enrollment.sessionId || state.currentSessionId || "";
   var previous = history.length ? history[history.length-1] : null;
-  var moved = !!(previous && previous.sessionId===sessionId && previous.classArmId!==enrollment.classArmId);
+  var moved = !!(previous && previous.classArmId!==enrollment.classArmId);
   var sameSessionEntry = history.some(function(item){
     return item && item.sessionId===sessionId && item.classArmId===enrollment.classArmId;
   });
