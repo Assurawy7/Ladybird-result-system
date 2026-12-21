@@ -88,7 +88,7 @@ function renderScoreEntryView(){
   var classArmId = vp.classArmId || myAssigns[0].classArmId;
   var validPair = myAssigns.some(function(a){return a.subjectId===subjectId && a.classArmId===classArmId;});
   if (!validPair){ subjectId = myAssigns[0].subjectId; classArmId = myAssigns[0].classArmId; }
-  assertPermission(canEnterScores(user, subjectId, classArmId), "You are not assigned to this subject/class.");
+  assertPermission(canEnterScores(user, subjectId, classArmId, state.currentSessionId, state.currentTermId), "You are not assigned to this subject/class.");
 
   var pairOptions = myAssigns.map(function(a){
     var label = subjectName(a.subjectId)+" — "+classArmName(a.classArmId);
@@ -263,7 +263,7 @@ function refreshProgressUi(subjectId, classArmId){
    complete - this just records the progress so the Form Teacher can see it. */
 function submitSubjectProgress(subjectId, classArmId){
   var user = state.currentUser;
-  assertPermission(canEnterScores(user, subjectId, classArmId), "You are not assigned to this subject/class.");
+  assertPermission(canEnterScores(user, subjectId, classArmId, state.currentSessionId, state.currentTermId), "You are not assigned to this subject/class.");
   var subject = byId(state.subjects, subjectId), classArm = byId(state.classArms, classArmId);
   var p = computeSubjectProgress(classArmId, subjectId, state.currentSessionId, state.currentTermId);
   if (p.percentRecorded <= 0){
@@ -286,7 +286,7 @@ function submitSubjectProgress(subjectId, classArmId){
 
 function submitSubjectResults(subjectId, classArmId){
   var user = state.currentUser;
-  assertPermission(canEnterScores(user, subjectId, classArmId), "You are not assigned to this subject/class.");
+  assertPermission(canEnterScores(user, subjectId, classArmId, state.currentSessionId, state.currentTermId), "You are not assigned to this subject/class.");
   var classArm = byId(state.classArms, classArmId);
   var subject = byId(state.subjects, subjectId);
   var scheme = getAssessmentScheme(subject, classArm);
