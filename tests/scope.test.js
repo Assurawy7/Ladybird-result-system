@@ -170,6 +170,14 @@ for (const roleId of ["pr", "su"]) {
   const valid=clone(base);
   valid.teacherAssignments.push({id:"new-valid",teacherId:"t1",subjectId:"eng",classArmId:"cA",sessionId:"s",termId:"t",active:true});
   t("D1-35 server accepts a valid new teacher assignment",!(()=>{try{S.validateAssignmentChanges(base,valid);return false;}catch(e){return true;}})());
+  // Department-specific subjects can be assigned to a mixed class. Individual
+  // student department membership, not classArm.departmentId, controls visibility.
+  base.departments=[{id:"science",sectionId:"sec",active:true},{id:"commercial",sectionId:"sec",active:true}];
+  base.classArms[0].departmentId="commercial";
+  base.subjects[0].departmentIds=["science"];
+  const mixedClass=clone(base);
+  mixedClass.teacherAssignments.push({id:"mixed-dept-assignment",teacherId:"t1",subjectId:"eng",classArmId:"cA",sessionId:"s",termId:"t",active:true});
+  t("D1-48 server accepts department-specific subject assignment to a mixed class",!(()=>{try{S.validateAssignmentChanges(base,mixedClass);return false;}catch(e){return true;}})());
   const wrongTerm=clone(base);
   wrongTerm.teacherAssignments.push({id:"new-wrong-term",teacherId:"t1",subjectId:"eng",classArmId:"cA",sessionId:"s",termId:"unknown",active:true});
   t("D1-36 server rejects an assignment with an unknown/mismatched term",(()=>{try{S.validateAssignmentChanges(base,wrongTerm);return false;}catch(e){return e.status===422;}})());
