@@ -40,6 +40,11 @@ assert.match(queue, /tenantId:\s*identity\.tenantId/, "queue records must be sch
 assert.match(queue, /function ladybirdGetSyncStatus\(/, "queue status must be available to the interface");
 assert.match(queue, /function ladybirdRetryFailedOperations\(/, "manual recovery must be available");
 assert.match(queue, /status==="failed"/, "failed operations must be explicitly identified");
+assert.match(queue, /function ladybirdClearOfflineSnapshot\(/, "explicit sign-out must clear the private offline snapshot");
+assert.match(client, /ladybirdSaveOfflineSnapshot\(_lastKnownRev, deltaClone\(incoming\)\)/, "authenticated state loads must refresh the private offline snapshot");
+assert.match(client, /ladybirdSaveOfflineSnapshot\(_lastKnownRev, deltaClone\(savedSnapshot\)\)/, "confirmed saves must refresh the private offline snapshot");
+assert.match(authSource, /ladybirdClearOfflineSnapshot\(\)/, "explicit logout must remove the private snapshot");
+
 assert.match(shell, /id="sync-status-chip"/, "app shell must expose a sync status control");
 assert.match(shell, /"sync-retry"/, "sync status control must have a retry action");
 assert.match(styles, /\.sync-status-chip/, "sync status control must be styled");
