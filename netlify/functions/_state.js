@@ -462,6 +462,9 @@ function buildAuthorizedState(auth, serverState, payload, wasStale) {
     .filter((a) => a.teacherId === user.id && a.active);
   function isMyFormClassArm(id) { return formClassArmIds.indexOf(id) > -1; }
   function isMySubjectClassPair(subjectId, classArmId, sessionId, termId) {
+    const subject = byId(serverState.subjects, subjectId);
+    const classArm = byId(serverState.classArms, classArmId);
+    if (!subject || subject.active === false || !classArm || classArm.active === false) return false;
     return subjectAssignments.some((a) => a.subjectId === subjectId && a.classArmId === classArmId &&
       (sessionId == null ? a.sessionId == null : a.sessionId === sessionId) &&
       (termId == null ? a.termId == null : a.termId === termId));
