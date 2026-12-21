@@ -347,6 +347,20 @@ module.exports = function runFeesSuite(label, makeEnv, opts) {
     await rejects(env.svc.decideAdjustment(TC, { adjustmentId: a.id, approve: true }), 403);
   });
 
+  T("X2 Admin and Accountant can bulk-void all invoices or one class; paid invoices are skipped and audit is retained", async (env) => {
+    const x = await invoiced(env);
+    await pay(env, AC, x.inv("s1").id, 1000);
+    await rejects(env.svc.bulkVoidInvoices(PR, {sessionId:"ses1",termId:"t1",reason:"bulk cleanup"}), 403);
+    await rejects(env.svc.bulkVoidInvoices(AC, {sessionId:"ses1",termId:"t1",classArmId:"jss1a",reason:"no"}), 400);
+    const result = await env.svc.bulkVoidInvoices(AC, {sessionId:"ses1",termId:"t1",classArmId:"jss1a",reason:"duplicate class invoices"});
+    ok(result.voided===2 && result.skippedPaid===1 && result.skippedVoid===0 && result.total===3,JSON.stringify(result));
+    const remaining = await env.svc.listInvoices(AC,{sessionId:"ses1",termId:"t1"});
+    ok(remaining.invoices.find(i=>i.studentId==="s1").status==="PART_PAID","paid invoice was not voided");
+    ok(remaining.invoices.filter(i=>i.classLabel==="JSS 1A"&&i.status==="VOID").length===2,"selected class invoices were voided");
+    ok(remaining.invoices.find(i=>i.studentId==="s4").status==="UNPAID","other classes were untouched");
+    const audit=await env.store.read(t=>t.listAudit(50));
+    ok(audit.some(e=>e.action==="INVOICES_BULK_VOIDED"&&e.actorId==="ac"),"bulk action audit entry exists");
+  });
   /* ================= void ================= */
   T("X1 only the Super Admin may void; not with live payments; reason required; a corrected invoice can follow", async (env) => {
     const x = await invoiced(env); const id = x.inv("s4").id;
