@@ -415,11 +415,28 @@ function printWholeClass(classArmId){
   var ids = sortStudentsMaleFemaleAlphabetically(studentsInClassArm(classArmId)).map(function(s){return s.id;});
   printReportsNow(ids, classArmId);
 }
-function printReportsNow(studentIds, classArmId){
+async function printReportsNow(studentIds, classArmId){
   var templateId = selectedTemplateId();
+  /* Build in small browser turns. A whole 300–400 student class can otherwise
+     monopolise a mid-range phone while every card's calculations and HTML run. */
+  studentIds = Array.from(new Set((studentIds || []).filter(Boolean)));
+  if (!studentIds.length) { toast("There are no valid students to print.", "warn"); return; }
+  var parts = [], batchSize = 20;
+  for (var start = 0; start < studentIds.length; start += batchSize) {
+    var batch = studentIds.slice(start, start + batchSize);
+    parts.push(batch.map(function(id){
+      return generateReportCardHtml(id, classArmId, state.currentSessionId, state.currentTermId, templateId);
+    }).join(""));
+    if (start + batchSize < studentIds.length) {
+      await new Promise(function(resolve){
+        if (typeof requestAnimationFrame === "function") requestAnimationFrame(function(){ resolve(); });
+        else setTimeout(resolve, 0);
+      });
+    }
+  }
   /* No separator <div>s between cards: the stylesheet starts each card after
      the first on a new page, so there is never a blank page before or after. */
-  var html = studentIds.map(function(id){ return generateReportCardHtml(id, classArmId, state.currentSessionId, state.currentTermId, templateId); }).join("");
+  var html = parts.join("");
   /* heads-up (never a block): AI-written comments the user has not approved yet */
   var unapproved = studentIds.filter(function(id){
     var c = state.studentComments[[id, state.currentSessionId, state.currentTermId].join("::")] || {};
