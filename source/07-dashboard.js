@@ -6,6 +6,27 @@ function statCard(label, value, tone){
   return '<div class="stat-card'+(tone?(' tone-'+tone):'')+'"><div class="stat-value">'+value+'</div><div class="stat-label">'+label+'</div></div>';
 }
 
+function renderLadybirdWelcome(user){
+  user=user||state.currentUser||{};
+  var now=new Date(),hour=now.getHours();
+  var greeting=hour<12?"Good morning":hour<17?"Good afternoon":"Good evening";
+  var name=String(user.name||user.username||"there").trim().split(/\s+/)[0]||"there";
+  var role=ROLE_LABELS[user.role]||String(user.role||"User").replace(/_/g," ");
+  var wishes={
+    ADMIN:"Wishing you a focused day and successful school operations.",
+    SUPER_ADMIN:"Wishing you clarity, progress and excellent results today.",
+    TEACHER:"Wishing you a rewarding day of teaching and inspiring learners.",
+    ACCOUNTANT:"Wishing you an accurate, productive and successful workday.",
+    PROPRIETOR:"Wishing you continued growth and success for your school.",
+    PARENT:"Wishing your child a happy and successful learning day."
+  };
+  var date=now.toLocaleDateString("en-NG",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+  return '<section class="dashboard-welcome card" aria-label="Personal welcome">'+
+    '<div class="dashboard-welcome-copy"><span class="dashboard-welcome-eyebrow">'+escapeHtml(greeting)+'</span>'+
+    '<h2>Welcome, '+escapeHtml(name)+'!</h2><p>'+escapeHtml(wishes[user.role]||"Wishing you a positive and productive day.")+'</p></div>'+
+    '<div class="dashboard-welcome-meta"><span class="dashboard-role-pill">'+escapeHtml(role)+'</span><time>'+escapeHtml(date)+'</time></div></section>';
+}
+
 function renderDashboard(){
   var user = state.currentUser;
   var dashboard = isWholeSchoolRole(user.role) ? renderAdminDashboard()
@@ -22,7 +43,7 @@ function renderDashboard(){
     '<div class="dashboard-period-controls">'+
       '<label><span>Academic year</span><select class="pill-select" data-action="change-session" aria-label="Academic year">'+sessionOptions+'</select></label>'+
       '<label><span>Term</span><select class="pill-select" data-action="change-term" aria-label="Academic term">'+termOptions+'</select></label>'+
-    '</div></section>'+dashboard;
+    '</div></section>'+renderLadybirdWelcome(user)+dashboard;
 }
 
 /* Proprietor / Accountant landing page (counts only; richer dashboards arrive with the dashboard module). */
@@ -34,8 +55,7 @@ function renderOversightDashboard(){
   var cards = (ladybirdDashboardWidgetVisible(user.role,"students") ? statCard("Active students", activeStudents) : "") +
     (user.role==="PROPRIETOR" && ladybirdDashboardWidgetVisible("PROPRIETOR","staff") ? statCard("Teaching staff", teachers) : "") +
     (ladybirdDashboardWidgetVisible(user.role,"classes") ? statCard("Classes", classes) : "");
-  return '<div class="page-header"><h2>Welcome, '+escapeHtml(user.name.split(" ")[0])+'</h2><p>'+ROLE_LABELS[user.role]+' &middot; '+escapeHtml(sessionName(state.currentSessionId))+' &middot; '+escapeHtml(termName(state.currentTermId))+'</p></div>'+
-    '<div class="stat-grid">'+cards+'</div>';
+  return '<div class="stat-grid">'+cards+'</div>';
 }
 
 function renderAdminDashboard(){
@@ -91,7 +111,7 @@ function renderAdminDashboard(){
   }).join("");
 
   return ''+
-  '<div class="page-header"><h2>Welcome back, '+escapeHtml(user.name.split(" ")[0])+'</h2><p>'+ROLE_LABELS[user.role]+' &middot; '+escapeHtml(sessionName(sessionId))+' &middot; '+escapeHtml(termName(termId))+'</p></div>'+
+  ''+
   (ladybirdDashboardWidgetVisible("ADMIN","summary") ? '<div class="stat-grid">'+
     statCard("Total Students", totalStudents)+
     statCard("Total Teachers", totalTeachers)+
@@ -190,7 +210,7 @@ function renderTeacherDashboard(){
   }).join("");
 
   return ''+
-  '<div class="page-header"><h2>Welcome back, '+escapeHtml(user.name.split(" ")[0])+'</h2><p>'+escapeHtml(sessionName(sessionId))+' &middot; '+escapeHtml(termName(termId))+'</p></div>'+
+  ''+
   (ladybirdDashboardWidgetVisible("TEACHER","workspace")?renderStaffWorkspace():"")+
   (ladybirdDashboardWidgetVisible("TEACHER","classes") ? formCards : '')+
   (ladybirdDashboardWidgetVisible("TEACHER","workload")?'<div class="card">'+
