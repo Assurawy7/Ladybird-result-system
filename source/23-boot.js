@@ -24,6 +24,13 @@ function triggerInstall(){
    browser's DOMContentLoaded event on slower mobile connections. Listening
    only for that event can leave the entire page blank forever. Start now
    when parsing has already completed; otherwise wait for the event. */
+function bootEscapeHtml(value){
+  if(typeof escapeHtml==="function") return escapeHtml(value);
+  return String(value===undefined||value===null?"":value).replace(/[&<>"']/g,function(ch){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch];
+  });
+}
+
 function showBootConnectionError(){
   var root=el("app-root");
   if(!root)return;
@@ -42,7 +49,7 @@ function bootLadybirdApp(){
   if (root){
     var splashTitle=String(document.title||"").toLowerCase().indexOf("ladybird")>-1?"Ladybird School":String(document.title||"School Portal").split(" - ")[0];
     var splashSubtitle=splashTitle.toLowerCase().indexOf("ladybird")>-1?"Audu Bako Memorial College":"Secure academic workspace";
-    root.innerHTML = '<div class="boot-loading"><div class="boot-brand"><img src="icons/icon-192.png" alt="School crest" decoding="async"/><strong>'+escapeHtml(splashTitle)+'</strong><span>'+escapeHtml(splashSubtitle)+'</span></div><div class="boot-spinner"></div><p>Connecting to the live school database…</p></div>';
+    root.innerHTML = '<div class="boot-loading"><div class="boot-brand"><img src="icons/icon-192.png" alt="School crest" decoding="async"/><strong>'+bootEscapeHtml(splashTitle)+'</strong><span>'+bootEscapeHtml(splashSubtitle)+'</span></div><div class="boot-spinner"></div><p>Connecting to the live school database…</p></div>';
   }
   loadState(function(){
     /* Apply the configured school identity once school settings have loaded. */
