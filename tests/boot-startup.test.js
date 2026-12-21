@@ -8,6 +8,8 @@ function check(name, ok){ if(ok) passed++; else failed++; console.log((ok ? "PAS
 function run(readyState){
   let domReady = null, bootCalls = 0;
   const context = {
+    state: {school:{name:"Test School",logo:""}},
+    schoolBrandSubtitle(){ return "Test subtitle"; },
     document: {
       readyState,
       addEventListener(name, fn){ if(name === "DOMContentLoaded") domReady = fn; },
