@@ -19,7 +19,17 @@ function renderTeachersView(){
 }
 function switchTeacherTab(t){ state.viewParams = { tab: t }; renderApp(); }
 function filterTeacherStatus(value){ state.viewParams = Object.assign({},state.viewParams||{},{teacherStatusFilter:value}); renderApp(); }
-function filterAssignmentSession(value){ state.viewParams=Object.assign({},state.viewParams||{},{assignmentSessionId:value}); renderApp(); }
+function filterAssignmentSession(value){
+  var terms=state.terms.filter(function(t){return value==="all" || t.sessionId===value;});
+  state.viewParams=Object.assign({},state.viewParams||{},{assignmentSessionId:value,assignmentTermId:terms.length?terms[0].id:"all"});
+  renderApp();
+}
+function filterAssignmentTerm(value){ state.viewParams=Object.assign({},state.viewParams||{},{assignmentTermId:value}); renderApp(); }
+function previousAssignmentTerm(sessionId,termId){
+  var terms=state.terms.filter(function(t){return t.sessionId===sessionId;});
+  var index=terms.findIndex(function(t){return t.id===termId;});
+  return index>0?terms[index-1]:null;
+}
 function openTeacherProfile(teacherId){
   var t=byId(state.users,teacherId); if(!t) return;
   var subjects=state.teacherAssignments.filter(function(a){return a.teacherId===teacherId;});
@@ -104,43 +114,86 @@ function deleteTeacher(teacherId){
   if(t.active!==false) toggleTeacherActive(teacherId);
 }
 
+function openSubjectTeacherAssignments(teacherId,sessionId,termId){
+  var teacher=byId(state.users,teacherId); if(!teacher) return;
+  var assignments=state.teacherAssignments.filter(function(a){
+    return a.teacherId===teacherId && (sessionId==="all" || a.sessionId===sessionId) && (termId==="all" || a.termId===termId);
+  }).sort(function(a,b){
+    return String(subjectName(a.subjectId)).localeCompare(String(subjectName(b.subjectId))) || String(classArmName(a.classArmId)).localeCompare(String(classArmName(b.classArmId)));
+  });
+  var rows=assignments.map(function(a){
+    var su=byId(state.subjects,a.subjectId), ca=byId(state.classArms,a.classArmId), term=byId(state.terms,a.termId);
+    return '<tr><td>'+escapeHtml(su?su.name:"—")+'</td><td>'+escapeHtml(ca?ca.name:"—")+'</td><td>'+escapeHtml(term?term.name:"—")+'</td><td>'+escapeHtml(sessionName(a.sessionId)||"Legacy")+'</td><td><span class="status-badge status-'+(a.active?'active':'inactive')+'">'+(a.active?'Active':'Paused / unassigned')+'</span></td><td class="actions-cell">'+
+      '<button class="btn btn-sm btn-ghost" onclick="toggleAssignment(\''+a.id+'\',\'subject\');openSubjectTeacherAssignments(\''+teacherId+'\',\''+sessionId+'\',\''+termId+'\')">'+(a.active?'Pause':'Reactivate')+'</button>'+
+      '<button class="btn btn-sm btn-ghost" onclick="removeAssignment(\''+a.id+'\',\'subject\');openSubjectTeacherAssignments(\''+teacherId+'\',\''+sessionId+'\',\''+termId+'\')">Unassign</button></td></tr>';
+  }).join("");
+  openModal('<div class="modal-header"><div><h3>'+escapeHtml(teacher.name)+' — Subject Assignments</h3><p class="muted small">'+assignments.length+' assignment record(s); historical records are retained.</p></div><button class="icon-btn" onclick="closeModal()">'+ICONS("x")+'</button></div><div class="modal-body"><div class="table-wrap"><table class="data-table"><thead><tr><th>Subject</th><th>Class / Arm</th><th>Term</th><th>Session</th><th>Status</th><th>Actions</th></tr></thead><tbody>'+(rows||'<tr><td colspan="6">No assignments for this period.</td></tr>')+'</tbody></table></div></div>',{wide:true});
+}
+function copyPreviousTermAssignments(){
+  assertPermission(isWholeSchoolRole(state.currentUser.role),"Only school administrators can copy subject assignments.");
+  var targetSession=state.currentSessionId, targetTerm=state.currentTermId;
+  var previous=previousAssignmentTerm(targetSession,targetTerm);
+  if(!previous){toast("There is no earlier term in this session to copy.","error");return;}
+  var source=state.teacherAssignments.filter(function(a){return a.sessionId===targetSession && a.termId===previous.id && a.active!==false;});
+  if(!source.length){toast("The previous term has no active subject assignments to copy.","warn");return;}
+  if(!window.confirm("Copy the previous term's active subject assignments into "+termName(targetTerm)+"? Existing assignments will be kept and duplicates skipped.")) return;
+  var created=0,skipped=0,conflicts=0,invalid=0;
+  source.forEach(function(a){
+    var teacher=byId(state.users,a.teacherId),su=byId(state.subjects,a.subjectId),ca=byId(state.classArms,a.classArmId);
+    if(!teacher || teacher.role!=="TEACHER" || teacher.active===false || !su || su.active===false || !ca || ca.active===false || (su.sectionIds||[]).indexOf(ca.sectionId)<0 || (ca.departmentId && su.departmentIds && su.departmentIds.length && su.departmentIds.indexOf(ca.departmentId)<0)){invalid++;return;}
+    var existing=state.teacherAssignments.filter(function(x){return x.sessionId===targetSession && x.termId===targetTerm && x.subjectId===a.subjectId && x.classArmId===a.classArmId;});
+    if(existing.some(function(x){return x.teacherId===a.teacherId;})){skipped++;return;}
+    var activeExisting=existing.filter(function(x){return x.active!==false;});
+    if(activeExisting.length && !a.coTeaching){conflicts++;return;}
+    if(activeExisting.length) activeExisting.forEach(function(x){x.coTeaching=true;});
+    state.teacherAssignments.push({id:uid("ta"),teacherId:a.teacherId,subjectId:a.subjectId,classArmId:a.classArmId,sessionId:targetSession,termId:targetTerm,active:true,coTeaching:!!a.coTeaching || !!activeExisting.length});
+    created++;
+  });
+  addAudit(state,"Previous term assignments copied",termName(previous.id)+" → "+termName(targetTerm)+": "+created+" created, "+skipped+" skipped, "+conflicts+" conflict(s), "+invalid+" invalid");
+  toast(created+" assignment(s) copied"+(skipped?", "+skipped+" already existed":"")+(conflicts?", "+conflicts+" conflict(s) blocked":"")+(invalid?", "+invalid+" invalid assignment(s) skipped":"")+".");
+  scheduleSave(); renderApp();
+}
 function renderSubjectAssignments(){
-  var teachers = state.users.filter(function(u){return u.role==="TEACHER" && u.active!==false;});
-  var selectedSession = (state.viewParams||{}).assignmentSessionId || state.currentSessionId;
-  var rows = state.teacherAssignments.filter(function(a){return selectedSession==="all" || a.sessionId===selectedSession;}).map(function(a){
-    var t = byId(state.users, a.teacherId), su = byId(state.subjects, a.subjectId), ca = byId(state.classArms, a.classArmId), term = byId(state.terms, a.termId);
-    return '<tr><td>'+escapeHtml(t?t.name:"—")+'</td><td>'+escapeHtml(su?su.name:"—")+'</td><td>'+escapeHtml(ca?ca.name:"—")+'</td><td>'+escapeHtml(term?term.name:"—")+'</td><td>'+escapeHtml(sessionName(a.sessionId)||"Legacy")+'</td>'+
-      '<td>'+(a.coTeaching?'Yes':'No')+'</td><td><span class="status-badge status-'+(a.active?'active':'inactive')+'">'+(a.active?'Active':'Inactive')+'</span></td>'+
-      '<td class="actions-cell"><button class="btn btn-sm btn-ghost" onclick="toggleAssignment(\''+a.id+'\',\'subject\')">'+(a.active?'Pause':'Reactivate')+'</button>'+
-      '<span class="muted small">History retained</span></td></tr>';
+  var selectedSession=(state.viewParams||{}).assignmentSessionId || state.currentSessionId;
+  var selectedTerm=(state.viewParams||{}).assignmentTermId || (selectedSession===state.currentSessionId?state.currentTermId:"all");
+  var visibleAssignments=state.teacherAssignments.filter(function(a){
+    return (selectedSession==="all" || a.sessionId===selectedSession) && (selectedTerm==="all" || a.termId===selectedTerm);
+  });
+  var teacherIds=Array.from(new Set(visibleAssignments.map(function(a){return a.teacherId;})));
+  var rows=teacherIds.map(function(teacherId){
+    var teacher=byId(state.users,teacherId);
+    var records=visibleAssignments.filter(function(a){return a.teacherId===teacherId;});
+    var activeCount=records.filter(function(a){return a.active!==false;}).length;
+    return '<div class="card sa-teacher-assignment-card"><div class="card-header"><div><strong>'+escapeHtml(teacher?teacher.name:"Unknown teacher")+'</strong><p class="muted small">'+records.length+' assignment(s) · '+activeCount+' active</p></div><button class="btn btn-sm btn-secondary" onclick="openSubjectTeacherAssignments(\''+teacherId+'\',\''+selectedSession+'\',\''+selectedTerm+'\')">View assignments</button></div></div>';
   }).join("");
-
-  var teacherOptions = teachers.map(function(t){return '<option value="'+t.id+'">'+escapeHtml(t.name)+'</option>';}).join("");
-  var subjectChecks = state.subjects.filter(function(s){return s.active;}).map(function(s){
-    return '<label class="check-chip"><input type="checkbox" class="sa-subject-check" value="'+s.id+'"/> '+escapeHtml(s.name)+'</label>';
+  var teachers=state.users.filter(function(u){return u.role==="TEACHER" && u.active!==false;});
+  var teacherOptions=teachers.map(function(t){return '<option value="'+t.id+'">'+escapeHtml(t.name)+'</option>';}).join("");
+  var subjectChecks=state.sections.map(function(section){
+    var subjects=state.subjects.filter(function(s){return s.active!==false && (s.sectionIds||[]).indexOf(section.id)>-1;});
+    var checks=subjects.map(function(s){return '<label class="check-chip"><input type="checkbox" class="sa-subject-check" value="'+s.id+'"/> '+escapeHtml(s.name)+'</label>';}).join("");
+    return '<div class="sa-section-subject-group"><h4>'+escapeHtml(section.name)+'</h4><div class="check-chip-group">'+(checks||'<span class="muted small">No subjects for this section.</span>')+'</div></div>';
   }).join("");
-  var classChecks = state.classArms.filter(function(c){return c.active;}).map(function(c){
-    return '<label class="check-chip"><input type="checkbox" class="sa-class-check" value="'+c.id+'"/> '+escapeHtml(c.name)+'</label>';
-  }).join("");
-  var termChecks = state.terms.filter(function(t){return t.sessionId===state.currentSessionId;}).map(function(t){
-    return '<label class="check-chip"><input type="checkbox" class="sa-term-check" value="'+t.id+'" '+(t.id===state.currentTermId?'checked':'')+'/> '+escapeHtml(t.name)+'</label>';
-  }).join("");
-
+  var classChecks=state.classArms.filter(function(c){return c.active!==false;}).map(function(c){return '<label class="check-chip"><input type="checkbox" class="sa-class-check" value="'+c.id+'"/> '+escapeHtml(c.name)+'</label>';}).join("");
+  var sessionTerms=state.terms.filter(function(t){return selectedSession==="all" || t.sessionId===selectedSession;});
+  var termOptions=sessionTerms.map(function(t){return '<option value="'+t.id+'"'+(selectedTerm===t.id?' selected':'')+'>'+escapeHtml(termName(t.id)||t.name)+' · '+escapeHtml(sessionName(t.sessionId)||"")+'</option>';}).join("");
+  var previous=selectedSession===state.currentSessionId && selectedTerm===state.currentTermId?previousAssignmentTerm(state.currentSessionId,state.currentTermId):null;
+  var copyButton=previous?'<button class="btn btn-secondary btn-sm" onclick="copyPreviousTermAssignments()">Copy previous term assignments</button>':'';
   return '<div class="card">'+
-    '<div class="card-header"><h3>Assign Teacher &rarr; Subject(s) &rarr; Class(es) &rarr; Term(s)</h3><select class="field-input field-input-sm" onchange="filterAssignmentSession(this.value)">'+state.sessions.map(function(x){return '<option value="'+x.id+'"'+(selectedSession===x.id?" selected":"")+'>'+escapeHtml(x.name)+'</option>';}).join("")+'<option value="all"'+(selectedSession==="all"?" selected":"")+'>All sessions</option></select></div>'+
-    '<p class="muted small">Select one teacher, then any combination of subjects/classes/terms - every combination gets its own assignment in one click.</p>'+
+    '<div class="card-header"><h3>Assign Teacher → Subject(s) → Class(es) → Term(s)</h3><div class="header-actions"><select class="field-input field-input-sm" aria-label="Assignment session" onchange="filterAssignmentSession(this.value)">'+state.sessions.map(function(x){return '<option value="'+x.id+'"'+(selectedSession===x.id?" selected":"")+'>'+escapeHtml(x.name)+'</option>';}).join("")+'<option value="all"'+(selectedSession==="all"?" selected":"")+' >All sessions</option></select>'+
+    '<select class="field-input field-input-sm" aria-label="Assignment term" onchange="filterAssignmentTerm(this.value)"><option value="all"'+(selectedTerm==="all"?" selected":"")+'>All terms</option>'+termOptions+'</select>'+copyButton+'</div></div>'+
+    '<p class="muted small">Choose a session and term to review that period's assignments. Copying brings active assignments from the immediately previous term into the current term; existing records are not overwritten.</p>'+
     '<label class="field-label">Teacher</label><select class="field-input" id="sa-teacher">'+teacherOptions+'</select>'+
-    '<label class="field-label" style="margin-top:12px">Subject(s)</label><div class="check-chip-group">'+subjectChecks+'</div>'+
+    '<label class="field-label" style="margin-top:12px">Subject(s), grouped by section</label><div class="sa-section-subject-list">'+subjectChecks+'</div>'+
     '<label class="field-label" style="margin-top:12px">Class(es)/Arm(s)</label><div class="check-chip-group">'+classChecks+'</div>'+
-    '<label class="field-label" style="margin-top:12px">Term(s)</label><div class="check-chip-group">'+termChecks+'</div><label class="checkbox-row"><input type="checkbox" id="sa-coteach"/> Allow co-teaching where this subject/class already has an assigned teacher</label>'+
+    '<label class="field-label" style="margin-top:12px">Term(s) to assign in the current session</label><div class="check-chip-group">'+state.terms.filter(function(t){return t.sessionId===state.currentSessionId;}).map(function(t){return '<label class="check-chip"><input type="checkbox" class="sa-term-check" value="'+t.id+'" '+(t.id===state.currentTermId?'checked':'')+'/> '+escapeHtml(t.name)+'</label>';}).join("")+'</div><label class="checkbox-row"><input type="checkbox" id="sa-coteach"/> Allow co-teaching where this subject/class already has an assigned teacher</label>'+
     '<button class="btn btn-primary" style="margin-top:14px" onclick="addSubjectAssignment()">Assign</button>'+
-    (rows ? '<div class="table-wrap" style="margin-top:20px"><table class="data-table"><thead><tr><th>Teacher</th><th>Subject</th><th>Class</th><th>Term</th><th>Session</th><th>Co-teaching</th><th>Status</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>' : '<div class="empty-state"><h3>No assignments yet</h3></div>')+
+    (rows?'<div style="margin-top:20px"><h3>Teacher assignment list</h3>'+rows+'</div>':'<div class="empty-state"><h3>No assignments for this session and term</h3></div>')+
   '</div>';
 }
 function addSubjectAssignment(){
   var teacherId = el("sa-teacher").value;
   var teacher = byId(state.users, teacherId);
-  var subjectIds = qsa(".sa-subject-check:checked").map(function(c){return c.value;});
+  var subjectIds = Array.from(new Set(qsa(".sa-subject-check:checked").map(function(c){return c.value;})));
   var classArmIds = qsa(".sa-class-check:checked").map(function(c){return c.value;});
   var termIds = qsa(".sa-term-check:checked").map(function(c){return c.value;});
   var allowCoTeaching = !!(el("sa-coteach") && el("sa-coteach").checked);
@@ -202,7 +255,7 @@ function removeAssignment(id, kind){
   var a = byId(arr,id); if(!a) return;
   if(!window.confirm("Deactivate this assignment? Its historical record will be retained.")) return;
   a.active=false;
-  addAudit(state,"Assignment deactivated",id);
+  addAudit(state,"Assignment unassigned",id);
   scheduleSave(); renderApp();
 }
 
