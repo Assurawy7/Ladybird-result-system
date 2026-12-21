@@ -7,6 +7,37 @@ function renderAnalyticsView(){
   assertPermission(isWholeSchoolRole(user.role) || user.role==="PROPRIETOR", "Only Admin/Principal/Proprietor can view analytics.");   // Proprietor: read-only oversight (upgrade)
   var sessionId = state.currentSessionId, termId = state.currentTermId;
 
+  // Build a single class-by-class view of score completion and the approval pipeline.
+  var classStats = [];
+  var totals = { subjects:0, complete:0, unassigned:0, pending:0, returned:0, submitted:0, review:0, published:0, formApproved:0 };
+  state.classArms.filter(function(ca){return ca.active;}).forEach(function(ca){
+    var overview = computeClassOverview(ca.id, sessionId, termId);
+    var counts = { complete:0, unassigned:0, pending:0, returned:0, submitted:0, review:0, published:0 };
+    overview.subjectStatuses.forEach(function(item){
+      totals.subjects++;
+      if (item.complete) { counts.complete++; totals.complete++; }
+      if (item.status === "UNASSIGNED") { counts.unassigned++; totals.unassigned++; }
+      else if (item.status === "PENDING") { counts.pending++; totals.pending++; }
+      else if (item.status === "RETURNED") { counts.returned++; totals.returned++; }
+      else if (item.status === "SUBMITTED") { counts.submitted++; totals.submitted++; }
+      else if (item.status === "APPROVED" || item.status === "ADMIN_REVIEW") { counts.review++; totals.review++; }
+      else if (item.status === "PUBLISHED" || item.status === "LOCKED") { counts.published++; totals.published++; }
+    });
+    var approvalKey = [ca.id, sessionId, termId].join("::");
+    var approval = (state.classApproval || {})[approvalKey] || {};
+    if (approval.status === "FORM_APPROVED") totals.formApproved++;
+    classStats.push({ classArm:ca, students:overview.students.length, average:overview.classAverage,
+      counts:counts, approval:approval.status || "IN_PROGRESS", total:overview.subjectStatuses.length });
+  });
+  var classCompletionRows = classStats.map(function(row){
+    var c = row.counts;
+    return '<tr><td>'+escapeHtml(row.classArm.name)+'</td><td>'+row.students+'</td>'+
+      '<td>'+c.complete+' / '+row.total+'</td><td>'+c.unassigned+'</td><td>'+c.pending+'</td>'+
+      '<td>'+c.returned+'</td><td>'+c.submitted+'</td><td>'+c.review+'</td><td>'+c.published+'</td>'+
+      '<td>'+(row.average===null?'—':row.average+'%')+'</td><td><span class="status-badge status-'+String(row.approval).toLowerCase()+'">'+statusLabel(row.approval)+'</span></td></tr>';
+  }).join("");
+  var completionPct = totals.subjects ? Math.round(totals.complete / totals.subjects * 100) : 0;
+
   var subjectStats = {};
   state.classArms.forEach(function(ca){
     subjectsForClassArm(ca, termId).forEach(function(su){
@@ -46,6 +77,17 @@ function renderAnalyticsView(){
 
   return ''+
   '<div class="page-header"><h2>Analytics</h2><p>'+escapeHtml(sessionName(sessionId))+' &middot; '+escapeHtml(termName(termId))+'</p></div>'+
+  '<div class="stat-grid">'+
+    statCard("Subjects fully scored", totals.complete+" / "+totals.subjects, totals.complete===totals.subjects && totals.subjects ? "good" : "info")+
+    statCard("Completion rate", completionPct+"%", completionPct===100 && totals.subjects ? "good" : "warn")+
+    statCard("Unassigned", totals.unassigned, totals.unassigned ? "warn" : "good")+
+    statCard("Awaiting submission", totals.pending+totals.returned, totals.pending+totals.returned ? "warn" : "good")+
+    statCard("In review", totals.submitted+totals.review, "info")+
+    statCard("Published subjects", totals.published, "good")+
+  '</div>'+
+  '<div class="card"><div class="card-header"><h3>Class Completion &amp; Approval Pipeline</h3><span class="muted">Fully scored subjects are counted separately from workflow status.</span></div>'+
+    (classCompletionRows ? '<div class="table-wrap"><table class="data-table"><thead><tr><th>Class</th><th>Students</th><th>Scores complete</th><th>Unassigned</th><th>Pending</th><th>Returned</th><th>Submitted</th><th>Admin review</th><th>Published</th><th>Class avg</th><th>Class stage</th></tr></thead><tbody>'+classCompletionRows+'</tbody></table></div>' : '<div class="empty-inline">No active classes.</div>')+
+  '</div>'+
   '<div class="grid-2">'+
     '<div class="card"><div class="card-header"><h3>Subject Performance</h3></div>'+
       (subjectRows ? '<div class="table-wrap"><table class="data-table"><thead><tr><th>Subject</th><th>Results</th><th>Average</th><th>Pass Rate</th></tr></thead><tbody>'+subjectRows+'</tbody></table></div>' : '<div class="empty-inline">No complete results yet.</div>')+
