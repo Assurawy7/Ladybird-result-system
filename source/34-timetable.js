@@ -1,8 +1,9 @@
 /* Slice 6 — timetable staff view. Server is authoritative for all access and validation. */
-var _ttData = null, _ttLoading = false, _ttEditingId = null;
+var _ttData = null, _ttLoading = false, _ttEditingId = null, _ttError = "";
 function renderTimetableView(){
-  if (!_ttData && !_ttLoading) loadTimetable();
-  if (_ttLoading) return '<div class="page-header"><h2>Timetable</h2><p>Loading the published school timetable…</p></div>';
+  if (!_ttData && !_ttLoading && !_ttError) loadTimetable();
+  if (_ttLoading) return '<div class="page-header"><h2>Timetable</h2><p>Published teaching schedule</p></div><div class="card" role="status" aria-busy="true"><div class="card-header"><h3>Loading timetable</h3></div><div class="lb-skeleton-list"><span class="lb-skeleton lb-skeleton-line"></span><span class="lb-skeleton lb-skeleton-line"></span><span class="lb-skeleton lb-skeleton-line"></span><span class="lb-skeleton lb-skeleton-line"></span></div><span class="sr-only">Loading published timetable</span></div>';
+  if (_ttError) return '<div class="page-header"><h2>Timetable</h2><p>Published teaching schedule</p></div><div class="empty-state lb-error-state" role="alert"><h3>Unable to load the timetable</h3><p>'+escapeHtml(_ttError)+'</p><button class="btn btn-secondary" type="button" onclick="retryTimetableLoad()">Try again</button></div>';
   var v = _ttData && _ttData.version, slots = (_ttData && _ttData.slots) || [];
   var days = ["","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
   var rows = slots.map(function(s){
@@ -16,10 +17,15 @@ function renderTimetableView(){
     (manager?renderTimetableManager():'');
 }
 function loadTimetable(){
-  _ttLoading=true;
+  _ttLoading=true;_ttError="";
   fetch("/.netlify/functions/timetable",{credentials:"same-origin"}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load timetable.");return j;});})
-  .then(function(j){_ttData=j;}).catch(function(e){toast(e.message||"Could not load timetable.","error");_ttData={version:null,slots:[]};})
+  .then(function(j){_ttData=j;}).catch(function(e){console.warn("Timetable request failed:",e);_ttData=null;_ttError="Check your connection and try again. If the problem continues, contact your school administrator.";})
   .finally(function(){_ttLoading=false;if(state&&state.view==="timetable")renderApp();});
+}
+function retryTimetableLoad(){
+  _ttData=null;_ttError="";_ttLoading=false;
+  loadTimetable();
+  if(state&&state.view==="timetable")renderApp();
 }
 function loadTimetableDrafts(){
   fetch("/.netlify/functions/timetable?action=drafts",{credentials:"same-origin"}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load drafts.");return j;});})
