@@ -77,7 +77,7 @@ function renderScoreEntryView(){
   // A subject the admin has switched off for a class this term is not offered.
   myAssigns = myAssigns.filter(function(a){
     var su0 = byId(state.subjects, a.subjectId);
-    return !!su0 && !subjectOffForClass(su0, a.classArmId, termId);
+    return !!su0 && su0.active!==false && !subjectOffForClass(su0, a.classArmId, termId);
   });
 
   if (!myAssigns.length){
