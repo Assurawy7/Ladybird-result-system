@@ -18,9 +18,9 @@ function subjectRowHtml(su){
     '<td>'+(su.sectionIds||[]).map(sectionName).join(", ")+'</td>'+
     '<td>'+(su.core?'<span class="chip chip-good">Core</span>':'<span class="chip">Elective</span>')+'</td>'+
     '<td class="subject-flags"><span>Average: '+(su.includeInAverage?"Yes":"No")+'</span><span>Ranking: '+(su.includeInRanking?"Yes":"No")+'</span></td><td>'+classCount+' class(es) · '+teacherCount+' teacher(s)</td>'+
-    '<td><span class="status-badge status-'+(su.active?'active':'inactive')+'">'+(su.active?'Active':'Inactive')+'</span></td>'+
+    '<td><span class="status-badge status-'+(su.active!==false?'active':'inactive')+'">'+(su.active!==false?'Active':'Inactive')+'</span></td>'+
     '<td class="actions-cell"><button class="btn btn-sm btn-ghost" onclick="openSubjectForm(\''+su.id+'\')">Edit</button>'+
-    '<button class="btn btn-sm btn-ghost" onclick="toggleActive(\'subjects\',\''+su.id+'\')">'+(su.active?'Deactivate':'Activate')+'</button>'+
+    '<button class="btn btn-sm btn-ghost" onclick="toggleActive(\'subjects\',\''+su.id+'\')">'+(su.active!==false?'Deactivate':'Activate')+'</button>'+
     '<button class="btn btn-sm btn-ghost" style="color:#8E2A3B" onclick="deleteSubject(\''+su.id+'\')">Delete</button></td></tr>';
 }
 
