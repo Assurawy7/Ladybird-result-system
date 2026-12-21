@@ -16,6 +16,7 @@ const styles = read("styles.css");
 const server = read("netlify/functions/state-save.js");
 const migration = read("db/migrations/0008_sync_operation_idempotency.sql");
 const worker = read("service-worker.template.js");
+const build = read("scripts/build.js");
 const app = read("app.js");
 const authSource = read("source/03-auth.js");
 const sw = read("service-worker.js");
@@ -60,6 +61,7 @@ assert.match(server, /SELECT user_id, request_hash, response FROM sync_ops_appli
 assert.match(server, /INSERT INTO sync_ops_applied/, "server must persist idempotency response transactionally");
 assert.match(server, /replayed:\s*true/, "server must identify replayed responses");
 assert.match(migration, /CREATE TABLE IF NOT EXISTS sync_ops_applied/, "migration must create the operation ledger");
+assert.match(build, /"service-worker\.template\.js"/, "service worker template changes must produce a fresh cache version");
 assert.match(worker, /App-shell updates are independent of the durable IndexedDB queue/, "service worker must document queue-independent shell updates");
 assert.doesNotMatch(worker, /indexedDB|ladybirdWorkerHasPendingSync|update deferred/, "service worker updates must not inspect or block on the durable queue");
 assert.match(worker, /return self\.clients\.claim\(\);/, "new app shell must claim clients after cache activation");
