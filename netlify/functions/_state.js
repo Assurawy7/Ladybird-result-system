@@ -322,8 +322,17 @@ function buildAuthorizedState(auth, serverState, payload, wasStale) {
   const subjectAssignments = (serverState.teacherAssignments || [])
     .filter((a) => a.teacherId === user.id && a.active);
   function isMyFormClassArm(id) { return formClassArmIds.indexOf(id) > -1; }
-  function isMySubjectClassPair(subjectId, classArmId) {
-    return subjectAssignments.some((a) => a.subjectId === subjectId && a.classArmId === classArmId);
+  function isMySubjectClassPair(subjectId, classArmId, sessionId, termId) {
+    return subjectAssignments.some((a) => a.subjectId === subjectId && a.classArmId === classArmId &&
+      (sessionId == null ? a.sessionId == null : a.sessionId === sessionId) &&
+      (termId == null ? a.termId == null : a.termId === termId));
+  }
+  function isMySubjectRecord(rec) {
+    return !!rec && isMySubjectClassPair(rec.subjectId, rec.classArmId, rec.sessionId, rec.termId);
+  }
+  function isMySubjectStatusKey(key) {
+    const parts = String(key).split("::");
+    return parts.length >= 4 && isMySubjectClassPair(parts[1], parts[0], parts[2], parts[3]);
   }
 
   const finalState = deepClone(serverState);
@@ -363,10 +372,10 @@ function buildAuthorizedState(auth, serverState, payload, wasStale) {
   // TEACHER: narrowest role - only these collections, each validated
   // record-by-record against real assignments in serverState (never the
   // client's own possibly-stale claim about its assignments).
-  finalState.scores = overlayArrayById(serverState.scores, payload.scores, (rec) => isMySubjectClassPair(rec.subjectId, rec.classArmId));
+  finalState.scores = overlayArrayById(serverState.scores, payload.scores, isMySubjectRecord);
   finalState.classSubjectStatus = overlayMapByKey(
     serverState.classSubjectStatus, payload.classSubjectStatus,
-    (key) => { const [classArmId, subjectId] = key.split("::"); return isMyFormClassArm(classArmId) || isMySubjectClassPair(subjectId, classArmId); },
+    (key) => { const parts = key.split("::"); return isMyFormClassArm(parts[0]) || isMySubjectStatusKey(key); },
     publishGateForStatusString(canPublish, canReopen)
   );
   finalState.classApproval = overlayMapByKey(
@@ -377,7 +386,7 @@ function buildAuthorizedState(auth, serverState, payload, wasStale) {
   // "Progress submitted" notes: only the teacher assigned to that subject/class may write them.
   finalState.subjectProgress = overlayMapByKey(
     serverState.subjectProgress, payload.subjectProgress,
-    (key) => { const [classArmId, subjectId] = key.split("::"); return isMySubjectClassPair(subjectId, classArmId); }
+    isMySubjectStatusKey
   );
   ["studentComments", "domainScores", "attendance"].forEach((mapKey) => {
     finalState[mapKey] = overlayMapByKey(serverState[mapKey], payload[mapKey], (key) => {
