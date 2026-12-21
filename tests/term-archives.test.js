@@ -38,6 +38,8 @@ assert.strictEqual(keyBelongsToTerm("class::subject::session-a::term-1", {}, "te
 assert.strictEqual(keyBelongsToTerm("class::subject::session-a::term-10", {}, "term-1", sessionId), false);
 assert.strictEqual(keyBelongsToTerm("student_session-a_term-10", {}, "term-1", sessionId), false);
 assert.strictEqual(keyBelongsToTerm("student_session-a_term-1", {}, "term-1", sessionId), true);
+assert.strictEqual(keyBelongsToTerm("class::subject::session-b::term-1", {}, "term-1", sessionId), false);
+assert.strictEqual(keyBelongsToTerm("student_session-b_term-1", {}, "term-1", sessionId), false);
 const adjacentTerms = termStateSlice({
   studentComments: {
     "student::session-a::term-1": { note: "old" },
