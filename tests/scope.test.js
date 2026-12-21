@@ -220,6 +220,14 @@ for (const roleId of ["pr", "su"]) {
   t("D1-44 server rejects pass marks outside 0-100",(()=>{try{S.validateSubjectChanges(base,badPass);return false;}catch(e){return e.status===422;}})());
   const badDept=clone(base); badDept.subjects[0].departmentIds=["unknown"];
   t("D1-45 server rejects departments outside applicable sections",(()=>{try{S.validateSubjectChanges(base,badDept);return false;}catch(e){return e.status===422;}})());
+  const mixedBase=clone(base);
+  mixedBase.departments=[{id:"science",sectionId:"sec",active:true},{id:"commercial",sectionId:"sec",active:true}];
+  mixedBase.classArms=[{id:"cA",sectionId:"sec",departmentId:"commercial",active:true}];
+  mixedBase.subjects=[{id:"bio",code:"BIO",sectionIds:["sec"],departmentIds:["science"],passMark:40,active:true}];
+  mixedBase.teacherAssignments=[{id:"bio-ta",teacherId:"t1",subjectId:"bio",classArmId:"cA",sessionId:"s",termId:"t",active:true}];
+  const deptCorrection=clone(mixedBase);
+  deptCorrection.subjects[0].departmentIds=["commercial"];
+  t("D1-49 subject department can be corrected without invalidating a mixed-class teacher assignment",!(()=>{try{S.validateSubjectChanges(mixedBase,deptCorrection);return false;}catch(e){return true;}})());
 }
 
 // Historical assignment, teacher and subject records cannot be hard-deleted by a stale/admin payload.
