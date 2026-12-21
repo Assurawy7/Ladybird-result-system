@@ -8,6 +8,7 @@ const DB = { state: null, revision: 1, hasTable: true, parents: {}, notifs: [], 
   if (rq === "./_auth") return { getAuthedUser: async () => ({ user: { id: "pn", role: "PRINCIPAL", username: "pn", name: "Prin" } }) };
   if (rq === "./_db") return { query: async () => ({ rows: [] }), withTransaction: async (fn) => fn({ query: async (sql, p) => {
       DB.queries.push(sql.slice(0, 40));
+      if (/SELECT archive_id FROM term_archive_restores/.test(sql)) return { rows: [] }; // no restored archives in this simulation
       if (/FROM term_archives/.test(sql)) return { rows: [] }; // no archived terms in this publish-notify simulation
       if (/SELECT revision, updated_at FROM school_state/.test(sql)) return { rows: [{ revision: DB.revision, updated_at: "u" + DB.revision }] };
       if (/SELECT state FROM school_state/.test(sql)) return { rows: [{ state: JSON.parse(JSON.stringify(DB.state)) }] };
@@ -16,13 +17,18 @@ const DB = { state: null, revision: 1, hasTable: true, parents: {}, notifs: [], 
       if (/UPDATE school_state/.test(sql)) { DB.state = JSON.parse(p[0]); DB.revision = p[1]; return { rows: [{ updated_at: "u" + DB.revision }] }; }
       throw new Error("unmocked SQL " + sql.slice(0, 70)); } }) };
   return o.call(this, rq, ...a); }; }
-const PN = require(R + "/netlify/functions/_publish-notify.js"), save = require(R + "/netlify/functions/state-save.js").handler;
+const PN = require(R + "/netlify/functions/_publish-notify.js"), saveModule = require(R + "/netlify/functions/state-save.js"), save = saveModule.handler;
 let pass = 0, fail = 0; const t = (n, c, x) => { c ? pass++ : fail++; console.log((c ? "PASS " : "FAIL ") + n + (c || !x ? "" : "  -> " + String(x).slice(0, 250))); };
 const world = (status) => ({ school: { name: "L" }, users: [{ id: "pn", username: "pn", role: "PRINCIPAL", active: true, passwordHash: "x" }], sessions: [{ id: "ses1", name: "2026/2027" }], terms: [{ id: "t1", name: "First Term", sessionId: "ses1" }],
   students: [{ id: "s1", name: "A", classArmId: "c1", status: "Active" }, { id: "s2", name: "B", classArmId: "c1", status: "Active" }, { id: "s3", name: "C", classArmId: "c2", status: "Active" }, { id: "s4", name: "D", classArmId: "c1", status: "Inactive" }],
   classApproval: status ? { "c1::ses1::t1": { status } } : {}, scores: [], auditLog: [], notifications: [] });
 const post = (w) => save({ httpMethod: "POST", headers: { cookie: "ladybird_session=x" }, body: JSON.stringify({ state: w, baseRevision: DB.revision }) });
 (async () => {
+  t("AG1 archived-term map keys match exact session and term",
+    saveModule._internals.keyBelongsToArchivedTerm("stu1::ses1::term-1", {}, "ses1", "term-1") &&
+    !saveModule._internals.keyBelongsToArchivedTerm("stu1::ses1::term-10", {}, "ses1", "term-1") &&
+    !saveModule._internals.keyBelongsToArchivedTerm("stu1::ses2::term-1", {}, "ses1", "term-1") &&
+    saveModule._internals.keyBelongsToArchivedTerm("stu1_ses1_term-1", {}, "ses1", "term-1"));
   t("N1 a class that was already published is not 'newly' published; a moved-to-published class is", PN.newlyPublished(world("PUBLISHED"), world("PUBLISHED")).length === 0 && PN.newlyPublished(world("APPROVED"), world("PUBLISHED")).join() === "c1::ses1::t1" && PN.newlyPublished(world("APPROVED"), world("LOCKED")).length === 1 && PN.newlyPublished(world(null), world("IN_PROGRESS")).length === 0);
   DB.parents = { pa: ["s1"], pb: ["s3"], pc: ["s1", "s3"], pd: ["s4"] };
   DB.state = world("APPROVED"); DB.revision = 1; DB.queries.length = 0; DB.notifs.length = 0;
