@@ -81,6 +81,7 @@ function schoolLoginSubtitle(){
 }
 
 function renderApp(){
+  if (state && state.currentUser && typeof initLadybirdBackNavigation === "function") initLadybirdBackNavigation();
   try { if (state && state.school && state.school.name) document.title = state.school.name + " - Results"; } catch (e) { /* title is cosmetic */ }
   if (typeof applyLadybirdDesign === "function" && state && state.school) applyLadybirdDesign(state.school.designTokens);
   var root = el("app-root");
