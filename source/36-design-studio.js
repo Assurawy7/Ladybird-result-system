@@ -18,10 +18,10 @@ var LADYBIRD_DESIGN_DEFAULTS = {
 };
 var LADYBIRD_DESIGN_PRESETS = [
   {id:"classic",name:"Classic Navy & Gold",tokens:{primary:"#2150BE",accent:"#C9A24B",page:"#F1F4FA",surface:"#FFFFFF",card:"#FFFFFF",statCard:"#F2F6FD",text:"#142033",radius:"14px",font:"inter"}},
-  {id:"emerald",name:"Emerald & Gold",tokens:{primary:"#176B52",accent:"#C9A24B",page:"#F3F7F4",surface:"#FFFFFF",text:"#18342B",radius:"14px",font:"system"}},
-  {id:"royal",name:"Royal Purple",tokens:{primary:"#6041A6",accent:"#D6B35F",page:"#F6F3FA",surface:"#FFFFFF",text:"#282039",radius:"14px",font:"georgia"}},
-  {id:"slate",name:"Corporate Slate",tokens:{primary:"#40546B",accent:"#B18B49",page:"#F2F4F6",surface:"#FFFFFF",text:"#1F2933",radius:"10px",font:"system"}},
-  {id:"teal",name:"Modern Teal",tokens:{primary:"#087E83",accent:"#D0A84C",page:"#F0F7F7",surface:"#FFFFFF",text:"#173638",radius:"18px",font:"system"}}
+  {id:"emerald",name:"Emerald & Gold",tokens:{primary:"#176B52",accent:"#C9A24B",page:"#F3F7F4",surface:"#FFFFFF",card:"#FFFFFF",statCard:"#EAF5EF",text:"#18342B",radius:"14px",font:"lato"}},
+  {id:"royal",name:"Royal Purple",tokens:{primary:"#6041A6",accent:"#D6B35F",page:"#F6F3FA",surface:"#FFFFFF",card:"#FFFFFF",statCard:"#F0EAF9",text:"#282039",radius:"14px",font:"georgia"}},
+  {id:"slate",name:"Corporate Slate",tokens:{primary:"#40546B",accent:"#B18B49",page:"#F2F4F6",surface:"#FFFFFF",card:"#FFFFFF",statCard:"#E9EEF4",text:"#1F2933",radius:"10px",font:"segoe"}},
+  {id:"teal",name:"Modern Teal",tokens:{primary:"#087E83",accent:"#D0A84C",page:"#F0F7F7",surface:"#FFFFFF",card:"#FFFFFF",statCard:"#E7F4F3",text:"#173638",radius:"18px",font:"nunito"}}
 ];
 var LADYBIRD_DASHBOARD_WIDGETS={TEACHER:[{id:"workspace"},{id:"classes"},{id:"workload"}],ADMIN:[{id:"summary"},{id:"completion"},{id:"grades"}],PROPRIETOR:[{id:"students"},{id:"staff"},{id:"classes"}],ACCOUNTANT:[{id:"students"},{id:"classes"}]};
 function normalizeLadybirdDashboardLayouts(input){
