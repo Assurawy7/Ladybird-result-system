@@ -1,7 +1,7 @@
 "use strict";
 const assert = require("assert");
 const { _internals } = require("../netlify/functions/term-archives");
-const { keyBelongsToTerm, termStateSlice, archiveClassSummary, sliceSnapshotForClass, stableStringify, mergeArchivedAcademicState } = _internals;
+const { keyBelongsToClass, keyBelongsToStudent, keyBelongsToTerm, termStateSlice, archiveClassSummary, sliceSnapshotForClass, stableStringify, mergeArchivedAcademicState } = _internals;
 
 const sessionId = "session-a", termId = "term-1";
 const state = {
@@ -63,7 +63,9 @@ const snapshot = {
     subjectProgress: {"class-a::eng::term-1":{percent:100},"class-b::eng::term-1":{percent:50}},
     classSubjectStatus: {"class-a_eng_term-1":"PUBLISHED","class-b_eng_term-1":"PENDING"},
     classApproval: {"class-a_term-1":{status:"APPROVED"}},
-    studentComments: {"stu1_session-a_term-1":{principalComment:"Good"},"stu2_session-a_term-1":{principalComment:"Fair"}},
+    studentComments: {"stu1_session-a_term-1":{principalComment:"Good"},"stu2_session-a_term-1":{principalComment:"Fair"},"stu1::session-a::term-1":{principalComment:"Current format"},"stu10::session-a::term-1":{principalComment:"Other student"}},
+    domainScores: {"stu1::session-a::term-1":{affective:{}},"stu2::session-a::term-1":{affective:{}}},
+    attendance: {"stu1::session-a::term-1":{present:90},"stu2::session-a::term-1":{present:80}},
     domainScores: {"stu1_session-a_term-1":{affective:{}},"stu2_session-a_term-1":{affective:{}}},
     attendance: {"stu1_session-a_term-1":{present:90},"stu2_session-a_term-1":{present:80}}
   },
@@ -73,7 +75,16 @@ const classA = sliceSnapshotForClass(snapshot, "class-a");
 assert.deepStrictEqual(classA.referenceData.students.map(x=>x.id), ["stu1"]);
 assert.deepStrictEqual(classA.academic.scores.map(x=>x.id), ["a1"]);
 assert.deepStrictEqual(Object.keys(classA.academic.studentComments), ["stu1_session-a_term-1"]);
+
+assert.deepStrictEqual(Object.keys(classA.academic.studentComments).sort(), ["stu1_session-a_term-1", "stu1::session-a::term-1"].sort());
+assert.deepStrictEqual(Object.keys(classA.academic.domainScores).sort(), ["stu1::session-a::term-1"]);
+assert.deepStrictEqual(Object.keys(classA.academic.attendance).sort(), ["stu1::session-a::term-1"]);
 assert.strictEqual(classA.relational, undefined);
+assert.strictEqual(keyBelongsToClass("class-a::subject::session-a::term-1", "class-a"), true);
+assert.strictEqual(keyBelongsToClass("class-ab::subject::session-a::term-1", "class-a"), false);
+assert.strictEqual(keyBelongsToStudent("stu1::session-a::term-1", "stu1"), true);
+assert.strictEqual(keyBelongsToStudent("stu10::session-a::term-1", "stu1"), false);
+
 assert.deepStrictEqual(archiveClassSummary(snapshot), [
   {id:"class-a",name:"Class A",students:1},
   {id:"class-b",name:"Class B",students:1}
