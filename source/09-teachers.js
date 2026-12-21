@@ -114,9 +114,9 @@ function renderSubjectAssignments(){
   var rows = state.teacherAssignments.filter(function(a){return selectedSession==="all" || a.sessionId===selectedSession;}).map(function(a){
     var t = byId(state.users, a.teacherId), su = byId(state.subjects, a.subjectId), ca = byId(state.classArms, a.classArmId), term = byId(state.terms, a.termId);
     return '<tr><td>'+escapeHtml(t?t.name:"—")+'</td><td>'+escapeHtml(su?su.name:"—")+'</td><td>'+escapeHtml(ca?ca.name:"—")+'</td><td>'+escapeHtml(term?term.name:"—")+'</td><td>'+escapeHtml(sessionName(a.sessionId)||"Legacy")+'</td>'+
-      '<td><span class="status-badge status-'+(a.active?'active':'inactive')+'">'+(a.active?'Active':'Inactive')+'</span></td>'+
+      '<td>'+(a.coTeaching?'Yes':'No')+'</td><td><span class="status-badge status-'+(a.active?'active':'inactive')+'">'+(a.active?'Active':'Inactive')+'</span></td>'+
       '<td class="actions-cell"><button class="btn btn-sm btn-ghost" onclick="toggleAssignment(\''+a.id+'\',\'subject\')">'+(a.active?'Pause':'Reactivate')+'</button>'+
-      '<button class="btn btn-sm btn-ghost" style="color:#8E2A3B" onclick="removeAssignment(\''+a.id+'\',\'subject\')">Deactivate</button></td></tr>';
+      '<span class="muted small">History retained</span></td></tr>';
   }).join("");
 
   var teacherOptions = teachers.map(function(t){return '<option value="'+t.id+'">'+escapeHtml(t.name)+'</option>';}).join("");
@@ -138,7 +138,7 @@ function renderSubjectAssignments(){
     '<label class="field-label" style="margin-top:12px">Class(es)/Arm(s)</label><div class="check-chip-group">'+classChecks+'</div>'+
     '<label class="field-label" style="margin-top:12px">Term(s)</label><div class="check-chip-group">'+termChecks+'</div><label class="checkbox-row"><input type="checkbox" id="sa-coteach"/> Allow co-teaching where this subject/class already has an assigned teacher</label>'+
     '<button class="btn btn-primary" style="margin-top:14px" onclick="addSubjectAssignment()">Assign</button>'+
-    (rows ? '<div class="table-wrap" style="margin-top:20px"><table class="data-table"><thead><tr><th>Teacher</th><th>Subject</th><th>Class</th><th>Term</th><th>Session</th><th>Status</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>' : '<div class="empty-state"><h3>No assignments yet</h3></div>')+
+    (rows ? '<div class="table-wrap" style="margin-top:20px"><table class="data-table"><thead><tr><th>Teacher</th><th>Subject</th><th>Class</th><th>Term</th><th>Session</th><th>Co-teaching</th><th>Status</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>' : '<div class="empty-state"><h3>No assignments yet</h3></div>')+
   '</div>';
 }
 function addSubjectAssignment(){
@@ -217,7 +217,7 @@ function renderFormAssignments(){
     return '<tr><td>'+escapeHtml(t?t.name:"—")+'</td><td>'+escapeHtml(ca?ca.name:"—")+'</td>'+
       '<td>'+escapeHtml(sessionName(a.sessionId)||"Legacy")+'</td><td><span class="status-badge status-'+(a.active?'active':'inactive')+'">'+(a.active?'Active':'Inactive')+'</span></td>'+
       '<td class="actions-cell"><button class="btn btn-sm btn-ghost" onclick="toggleAssignment(\''+a.id+'\',\'form\')">'+(a.active?'Deactivate':'Activate')+'</button>'+
-      '<button class="btn btn-sm btn-ghost" onclick="removeAssignment(\''+a.id+'\',\'form\')">'+ICONS("trash")+'</button></td></tr>';
+      '<span class="muted small">History retained</span></td></tr>';
   }).join("");
   var teacherOptions = teachers.map(function(t){return '<option value="'+t.id+'">'+escapeHtml(t.name)+'</option>';}).join("");
   var classOptions = state.classArms.filter(function(c){return c.active;}).map(function(c){return '<option value="'+c.id+'">'+escapeHtml(c.name)+'</option>';}).join("");
