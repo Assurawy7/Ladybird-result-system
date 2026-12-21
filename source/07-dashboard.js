@@ -90,11 +90,12 @@ function renderAdminDashboard(){
       });
     });
   });
+  var gradeMax = Math.max.apply(null, Object.values(gradeDist).concat([1]));
   var gradeBars = Object.keys(gradeDist).sort().map(function(g){
-    var max = Math.max.apply(null, Object.values(gradeDist).concat([1]));
-    var pct = Math.round((gradeDist[g]/max)*100);
-    return '<div class="bar-row"><span class="bar-label">'+g+'</span><div class="bar-track"><div class="bar-fill" style="width:'+pct+'%"></div></div><span class="bar-value">'+gradeDist[g]+'</span></div>';
-  }).join("") || '<div class="empty-inline">No scores entered yet this term.</div>';
+    var count = gradeDist[g];
+    var pct = Math.round((count/gradeMax)*100);
+    return '<div class="bar-row" role="listitem"><span class="bar-label" aria-hidden="true">'+escapeHtml(g)+'</span><div class="bar-track" role="progressbar" aria-label="Grade '+escapeHtml(g)+' distribution" aria-valuemin="0" aria-valuemax="'+gradeMax+'" aria-valuenow="'+count+'" aria-valuetext="'+count+' results"><div class="bar-fill" style="width:'+pct+'%"></div></div><span class="bar-value">'+count+'</span></div>';
+  }).join("") || '<div class="empty-inline" role="status">No scores entered yet this term.</div>';
 
   var classArmRows = state.classArms.filter(function(c){return c.active;}).map(function(ca){
     var ov = computeClassOverview(ca.id, sessionId, termId);
@@ -144,7 +145,7 @@ function ensureStaffDashSchedule(){
   fetch("/.netlify/functions/timetable",{credentials:"same-origin"})
     .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load today's timetable.");return j;});})
     .then(function(j){if(requestId===_staffDashScheduleRequestId&&state.currentUser&&state.currentUser.id===uid)_staffDashSchedule=j;})
-    .catch(function(){if(requestId===_staffDashScheduleRequestId&&state.currentUser&&state.currentUser.id===uid)_staffDashSchedule={version:null,slots:[]};})
+    .catch(function(){if(requestId===_staffDashScheduleRequestId&&state.currentUser&&state.currentUser.id===uid)_staffDashSchedule={version:null,slots:[],loadError:true};})
     .finally(function(){if(requestId===_staffDashScheduleRequestId){_staffDashScheduleLoading=false;if(state&&state.view==="dashboard"&&state.currentUser&&state.currentUser.id===uid)renderApp();}});
 }
 function renderStaffWorkspace(){
@@ -164,7 +165,9 @@ function renderStaffWorkspace(){
     '<button class="btn btn-secondary btn-sm" data-action="goto" data-view="reports">My reports</button></div>'+
     '<h4>Today&#39;s timetable</h4>'+
     (today.length?'<div class="table-wrap"><table class="data-table"><thead><tr><th>Time</th><th>Subject</th><th>Class</th><th>Room</th></tr></thead><tbody>'+rows+'</tbody></table></div>':
-      '<p class="muted">'+(_staffDashScheduleLoading?'Loading today&#39;s timetable…':(_staffDashSchedule&&_staffDashSchedule.version?'No periods assigned for today.':'No published timetable yet.'))+'</p>')+
+      (_staffDashScheduleLoading?'<div class="lb-skeleton-list" role="status" aria-label="Loading today&#39;s timetable" aria-busy="true"><span class="lb-skeleton lb-skeleton-line"></span><span class="lb-skeleton lb-skeleton-line"></span><span class="lb-skeleton lb-skeleton-line"></span><span class="sr-only">Loading today&#39;s timetable</span></div>':
+       (_staffDashSchedule&&_staffDashSchedule.loadError?'<div class="lb-inline-error" role="alert">Unable to load today&#39;s timetable. Check your connection and try again later.</div>':
+        '<p class="muted">'+(_staffDashSchedule&&_staffDashSchedule.version?'No periods assigned for today.':'No published timetable yet.')+'</p>')))+
     '</div>';
 }
 
