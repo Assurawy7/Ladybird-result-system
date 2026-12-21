@@ -52,12 +52,12 @@ function publishTimetableDraft(id){
    class, subject, teacher assignment and clash before storing the draft. */
 function renderTimetableManager(){
   setTimeout(function(){var root=document.getElementById("tt-editor-rows");if(root&&!root.children.length)addTimetableEditorRow();},0);
-  return '<div class="card"><div class="card-header"><h3 id="tt-editor-heading">Create timetable draft</h3><span class="muted">Drafts are private until published</span></div>'+
+  return '<div class="tt-manager-stack"><div class="card"><div class="card-header"><h3 id="tt-editor-heading">Create timetable draft</h3><span class="muted">Drafts are private until published</span></div>'+
     '<label>Timetable title<input id="tt-title" class="form-control" maxlength="100" value="School timetable"></label>'+
     '<div id="tt-editor-rows"></div>'+
     '<div class="form-actions"><button class="btn btn-secondary" onclick="addTimetableEditorRow()">Add period</button> <button class="btn btn-primary" onclick="saveTimetableDraft()">Save draft</button></div></div>'+
     '<div class="card"><div class="card-header"><h3>Timetable drafts</h3><button class="btn btn-ghost btn-sm" onclick="loadTimetableDrafts()">Refresh drafts</button></div><div id="tt-drafts"><p class="muted">Load drafts to manage timetable versions.</p></div></div>'+
-    '<div class="card"><div class="card-header"><h3>Previous timetable versions</h3><button class="btn btn-ghost btn-sm" onclick="loadTimetableVersions()">Load versions</button></div><div id="tt-versions"><p class="muted">Published versions stay unchanged. Restoring one copies it into a new draft for you to review and publish.</p></div></div>'+
+    '<div class="card"><div class="card-header"><h3>Previous timetable versions</h3><button class="btn btn-ghost btn-sm" onclick="loadTimetableVersions()">Load versions</button></div><div id="tt-versions"><p class="muted">Published versions stay unchanged. Restoring one copies it into a new draft for you to review and publish.</p></div></div></div>'+
     '<script>/* rows are initialized after the page render */</script>';
 }
 function timetableOptions(items, label){
@@ -90,6 +90,8 @@ function ttPointerEnd(){
 var _ttPointerDragBound=false;
 function addTimetableEditorRow(initial){
   var root=document.getElementById("tt-editor-rows");if(!root)return;
+  var nextPeriod=1;
+  Array.prototype.forEach.call(root.querySelectorAll('[data-tt="period"]'),function(field){var n=Number(field.value);if(Number.isFinite(n)&&n>=nextPeriod)nextPeriod=n+1;});
   var row=document.createElement("div");row.className="tt-editor-row card";row.draggable=true;row.setAttribute("aria-label","Timetable period. Drag the handle to reorder or move between day and class slots.");
   row.addEventListener("dragstart",function(e){_ttDragRow=row;row.classList.add("tt-dragging");if(e.dataTransfer){e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain","timetable-period");}});
   row.addEventListener("dragend",function(){row.classList.remove("tt-dragging");_ttDragRow=null;});
@@ -97,13 +99,14 @@ function addTimetableEditorRow(initial){
   row.addEventListener("drop",function(e){if(!_ttDragRow||_ttDragRow===row)return;e.preventDefault();ttMoveDraggedRow(row,e.clientY);});
   row.innerHTML='<div class="tt-drag-handle" title="Drag to reorder" aria-hidden="true">⠿ Drag to reorder</div><div class="form-grid">'+
     '<label>Day<select data-tt="day"><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="7">Sunday</option></select></label>'+
-    '<label>Period<input data-tt="period" type="number" min="1" max="20" value="1"></label>'+
-    '<label>Start<input data-tt="start" type="time" value="08:00"></label>'+
-    '<label>End<input data-tt="end" type="time" value="08:40"></label>'+
-    '<label>Class<select data-tt="class"><option value="">Select class</option>'+timetableOptions(state.classArms)+'</select></label>'+
-    '<label>Subject<select data-tt="subject"><option value="">Select subject</option>'+timetableOptions(state.subjects)+'</select></label>'+
-    '<label>Teacher<select data-tt="teacher"><option value="">Select teacher</option>'+timetableOptions((state.users||[]).filter(function(u){return u.active&&u.role==="TEACHER";}))+'</select></label>'+
-    '<label>Room<input data-tt="room" maxlength="40" placeholder="Optional"></label></div>'+
+    '<label>Period<input data-tt="period" type="number" min="1" max="20" value="'+(initial?escapeHtml(initial.periodNo):nextPeriod)+'"></label>'+
+    '<label>Start <span class="tt-required" aria-hidden="true">*</span><input data-tt="start" type="time" value="08:00"></label>'+
+    '<label>End <span class="tt-required" aria-hidden="true">*</span><input data-tt="end" type="time" value="08:40"></label>'+
+    '<label>Class <span class="tt-required" aria-hidden="true">*</span><select data-tt="class" required><option value="">Select class</option>'+timetableOptions(state.classArms)+'</select></label>'+
+    '<label>Subject <span class="tt-required" aria-hidden="true">*</span><select data-tt="subject" required><option value="">Select subject</option>'+timetableOptions(state.subjects)+'</select></label>'+
+    '<label>Teacher <span class="tt-required" aria-hidden="true">*</span><select data-tt="teacher" required><option value="">Select teacher</option>'+timetableOptions((state.users||[]).filter(function(u){return u.active&&u.role==="TEACHER";}))+'</select></label>'+
+    '<label>Room <span class="muted">(Optional)</span><input data-tt="room" maxlength="40" placeholder="Optional"></label></div>'+
+    '<div class="tt-row-error" role="alert" aria-live="polite"></div>'+
     '<button type="button" class="btn btn-ghost btn-sm" onclick="this.parentNode.remove()">Remove period</button>';
   var handle=row.querySelector(".tt-drag-handle");
   if(handle){
@@ -136,9 +139,35 @@ function editTimetableDraft(id){
 function saveTimetableDraft(){
   var root=document.getElementById("tt-editor-rows"), rows=root?Array.prototype.slice.call(root.querySelectorAll(".tt-editor-row")):[];
   if(!rows.length){toast("Add at least one timetable period.","warn");return;}
-  var slots=rows.map(function(row){function val(k){var x=row.querySelector('[data-tt="'+k+'"]');return x?x.value:"";}
-    return {dayOfWeek:Number(val("day")),periodNo:Number(val("period")),startsAt:val("start"),endsAt:val("end"),classArmId:val("class"),subjectId:val("subject"),teacherId:val("teacher"),room:val("room")};
+  var slots=[], invalid=false;
+  rows.forEach(function(row,index){
+    function val(k){var x=row.querySelector('[data-tt="'+k+'"]');return x?x.value:"";}
+    var slot={dayOfWeek:Number(val("day")),periodNo:Number(val("period")),startsAt:val("start"),endsAt:val("end"),classArmId:val("class"),subjectId:val("subject"),teacherId:val("teacher"),room:val("room")};
+    var errors=[];
+    if(!slot.classArmId)errors.push("Select a class.");
+    if(!slot.subjectId)errors.push("Select a subject.");
+    if(!slot.teacherId)errors.push("Select a teacher.");
+    if(!slot.startsAt||!slot.endsAt)errors.push("Enter both start and end times.");
+    else if(slot.endsAt<=slot.startsAt)errors.push("End time must be later than start time.");
+    var errorBox=row.querySelector(".tt-row-error");
+    if(errorBox){errorBox.textContent=errors.join(" ");errorBox.style.display=errors.length?"block":"none";}
+    row.classList.toggle("tt-row-invalid",errors.length>0);
+    if(errors.length)invalid=true;
+    slots.push(slot);
   });
+  for(var i=0;i<slots.length;i++){
+    for(var j=i+1;j<slots.length;j++){
+      var a=slots[i],b=slots[j];
+      if(a.dayOfWeek!==b.dayOfWeek||!(a.startsAt<b.endsAt&&b.startsAt<a.endsAt))continue;
+      var clash=a.classArmId&&a.classArmId===b.classArmId?"the same class":a.teacherId&&a.teacherId===b.teacherId?"the same teacher":null;
+      if(clash){
+        invalid=true;
+        [i,j].forEach(function(index){var box=rows[index].querySelector(".tt-row-error");var msg="This time overlaps another period for "+clash+" on the same day.";if(box){box.textContent+=(box.textContent?" ":"")+msg;box.style.display="block";}rows[index].classList.add("tt-row-invalid");});
+      }
+    }
+  }
+  if(invalid){var first=root.querySelector(".tt-row-invalid");if(first)first.scrollIntoView({behavior:"smooth",block:"center"});toast("Please correct the highlighted timetable periods before saving.","warn");return;}
+
   fetch("/.netlify/functions/timetable",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"save-draft",versionId:_ttEditingId||undefined,title:(document.getElementById("tt-title")||{}).value||"School timetable",slots:slots})})
   .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not save timetable draft.");return j;});})
   .then(function(j){toast("Draft saved with "+j.slots+" periods.");_ttEditingId=null;root.innerHTML="";addTimetableEditorRow();var heading=document.getElementById("tt-editor-heading");if(heading)heading.textContent="Create timetable draft";loadTimetableDrafts();})
