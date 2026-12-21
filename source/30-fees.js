@@ -98,9 +98,13 @@ function feesSyncCtx(){
 function feesEnsure(key, loader){
   if (FEES[key] !== null || FEES.loading[key]) return;
   FEES.loading[key] = true;
-  loader().then(function(res){
-    FEES.loading[key] = false;
+  Promise.resolve().then(loader).then(function(res){
     FEES[key] = res && res.ok ? res : { error: (res && res.error) || "Could not load.", code: res && res.code };
+  }).catch(function(err){
+    console.warn("Fees data request failed:", key, err);
+    FEES[key] = { error:"We could not load this fees information. Check your connection and try again." };
+  }).finally(function(){
+    FEES.loading[key] = false;
     feesRefresh();
   });
 }
@@ -164,7 +168,7 @@ function feesSwitchTab(tab){ FEES.tab = tab; renderApp(); }
 function renderFeesOverview(){
   feesLoadSummary(); feesLoadDebtors(); feesLoadPending();
   var s = FEES.summary, html = "";
-  if (!s) return '<div class="empty-state"><p>Loading&hellip;</p></div>';
+  if (!s) return '<div class="card fees-loading-card" role="status" aria-busy="true"><div class="card-header"><h3>Loading fees overview</h3></div><div class="lb-skeleton-list"><span class="lb-skeleton lb-skeleton-line"></span><span class="lb-skeleton lb-skeleton-line"></span><span class="lb-skeleton lb-skeleton-line"></span></div><span class="sr-only">Loading fees overview</span></div>';
   if (s.error) return feesErrorBox(s);
   html += '<div class="stat-grid">'+
     statCard("Total billed", feesFmt(s.billedKobo), "info") +
