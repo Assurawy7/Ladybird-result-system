@@ -1689,3 +1689,136 @@ button.btn-primary{
   .tab-bar>.tab-btn,.tab-bar-wrap>.tab-btn{flex:0 0 auto;white-space:nowrap}
   .brand-text .brand-subtitle{white-space:normal;overflow-wrap:anywhere}
 }
+
+
+/* ==========================================================================
+   LADYBIRD VISUAL POLISH — balanced colour, layered surfaces and welcome hero
+   Screen UI only. Report-card layouts and print output remain untouched.
+   ========================================================================== */
+:root{
+  --bg:#EAF0F8;
+  --surface:#F4F7FC;
+  --surface-2:#EDF3FA;
+  --surface-3:#E3ECF7;
+  --stat-card:#EAF1FB;
+  --line:#D9E3F0;
+  --line-strong:#C7D5E7;
+  --text:#14243A;
+  --text-soft:#354B66;
+  --text-muted:#60738B;
+  --ring:0 0 0 3px rgba(47,99,221,.13);
+}
+body{
+  background:
+    radial-gradient(920px 520px at 100% -8%,rgba(47,99,221,.13),transparent 64%),
+    radial-gradient(760px 480px at -8% 100%,rgba(201,162,75,.10),transparent 62%),
+    linear-gradient(145deg,#EAF0F8 0%,#F1F5FB 48%,#E8EFF8 100%);
+}
+.topbar{
+  background:rgba(237,243,251,.91);
+  border-bottom-color:rgba(18,51,97,.12);
+  box-shadow:0 1px 0 rgba(255,255,255,.72) inset,0 10px 28px -22px rgba(8,26,51,.42);
+}
+.dashboard-period-panel{
+  background:linear-gradient(135deg,#F2F6FC 0%,#E5EDF8 100%);
+  border-color:#D1DDEC;
+  box-shadow:0 8px 22px -16px rgba(8,26,51,.32),0 1px 0 rgba(255,255,255,.8) inset;
+}
+.card{
+  background:linear-gradient(145deg,#F8FAFE 0%,#EDF3FA 100%);
+  border-color:#D9E3F0;
+  box-shadow:0 1px 0 rgba(255,255,255,.88) inset,0 8px 22px -17px rgba(8,26,51,.38),0 3px 9px rgba(8,26,51,.035);
+}
+.card:hover{
+  border-color:#C9D7E8;
+  box-shadow:0 1px 0 rgba(255,255,255,.9) inset,0 12px 26px -18px rgba(8,26,51,.34),0 5px 12px rgba(8,26,51,.045);
+}
+.card-header{border-bottom-color:#DCE5F0;}
+.stat-card{
+  background:linear-gradient(145deg,#F1F6FD 0%,#E3ECF8 100%);
+  border-color:rgba(255,255,255,.82);
+  box-shadow:0 1px 0 rgba(255,255,255,.9) inset,0 8px 20px -15px rgba(8,26,51,.4),0 3px 8px rgba(8,26,51,.04);
+}
+.stat-grid .stat-card:nth-child(4n+2){background:linear-gradient(145deg,#F4F7F2 0%,#E6F0E9 100%);--accent-a:#247456;--accent-b:#8BC6A8;--slab-a:#247456;--slab-b:#8BC6A8;}
+.stat-grid .stat-card:nth-child(4n+3){background:linear-gradient(145deg,#FBF6EA 0%,#F4EBD7 100%);--accent-a:#A77A2E;--accent-b:#E6C77F;--slab-a:#A77A2E;--slab-b:#E6C77F;}
+.stat-grid .stat-card:nth-child(4n){background:linear-gradient(145deg,#F2F0FA 0%,#E8E5F5 100%);--accent-a:#6556A4;--accent-b:#A99ED8;--slab-a:#6556A4;--slab-b:#A99ED8;}
+.stat-value{color:#17385F;}
+.table-wrap{
+  background:#EEF3FA;
+  border-color:#D4DFEC;
+  box-shadow:0 4px 14px -12px rgba(8,26,51,.35);
+}
+.data-table th,.data-table thead th{
+  background:linear-gradient(180deg,#E6EDF7 0%,#DCE6F2 100%);
+  color:#294765;
+  border-bottom-color:#CFDCEB;
+}
+.data-table td{background:#F6F8FC;}
+.data-table tbody tr:nth-child(even) td{background:#EAF0F8;}
+.data-table tbody tr:hover td{background:#DFEAF8;}
+th.sticky-col{background:linear-gradient(180deg,#E6EDF7 0%,#DCE6F2 100%);}
+.field-input,
+:where(select,textarea,input[type=text],input[type=number],input[type=date],input[type=search],input[type=email],input[type=password],input[type=tel],input[type=time],input[type=url],input[type=datetime-local]),
+.pill-select,.score-input{
+  background-color:#F4F7FC;
+  border-color:#C9D7E8;
+}
+.field-input:focus-visible,
+:where(select,textarea,input[type=text],input[type=number],input[type=date],input[type=search],input[type=email],input[type=password],input[type=tel],input[type=time],input[type=url],input[type=datetime-local]):focus-visible{
+  outline:2px solid rgba(47,99,221,.72);
+  outline-offset:2px;
+  border-color:#5B86EA;
+  box-shadow:0 0 0 3px rgba(47,99,221,.12);
+}
+.filter-bar select,.filter-bar input{background-color:#F4F7FC;}
+.modal-card{
+  background:linear-gradient(145deg,#F7FAFE 0%,#EAF1F9 100%);
+  border-color:#D4DFEC;
+}
+.modal-header{background:rgba(237,243,251,.94);}
+.modal-footer{background:rgba(231,238,248,.94);border-top-color:#D4DFEC;}
+.ai-row{background:linear-gradient(145deg,#F4F8FD 0%,#E9F0F8 100%);}
+.att-row{background:linear-gradient(145deg,#F4F8FD,#E8EFF8);border-color:#D3DFED;}
+.att-btn{background:#EDF3FA;border-color:#C9D7E8;}
+.att-foot{background:rgba(235,242,250,.96);border-top-color:#CFDCEB;}
+.tab-btn{background:linear-gradient(180deg,#F4F7FC,#E7EEF8);}
+.check-chip{background:linear-gradient(145deg,#F4F8FD,#E8EFF8);}
+
+/* The welcome panel is the dashboard's visual anchor, not another white card. */
+.dashboard-welcome.card{
+  position:relative;
+  isolation:isolate;
+  color:#F7FAFF;
+  border:1px solid rgba(255,255,255,.15);
+  background:
+    radial-gradient(420px 210px at 92% 0%,rgba(80,133,226,.34),transparent 68%),
+    radial-gradient(300px 180px at 4% 110%,rgba(213,176,92,.18),transparent 70%),
+    linear-gradient(118deg,#071A33 0%,#10345D 58%,#174777 100%);
+  box-shadow:0 14px 30px -20px rgba(4,18,38,.7),0 1px 0 rgba(255,255,255,.10) inset;
+}
+.dashboard-welcome.card::after{
+  content:"";
+  position:absolute;
+  z-index:-1;
+  width:190px;height:190px;
+  right:12%;top:-118px;
+  border:1px solid rgba(255,255,255,.10);
+  border-radius:50%;
+  box-shadow:0 0 0 22px rgba(255,255,255,.025),0 0 0 46px rgba(255,255,255,.02);
+  pointer-events:none;
+}
+.dashboard-welcome-eyebrow{color:#E7C77F;}
+.dashboard-welcome h2{color:#FFFFFF;}
+.dashboard-welcome-copy p{color:rgba(235,242,252,.84);}
+.dashboard-welcome-meta{color:rgba(228,237,249,.78);}
+.dashboard-role-pill{
+  color:#172A43;
+  background:linear-gradient(135deg,#F2DDA6,#D5B05C);
+  box-shadow:0 3px 10px rgba(0,0,0,.12);
+}
+.dashboard-welcome-username{color:#DCE8F8;}
+.dashboard-welcome time{color:rgba(228,237,249,.82);}
+@media(max-width:600px){
+  .dashboard-welcome.card{padding:18px;}
+  .dashboard-welcome.card::after{right:-30px;top:-130px;}
+}
