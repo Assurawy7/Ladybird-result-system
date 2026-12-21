@@ -129,7 +129,7 @@ applyBranding();
 // service-worker.js's bytes, which is what makes browsers notice there's
 // an update to install (browsers only re-check a service worker file when
 // its own bytes change - see docs/migration.md).
-const CACHE_BUSTED_ASSETS = ["app.js", "styles.css", "index.html", "manifest.json", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png"];
+const CACHE_BUSTED_ASSETS = ["app.js", "styles.css", "index.html", "manifest.json", "service-worker.template.js", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png"];
 
 function buildVersionHash() {
   const hash = crypto.createHash("sha256");
