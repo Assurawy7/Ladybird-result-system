@@ -11,6 +11,7 @@ function renderLadybirdWelcome(user){
   var now=new Date(),hour=now.getHours();
   var greeting=hour<12?"Good morning":hour<17?"Good afternoon":"Good evening";
   var name=String(user.name||user.username||"there").trim().split(/\s+/)[0]||"there";
+  var username=String(user.username||"").trim();
   var role=ROLE_LABELS[user.role]||String(user.role||"User").replace(/_/g," ");
   var wishes={
     ADMIN:"Wishing you a focused day and successful school operations.",
@@ -24,7 +25,7 @@ function renderLadybirdWelcome(user){
   return '<section class="dashboard-welcome card" aria-label="Personal welcome">'+
     '<div class="dashboard-welcome-copy"><span class="dashboard-welcome-eyebrow">'+escapeHtml(greeting)+'</span>'+
     '<h2>Welcome, '+escapeHtml(name)+'!</h2><p>'+escapeHtml(wishes[user.role]||"Wishing you a positive and productive day.")+'</p></div>'+
-    '<div class="dashboard-welcome-meta"><span class="dashboard-role-pill">'+escapeHtml(role)+'</span><time>'+escapeHtml(date)+'</time></div></section>';
+    '<div class="dashboard-welcome-meta"><span class="dashboard-role-pill">'+escapeHtml(role)+'</span>'+(username?'<span class="dashboard-welcome-username">@'+escapeHtml(username)+'</span>':'')+'<time>'+escapeHtml(date)+'</time></div></section>';
 }
 
 function renderDashboard(){
