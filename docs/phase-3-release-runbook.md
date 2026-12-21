@@ -70,10 +70,21 @@ database restore drill has already succeeded.
 
 ## Deferred release gate — database migrations
 
-The relevant Phase 3 schema files include migrations 0008–0011:
-operation idempotency, timetable versions/slots, staff communications, and
-design version history. Other later migrations may also be pending depending
-on the target database's recorded migration state.
+The repository currently contains migrations 0001–0015. The later additive
+schema changes include:
+
+- 0008: offline operation idempotency.
+- 0009: timetable versions and slots.
+- 0010: staff communications and delivery records.
+- 0011: Design Studio version history.
+- 0012: parent SMS consent and delivery history.
+- 0013: staff password-reset codes.
+- 0014: account registration requests.
+- 0015: audited term-archive restore history.
+
+Do not assume any of these have been applied to a particular school. The
+recorded migration state of each school's own database must be inspected
+individually before planning the consolidated batch.
 
 **Do not run migrations against production as part of this development work.**
 Complete all planned code slices first, obtain an independently verified
