@@ -4,6 +4,66 @@
    DOM (no full re-render) so fast keyboard/tab entry never loses focus.
    ========================================================================== */
 
+/* Immediate, user/school-scoped browser draft for score edits. This closes
+   the short gap before the debounced IndexedDB/server save is queued. The
+   server remains authoritative: only a draft newer than its score record is
+   restored, and stale/equal drafts are discarded. */
+function scoreDraftStorageKey(){
+  var user = state && state.currentUser, school = state && state.school || {};
+  if (!user || !user.id || typeof localStorage === "undefined") return null;
+  return "ladybird:score-drafts:" + encodeURIComponent(String(school.id || school.schoolId || school.slug || "default")) +
+    ":" + encodeURIComponent(String(user.id));
+}
+
+function persistScoreDraft(rec){
+  var storageKey = scoreDraftStorageKey();
+  if (!storageKey || !rec) return false;
+  var key = [rec.sessionId,rec.termId,rec.classArmId,rec.subjectId,rec.studentId].join("::");
+  try {
+    var drafts = JSON.parse(localStorage.getItem(storageKey) || "{}");
+    drafts[key] = {
+      sessionId:rec.sessionId,termId:rec.termId,classArmId:rec.classArmId,
+      subjectId:rec.subjectId,studentId:rec.studentId,
+      components:Object.assign({},rec.components || {}),
+      attendanceState:rec.attendanceState || null,
+      updatedAt:Number(rec.updatedAt) || Date.now()
+    };
+    localStorage.setItem(storageKey,JSON.stringify(drafts));
+    return true;
+  } catch (e) {
+    console.warn("Could not persist the immediate score draft on this device.",e);
+    return false;
+  }
+}
+
+function restoreScoreDrafts(subjectId,classArmId,sessionId,termId){
+  var storageKey = scoreDraftStorageKey();
+  if (!storageKey) return 0;
+  var restored = 0, changed = false, drafts;
+  try { drafts = JSON.parse(localStorage.getItem(storageKey) || "{}"); }
+  catch (e) { return 0; }
+  Object.keys(drafts || {}).forEach(function(key){
+    var draft = drafts[key];
+    if (!draft || !draft.studentId) { delete drafts[key]; changed=true; return; }
+    if (draft.sessionId!==sessionId || draft.termId!==termId || draft.classArmId!==classArmId || draft.subjectId!==subjectId) return;
+    var rec = getScoreRecord(draft.studentId,subjectId,classArmId,sessionId,termId);
+    if (!rec) rec = ensureScoreRecord(draft.studentId,subjectId,classArmId,sessionId,termId);
+    if (Number(draft.updatedAt)>Number(rec.updatedAt||0)){
+      rec.components = Object.assign({},draft.components||{});
+      rec.attendanceState = draft.attendanceState || null;
+      rec.updatedAt = Number(draft.updatedAt);
+      restored++;
+    } else {
+      delete drafts[key];
+      changed=true;
+    }
+  });
+  if (changed) {
+    try { localStorage.setItem(storageKey,JSON.stringify(drafts)); } catch (e) {}
+  }
+  return restored;
+}
+
 function renderScoreEntryView(){
   var user = state.currentUser;
   var sessionId = state.currentSessionId, termId = state.currentTermId;
@@ -39,6 +99,11 @@ function renderScoreEntryView(){
   var scheme = getAssessmentScheme(subject, classArm);
   var grading = getGradingScheme(subject, classArm);
   var students = studentsForSubject(subject, classArmId, termId).sort(function(a,b){return a.name.localeCompare(b.name);});
+  var recoveredDrafts = restoreScoreDrafts(subjectId,classArmId,sessionId,termId);
+  if (recoveredDrafts){
+    setSaveIndicator("Recovered "+recoveredDrafts+" unsaved score draft(s) — saving…");
+    scheduleSave();
+  }
   var statusKey = [classArmId, subjectId, sessionId, termId].join("::");
   var currentStatus = state.classSubjectStatus[statusKey] || "PENDING";
   var locked = ["PUBLISHED","LOCKED"].indexOf(currentStatus) > -1;
@@ -154,6 +219,7 @@ function handleScoreInput(input, subjectId, classArmId){
     rec.components[componentId] = num;
   }
   rec.updatedAt = Date.now();
+  persistScoreDraft(rec);
   var indicator = el("save-indicator");
   if (indicator) indicator.textContent = "Saving…";
   refreshScoreRow(studentId, subjectId, classArmId);
@@ -167,6 +233,8 @@ function handleAttendanceState(select, subjectId, classArmId){
   var studentId = select.dataset.student;
   var rec = ensureScoreRecord(studentId, subjectId, classArmId, state.currentSessionId, state.currentTermId);
   rec.attendanceState = select.value || null;
+  rec.updatedAt = Date.now();
+  persistScoreDraft(rec);
   scheduleSave(); renderApp();
 }
 
