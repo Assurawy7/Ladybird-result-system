@@ -4,7 +4,7 @@ const store={};
 const state={currentUser:{id:"teacher-1"},school:{id:"school-a"},currentSessionId:"session-a",currentTermId:"term-1",students:[{id:"stu-1",classArmId:"jss1"}],scores:[
  {id:"r1",studentId:"stu-1",subjectId:"math",classArmId:"jss1",sessionId:"session-a",termId:"term-1",components:{ca:5},updatedAt:100}
 ]};
-const ctx={state,console,encodeURIComponent,localStorage:{
+const ctx={state,console,encodeURIComponent,byId:(items,id)=>(items||[]).find(x=>x.id===id)||null,localStorage:{
  getItem:k=>Object.prototype.hasOwnProperty.call(store,k)?store[k]:null,
  setItem:(k,v)=>{store[k]=v;}
 },getScoreRecord:(sid,su,ca,se,te)=>state.scores.find(r=>r.studentId===sid&&r.subjectId===su&&r.classArmId===ca&&r.sessionId===se&&r.termId===te)||null,
