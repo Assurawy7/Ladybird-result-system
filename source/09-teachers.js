@@ -140,7 +140,7 @@ function copyPreviousTermAssignments(){
   var created=0,skipped=0,conflicts=0,invalid=0;
   source.forEach(function(a){
     var teacher=byId(state.users,a.teacherId),su=byId(state.subjects,a.subjectId),ca=byId(state.classArms,a.classArmId);
-    if(!teacher || teacher.role!=="TEACHER" || teacher.active===false || !su || su.active===false || !ca || ca.active===false || (su.sectionIds||[]).indexOf(ca.sectionId)<0 || (ca.departmentId && su.departmentIds && su.departmentIds.length && su.departmentIds.indexOf(ca.departmentId)<0)){invalid++;return;}
+    if(!teacher || teacher.role!=="TEACHER" || teacher.active===false || !su || su.active===false || !ca || ca.active===false || (su.sectionIds||[]).indexOf(ca.sectionId)<0){invalid++;return;}
     var existing=state.teacherAssignments.filter(function(x){return x.sessionId===targetSession && x.termId===targetTerm && x.subjectId===a.subjectId && x.classArmId===a.classArmId;});
     if(existing.some(function(x){return x.teacherId===a.teacherId;})){skipped++;return;}
     var activeExisting=existing.filter(function(x){return x.active!==false;});
@@ -208,7 +208,7 @@ function addSubjectAssignment(){
       if(!ca || !ca.active){ invalid.push("Inactive or missing class"); return; }
       if(ca.departmentId){var dept=byId(state.departments,ca.departmentId);if(!dept || dept.sectionId!==ca.sectionId) invalid.push(ca.name+" has a department outside its section");}
       if(su && (su.sectionIds||[]).indexOf(ca.sectionId)<0) invalid.push((su.name||"Subject")+" does not apply to "+ca.name);
-      if(su && ca.departmentId && su.departmentIds && su.departmentIds.length && su.departmentIds.indexOf(ca.departmentId)<0) invalid.push((su.name||"Subject")+" does not apply to "+ca.name+"'s department");
+      // Department-specific subjects are assigned to the class as a whole; student department membership filters visibility within mixed classes.
     });
   });
   termIds.forEach(function(termId){
