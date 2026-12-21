@@ -30,6 +30,20 @@ function crossSite(event) {
   try { return new URL(h.origin).host !== String(h.host || "").toLowerCase(); }
   catch (_) { return true; }
 }
+function keyBelongsToTerm(key, value, termId, sessionId) {
+  const text = String(key || "");
+  // Current records use "::" segments. Older saved records used a
+  // underscore-delimited suffix. Match a complete term token, never a
+  // substring (term-1 must not match term-10).
+  const segments = text.split("::");
+  const keyMatch = segments.indexOf(String(termId)) > -1 ||
+    text.endsWith("_" + String(termId));
+  if (keyMatch) return true;
+  return !!(value && typeof value === "object" &&
+    value.termId === termId &&
+    (!value.sessionId || value.sessionId === sessionId));
+}
+
 function termStateSlice(state, sessionId, termId) {
   const result = {};
   ["scores", "teacherAssignments"].forEach((key) => {
@@ -42,8 +56,7 @@ function termStateSlice(state, sessionId, termId) {
     result[key] = {};
     Object.keys(source).forEach((k) => {
       const value = source[k];
-      if (k.includes(termId) || (value && value.termId === termId &&
-          (!value.sessionId || value.sessionId === sessionId))) result[key][k] = value;
+      if (keyBelongsToTerm(k, value, termId, sessionId)) result[key][k] = value;
     });
   });
   return result;
@@ -324,7 +337,9 @@ exports.handler = async (event) => {
       });
       ["subjectProgress", "classSubjectStatus", "classApproval", "studentComments", "domainScores", "attendance"].forEach((key) => {
         const map = active[key] && typeof active[key] === "object" ? active[key] : {};
-        Object.keys(map).forEach((k) => { if (k.includes(term.id)) delete map[k]; });
+        Object.keys(map).forEach((k) => {
+          if (keyBelongsToTerm(k, map[k], term.id, session.id)) delete map[k];
+        });
         active[key] = map;
       });
       const nextRevision = Number(locked.rows[0].revision) + 1;
