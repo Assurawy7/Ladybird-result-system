@@ -1,7 +1,7 @@
 "use strict";
 
 const { query } = require("./_db");
-const { getAuthedUser } = require("./_auth");
+const { getAuthedUser, getUserIdForToken, parseCookies, SESSION_COOKIE } = require("./_auth");
 const { stateForClient } = require("./_scope");
 const { respond } = require("./_http");
 const stateCache = require("./_cache");
@@ -23,6 +23,24 @@ exports.handler = async (event) => {
     if (!revRes.rows[0]) return json(500, { ok: false, error: "School state is unavailable." });
     const revision = Number(revRes.rows[0].revision);
     if (since > revision) return json(200, { ok: true, mode: "snapshot-required", reason: "future-cursor", revision });
+
+    // Match state-get's low-transfer unchanged path: authenticate the active
+    // session with a narrow JSONB lookup and do not load the large school
+    // document merely to answer "nothing changed".
+    if (since === revision) {
+      const token = parseCookies(event.headers || {})[SESSION_COOKIE];
+      const userId = token ? await getUserIdForToken(token) : null;
+      if (userId) {
+        const active = await query(
+          "SELECT 1 FROM school_state, jsonb_array_elements(COALESCE(school_state.state->'users', '[]'::jsonb)) AS u(usr) " +
+          "WHERE school_state.id=1 AND u.usr->>'id'=$1 AND (u.usr->>'active')::boolean IS TRUE LIMIT 1",
+          [userId]
+        );
+        if (active.rows.length) return json(200, { ok: true, mode: "unchanged", revision });
+      }
+      // Invalid/expired sessions fall through to the full auth path so the
+      // client receives 401 rather than a misleading unchanged response.
+    }
 
     let state = stateCache.getState(revision, revRes.rows[0].updated_at);
     if (!state) {
