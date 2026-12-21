@@ -28,8 +28,8 @@ run('state.currentUser = {id:"x", name:"Ola Test", role:"PROPRIETOR", active:tru
 t("R7 only the Proprietor sees the teaching-staff count", /Teaching staff/.test(run("renderDashboard()")) && (run('state.currentUser.role="ACCOUNTANT"'), !/Teaching staff/.test(run("renderDashboard()"))));
 run('state.currentUser = state.users.filter(function(u){return u.role==="SUPER_ADMIN"})[0]');
 const dash = run("renderDashboard()");
-t("R8 the existing Super Admin dashboard still renders", dash.length > 500 && /Welcome back/.test(dash));
-t("R9 an existing TEACHER dashboard still renders", (() => { run('state.currentUser = state.users.filter(function(u){return u.role==="TEACHER"})[0]'); return /Welcome back/.test(run("renderDashboard()")); })());
+t("R8 the existing Super Admin dashboard still renders", dash.length > 500 && /Welcome,/.test(dash) && /Personal welcome/.test(dash));
+t("R9 an existing TEACHER dashboard still renders", (() => { run('state.currentUser = state.users.filter(function(u){return u.role==="TEACHER"})[0]'); const html = run("renderDashboard()"); return /Welcome,/.test(html) && /Personal welcome/.test(html); })());
 run('state.currentUser = state.users.filter(function(u){return u.role==="SUPER_ADMIN"})[0]');
 const settings = run("renderUsersSettings()");
 t("R10 admins can create Proprietor and Accountant accounts; Academic Supervisor option kept", /value="PROPRIETOR"/.test(settings) && /value="ACCOUNTANT"/.test(settings) && /value="ACADEMIC_SUPERVISOR"/.test(settings));
