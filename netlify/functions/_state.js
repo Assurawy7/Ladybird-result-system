@@ -135,14 +135,10 @@ function mergeAppendOnly(serverArr, payloadArr) {
 function validateSubjectChanges(serverState, finalState) {
   const oldSubjects = new Map((serverState.subjects || []).map((su) => [su.id, su]));
   const changed = (finalState.subjects || []).filter((su) => !oldSubjects.has(su.id) || jstr(oldSubjects.get(su.id)) !== jstr(su));
-  const codes = new Map();
-  (finalState.subjects || []).forEach((su) => {
-    const code = String(su.code || "").trim().toUpperCase();
-    if (!code) return;
-    if (codes.has(code) && codes.get(code) !== su.id) throw Object.assign(new Error("Subject code "+code+" is already in use."), { status: 422 });
-    codes.set(code, su.id);
-  });
   for (const su of changed) {
+    const code = String(su.code || "").trim().toUpperCase();
+    if (!code) throw Object.assign(new Error("Subject code is required."), { status: 422 });
+    if ((finalState.subjects || []).some((other) => other.id !== su.id && String(other.code || "").trim().toUpperCase() === code)) throw Object.assign(new Error("Subject code "+code+" is already in use."), { status: 422 });
     const passMark = Number(su.passMark);
     if (!Number.isFinite(passMark) || passMark < 0 || passMark > 100) throw Object.assign(new Error("Subject pass mark must be between 0 and 100."), { status: 422 });
     if (!Array.isArray(su.sectionIds) || !su.sectionIds.length) throw Object.assign(new Error("Every subject must have at least one applicable section."), { status: 422 });
