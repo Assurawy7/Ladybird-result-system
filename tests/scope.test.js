@@ -187,6 +187,21 @@ for (const roleId of ["pr", "su"]) {
   t("D1-39 server blocks conflicting teachers unless both explicitly allow co-teaching",(()=>{try{S.validateAssignmentChanges(base,noCo);return false;}catch(e){return e.status===422;}})());
 }
 
+// Subject configuration is checked before an administrator's state is persisted.
+{
+  const base=world();
+  base.sections=[{id:"sec"}]; base.departments=[{id:"science",sectionId:"sec",active:true}];
+  base.classArms=[{id:"cA",sectionId:"sec",departmentId:"science",active:true}];
+  base.subjects=[{id:"eng",code:"ENG",sectionIds:["sec"],departmentIds:["science"],passMark:40,active:true}];
+  base.teacherAssignments=[];
+  const duplicate=clone(base); duplicate.subjects.push({id:"new",code:"eng",sectionIds:["sec"],departmentIds:[],passMark:40,active:true});
+  t("D1-43 server rejects duplicate subject codes",(()=>{try{S.validateSubjectChanges(base,duplicate);return false;}catch(e){return e.status===422;}})());
+  const badPass=clone(base); badPass.subjects[0].passMark=101;
+  t("D1-44 server rejects pass marks outside 0-100",(()=>{try{S.validateSubjectChanges(base,badPass);return false;}catch(e){return e.status===422;}})());
+  const badDept=clone(base); badDept.subjects[0].departmentIds=["unknown"];
+  t("D1-45 server rejects departments outside applicable sections",(()=>{try{S.validateSubjectChanges(base,badDept);return false;}catch(e){return e.status===422;}})());
+}
+
 // Historical assignment, teacher and subject records cannot be hard-deleted by a stale/admin payload.
 {
   const before=world(), after=clone(before);
