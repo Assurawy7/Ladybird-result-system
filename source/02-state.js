@@ -462,7 +462,8 @@ function loadState(callback){
       if (callback) callback();
       setTimeout(function(){ toast("Offline sign-in only. School records stay locked until the server verifies your session.", "warn"); }, 300);
     } else {
-      alert("Could not connect to the school server. Check your internet connection, then reload this page.");
+      if (typeof showBootConnectionError === "function") showBootConnectionError();
+      else alert("Could not connect to the school server. Check your internet connection, then reload this page.");
     }
   });
 }
