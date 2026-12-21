@@ -23,12 +23,12 @@ const base = () => ({
   school: { name: "Ladybird", motto: "M" },
   users: [{ id: "u1", name: "Admin", role: "ADMIN", active: true }, { id: "t1", name: "Teacher A", role: "TEACHER", active: true }, { id: "t2", name: "Teacher B", role: "TEACHER", active: true }, { id: "p1", name: "Principal", role: "PRINCIPAL", active: true }],
   students: [{ id: "s1", name: "Aisha", classArmId: "c1" }, { id: "s2", name: "Musa", classArmId: "c1" }, { id: "s3", name: "Ngozi", classArmId: "c2" }],
-  scores: [{ id: "r1", studentId: "s1", subjectId: "eng", classArmId: "c1", components: { ca: 10, exam: 50 } }, { id: "r2", studentId: "s2", subjectId: "eng", classArmId: "c1", components: { ca: 12, exam: 40 } }, { id: "r3", studentId: "s1", subjectId: "mth", classArmId: "c1", components: { ca: 9, exam: 30 } }],
-  teacherAssignments: [{ id: "a1", teacherId: "t1", subjectId: "eng", classArmId: "c1", active: true }, { id: "a2", teacherId: "t2", subjectId: "mth", classArmId: "c1", active: true }],
+  scores: [{ id: "r1", studentId: "s1", subjectId: "eng", classArmId: "c1", sessionId: "ses", termId: "t1", components: { ca: 10, exam: 50 } }, { id: "r2", studentId: "s2", subjectId: "eng", classArmId: "c1", sessionId: "ses", termId: "t1", components: { ca: 12, exam: 40 } }, { id: "r3", studentId: "s1", subjectId: "mth", classArmId: "c1", sessionId: "ses", termId: "t1", components: { ca: 9, exam: 30 } }],
+  teacherAssignments: [{ id: "a1", teacherId: "t1", subjectId: "eng", classArmId: "c1", sessionId: "ses", termId: "t1", active: true }, { id: "a2", teacherId: "t2", subjectId: "mth", classArmId: "c1", sessionId: "ses", termId: "t1", active: true }],
   formTeacherAssignments: [{ id: "f1", teacherId: "t2", classArmId: "c1", active: true }],
   studentComments: { "s1::ses::t1": { formTeacherComment: "old", principalComment: "oldp", nextFees: 5000 } },
   classSubjectStatus: {}, classApproval: {}, domainScores: {}, attendance: {}, subjectProgress: {}, auditLog: [{ at: 1, msg: "boot" }], notifications: [],
-  ratingLevels: ["Excellent", "Good", "Poor"], sections: [], classArms: [], subjects: [], terms: [], sessions: [], departments: [], assessmentSchemes: [], gradingSchemes: [], commentTemplates: [], signatures: [], affectiveDomains: [], psychomotorDomains: [], customFieldDefs: [], reportTemplates: [],
+  ratingLevels: ["Excellent", "Good", "Poor"], sections: [{id:"sec",name:"Secondary"}], classArms: [{id:"c1",sectionId:"sec",active:true},{id:"c2",sectionId:"sec",active:true}], subjects: [{id:"eng",code:"ENG",sectionIds:["sec"],departmentIds:[],passMark:40,active:true},{id:"mth",code:"MTH",sectionIds:["sec"],departmentIds:[],passMark:40,active:true}], terms: [{id:"t1",sessionId:"ses"}], sessions: [{id:"ses"}], departments: [], assessmentSchemes: [], gradingSchemes: [], commentTemplates: [], signatures: [], affectiveDomains: [], psychomotorDomains: [], customFieldDefs: [], reportTemplates: [],
 });
 const asUser = (id) => { const u = base().users.find((x) => x.id === id); return { user: u }; };
 /* what the server does for a patch save */
