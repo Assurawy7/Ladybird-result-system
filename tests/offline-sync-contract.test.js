@@ -48,6 +48,8 @@ assert.match(authSource, /ladybirdClearOfflineSnapshot\(\)/, "explicit logout mu
 assert.match(queue, /var authGeneration = typeof _authGeneration === "number"/, "snapshot saves must capture the auth generation");
 assert.match(queue, /authGeneration !== _authGeneration/, "late snapshot writes must be rejected after logout or account switch");
 assert.match(queue, /7\*24\*60\*60\*1000/, "private snapshots must expire after seven days");
+assert.match(queue, /age < 0/, "future-dated snapshots must be rejected");
+assert.match(queue, /!item\.state \|\| typeof item\.state !== "object" \|\| Array\.isArray\(item\.state\)/, "malformed snapshot payloads must be rejected");
 
 assert.match(shell, /id="sync-status-chip"/, "app shell must expose a sync status control");
 assert.match(shell, /"sync-retry"/, "sync status control must have a retry action");
