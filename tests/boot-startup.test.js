@@ -39,6 +39,7 @@ recoveryContext.showBootConnectionError();
 const recoveryHtml=recoveryRoot.innerHTML;
 check("connection failure renders an accessible retry screen instead of a blocking alert", recoveryHtml.includes('role="alert"') && recoveryHtml.includes("Try again") && recoveryHtml.includes("appears to be offline"));
 check("connection recovery does not expose private cached school records", recoveryHtml.includes("Your school records have not been deleted or changed."));
+check("boot tolerates a minimal app root without querySelector", (()=>{const ctx={state:{school:{name:"Test"}},document:{title:"Ladybird",readyState:"complete"},window:{addEventListener(){}},navigator:{},el(){return {innerHTML:""}},loadState(fn){fn()},restoreLocalSession(){},renderApp(){},schoolBrandSubtitle(){return "Test"},Promise,console};try{vm.runInNewContext(source,ctx);return true}catch(e){return false}})());
 const early = run("loading");
 check("waits for DOMContentLoaded when document is still parsing", early.calls === 0);
 early.fire();
