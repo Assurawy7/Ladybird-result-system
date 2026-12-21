@@ -66,21 +66,21 @@ const snapshot = {
     classSubjectStatus: {"class-a_eng_term-1":"PUBLISHED","class-b_eng_term-1":"PENDING"},
     classApproval: {"class-a_term-1":{status:"APPROVED"}},
     studentComments: {"stu1_session-a_term-1":{principalComment:"Good"},"stu2_session-a_term-1":{principalComment:"Fair"},"stu1::session-a::term-1":{principalComment:"Current format"},"stu10::session-a::term-1":{principalComment:"Other student"}},
-    domainScores: {"stu1::session-a::term-1":{affective:{}},"stu2::session-a::term-1":{affective:{}}},
-    attendance: {"stu1::session-a::term-1":{present:90},"stu2::session-a::term-1":{present:80}},
-    domainScores: {"stu1_session-a_term-1":{affective:{}},"stu2_session-a_term-1":{affective:{}}},
-    attendance: {"stu1_session-a_term-1":{present:90},"stu2_session-a_term-1":{present:80}}
+    domainScores: {"stu1::session-a::term-1":{affective:{current:true}},"stu2::session-a::term-1":{affective:{}},"stu1_session-a_term-1":{affective:{legacy:true}},"stu2_session-a_term-1":{affective:{}}},
+    attendance: {"stu1::session-a::term-1":{present:90},"stu2::session-a::term-1":{present:80},"stu1_session-a_term-1":{present:88},"stu2_session-a_term-1":{present:80}}
   },
   relational: { finance: { invoices: [{id:"private-finance"}] } }
 };
 const classA = sliceSnapshotForClass(snapshot, "class-a");
 assert.deepStrictEqual(classA.referenceData.students.map(x=>x.id), ["stu1"]);
 assert.deepStrictEqual(classA.academic.scores.map(x=>x.id), ["a1"]);
-assert.deepStrictEqual(Object.keys(classA.academic.studentComments), ["stu1_session-a_term-1"]);
-
 assert.deepStrictEqual(Object.keys(classA.academic.studentComments).sort(), ["stu1_session-a_term-1", "stu1::session-a::term-1"].sort());
-assert.deepStrictEqual(Object.keys(classA.academic.domainScores).sort(), ["stu1::session-a::term-1"]);
-assert.deepStrictEqual(Object.keys(classA.academic.attendance).sort(), ["stu1::session-a::term-1"]);
+assert.deepStrictEqual(Object.keys(classA.academic.domainScores).sort(), ["stu1::session-a::term-1", "stu1_session-a_term-1"].sort());
+assert.deepStrictEqual(Object.keys(classA.academic.attendance).sort(), ["stu1::session-a::term-1", "stu1_session-a_term-1"].sort());
+assert.strictEqual(classA.academic.domainScores["stu1::session-a::term-1"].affective.current, true);
+assert.strictEqual(classA.academic.domainScores["stu1_session-a_term-1"].affective.legacy, true);
+assert.strictEqual(classA.academic.attendance["stu1::session-a::term-1"].present, 90);
+assert.strictEqual(classA.academic.attendance["stu1_session-a_term-1"].present, 88);
 assert.strictEqual(classA.relational, undefined);
 assert.strictEqual(keyBelongsToClass("class-a::subject::session-a::term-1", "class-a"), true);
 assert.strictEqual(keyBelongsToClass("class-ab::subject::session-a::term-1", "class-a"), false);
