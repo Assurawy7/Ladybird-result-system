@@ -18,11 +18,17 @@ let featureEnabled = true;
 mock("_db.js", { query: async (sql) => {
   queryCalls++;
   if (sql.includes("SELECT revision, updated_at")) return { rows: [{ revision: currentRevision, updated_at: "2026-01-01T00:00:00Z" }] };
+  if (sql.includes("SELECT 1 FROM school_state")) return { rows: [{ "?column?": 1 }] };
   if (sql.includes("SELECT state, revision, updated_at")) return { rows: [{ state, revision: currentRevision, updated_at: "2026-01-01T00:00:00Z" }] };
   if (sql.includes("FROM school_state_changes")) return { rows: feedRows };
   throw new Error("Unexpected query: " + sql);
 } });
-mock("_auth.js", { getAuthedUser: async () => ({ userId: "u1", user: { id: "u1", role: "ADMIN" } }) });
+mock("_auth.js", {
+  getAuthedUser: async () => ({ userId: "u1", user: { id: "u1", role: "ADMIN" } }),
+  getUserIdForToken: async () => "u1",
+  parseCookies: () => ({ ladybird_session: "valid" }),
+  SESSION_COOKIE: "ladybird_session"
+});
 mock("_scope.js", { stateForClient: s => s });
 mock("_http.js", { respond: (_event, status, body) => ({ statusCode: status, body: JSON.stringify(body) }) });
 mock("_cache.js", { getState: () => null, setState: () => {} });
@@ -54,9 +60,11 @@ async function call(since) {
       assert.strictEqual(r.body.reason, "invalid-cursor");
     });
     await test("current cursor returns unchanged", async () => {
+      queryCalls = 0;
       const r = await call(3);
       assert.strictEqual(r.body.mode, "unchanged");
       assert.strictEqual(r.body.revision, 3);
+      assert.strictEqual(queryCalls, 2, "unchanged polling should read revision and active session only");
     });
     await test("contiguous revisions return a projected patch", async () => {
       feedRows = [{ revision: 2, changed_keys: ["scores"] }, { revision: 3, changed_keys: ["attendance"] }];
