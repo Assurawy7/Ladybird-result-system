@@ -162,13 +162,26 @@ function createAttendanceService(store, opts) {
       needClass(refs, input.classArmId);
       if (actor.role !== "PROPRIETOR") needManage(actor, refs, input.classArmId);
       if (!isIso(input.from) || !isIso(input.to) || input.from > input.to) throw bad("Choose a valid date range.");
-      const { regs, per } = await collect(t, refs, input.classArmId, input.from, input.to);
+      let registerCount, per = {};
+      if (typeof t.attendanceSummaryForRange === "function") {
+        const result = await t.attendanceSummaryForRange({ classArmId:input.classArmId, from:input.from, to:input.to });
+        registerCount = result.totalRegisters;
+        result.rows.forEach((r) => {
+          const entry = per[r.studentId] || (per[r.studentId] = { counts:emptyCounts(), days:[] });
+          if (entry.counts[r.status] !== undefined) entry.counts[r.status]++;
+          entry.days.push({ date:r.date, status:r.status });
+        });
+      } else {
+        const result = await collect(t, refs, input.classArmId, input.from, input.to);
+        registerCount = result.regs.length;
+        per = result.per;
+      }
       const rows = activeStudents(refs, input.classArmId).map((s) => {
         const e = per[s.id] || { counts: emptyCounts(), days: [] };
         return { studentId: s.id, name: s.name, admissionNo: s.admissionNo || "", present: e.counts.P, absent: e.counts.A, late: e.counts.L, excused: e.counts.E, recorded: e.days.length, ratePercent: rate(e.counts), warnings: warningFor(e) };
       }).sort((a, b) => a.name.localeCompare(b.name));
       const tot = emptyCounts(); rows.forEach((r) => { tot.P += r.present; tot.A += r.absent; tot.L += r.late; tot.E += r.excused; });
-      return { classArmId: input.classArmId, from: input.from, to: input.to, registers: regs.length, rows, classRatePercent: rate(tot), warnings: rows.filter((r) => r.warnings.length).map((r) => ({ studentId: r.studentId, name: r.name, reasons: r.warnings })) };
+      return { classArmId: input.classArmId, from: input.from, to: input.to, registers: registerCount, rows, classRatePercent: rate(tot), warnings: rows.filter((r) => r.warnings.length).map((r) => ({ studentId: r.studentId, name: r.name, reasons: r.warnings })) };
     });
   }
 
