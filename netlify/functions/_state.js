@@ -142,13 +142,6 @@ const ACADEMIC_WRITE_KEYS = [
   "studentComments", "domainScores", "attendance", "subjectProgress", "users",
 ];
 
-const RESTRICTED_SETTINGS_KEYS = [
-  "sections", "classArms", "departments", "subjects", "assessmentSchemes",
-  "gradingSchemes", "sessions", "terms", "teacherAssignments",
-  "formTeacherAssignments", "commentTemplates", "signatures",
-  "affectiveDomains", "psychomotorDomains", "ratingLevels", "customFieldDefs",
-  "reportTemplates", "school", "rankingConfig", "isDemoData",
-];
 
 function jstr(v) { return JSON.stringify(v === undefined ? null : v); }
 
