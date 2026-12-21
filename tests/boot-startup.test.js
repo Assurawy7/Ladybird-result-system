@@ -26,6 +26,16 @@ function run(readyState){
 }
 const late = run("interactive");
 check("boots immediately when dynamic app.js arrives after DOMContentLoaded", late.calls === 1);
+const recoveryContext = {
+  document:{getElementById(){return {innerHTML:""};}},
+  el(){return this.document.getElementById("app-root");},
+  navigator:{onLine:false}
+};
+vm.runInNewContext(source, recoveryContext);
+recoveryContext.showBootConnectionError();
+const recoveryHtml=recoveryContext.el().innerHTML;
+check("connection failure renders an accessible retry screen instead of a blocking alert", recoveryHtml.includes('role="alert"') && recoveryHtml.includes("Try again") && recoveryHtml.includes("appears to be offline"));
+check("connection recovery does not expose private cached school records", recoveryHtml.includes("Your school records have not been deleted or changed."));
 const early = run("loading");
 check("waits for DOMContentLoaded when document is still parsing", early.calls === 0);
 early.fire();
