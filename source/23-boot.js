@@ -24,6 +24,19 @@ function triggerInstall(){
    browser's DOMContentLoaded event on slower mobile connections. Listening
    only for that event can leave the entire page blank forever. Start now
    when parsing has already completed; otherwise wait for the event. */
+function showBootConnectionError(){
+  var root=el("app-root");
+  if(!root)return;
+  root.innerHTML='<section class="boot-loading boot-error-screen" role="alert" aria-live="assertive">'+
+    '<div class="boot-brand"><img src="icons/icon-192.png" alt="School crest" decoding="async"/><strong>Connection problem</strong><span>Ladybird School Management</span></div>'+
+    '<div class="boot-error-card"><div class="boot-error-icon" aria-hidden="true">!</div>'+
+    '<h2>We could not connect to the school server</h2>'+
+    '<p>Check your internet connection and try again. Your school records have not been deleted or changed.</p>'+
+    '<p class="boot-network-status">'+(navigator.onLine===false?'Your device appears to be offline.':'The server may be temporarily unavailable.')+'</p>'+
+    '<button type="button" class="btn btn-primary boot-retry-btn" onclick="window.location.reload()">Try again</button>'+
+    '</div></section>';
+}
+
 function bootLadybirdApp(){
   var root = el("app-root");
   if (root){
