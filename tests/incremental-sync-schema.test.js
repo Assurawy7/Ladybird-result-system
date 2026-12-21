@@ -51,4 +51,15 @@ test("schema readiness fails closed when migration is unavailable", async () => 
   if (previous !== undefined) process.env.INCREMENTAL_SYNC = previous;
 });
 
+test("state-save records change metadata in the same transaction after accepted state is written", () => {
+  const fs = require("fs");
+  const source = fs.readFileSync(require("path").join(__dirname, "../netlify/functions/state-save.js"), "utf8");
+  assert(source.includes('if (incrementalSyncEnabled()) changeFeedReadyForSave = await changeFeedReady({ query: poolQuery });'));
+  const updateAt = source.indexOf('UPDATE school_state SET state = $1');
+  const feedAt = source.indexOf('INSERT INTO school_state_changes (revision, changed_keys)');
+  const commitBoundary = source.indexOf('const result = await withTransaction(async (client) =>');
+  assert(updateAt > commitBoundary && feedAt > updateAt, "feed insert must follow the state update inside withTransaction");
+  assert(source.includes('changedRootKeys(serverState, finalState)'), "feed keys must describe the server-accepted final state");
+});
+
 console.log("Incremental sync schema tests completed.");
