@@ -113,10 +113,10 @@ function renderSubjectAssignments(){
   var selectedSession = (state.viewParams||{}).assignmentSessionId || state.currentSessionId;
   var rows = state.teacherAssignments.filter(function(a){return selectedSession==="all" || a.sessionId===selectedSession;}).map(function(a){
     var t = byId(state.users, a.teacherId), su = byId(state.subjects, a.subjectId), ca = byId(state.classArms, a.classArmId), term = byId(state.terms, a.termId);
-    return '<tr><td>'+escapeHtml(t?t.name:"—")+'</td><td>'+escapeHtml(su?su.name:"—")+'</td><td>'+escapeHtml(ca?ca.name:"—")+'</td><td>'+escapeHtml(term?term.name:"—")+'</td>'+
+    return '<tr><td>'+escapeHtml(t?t.name:"—")+'</td><td>'+escapeHtml(su?su.name:"—")+'</td><td>'+escapeHtml(ca?ca.name:"—")+'</td><td>'+escapeHtml(term?term.name:"—")+'</td><td>'+escapeHtml(sessionName(a.sessionId)||"Legacy")+'</td>'+
       '<td><span class="status-badge status-'+(a.active?'active':'inactive')+'">'+(a.active?'Active':'Inactive')+'</span></td>'+
       '<td class="actions-cell"><button class="btn btn-sm btn-ghost" onclick="toggleAssignment(\''+a.id+'\',\'subject\')">'+(a.active?'Pause':'Reactivate')+'</button>'+
-      '<button class="btn btn-sm btn-ghost" style="color:#8E2A3B" onclick="removeAssignment(\''+a.id+'\',\'subject\')">'+ICONS("trash")+' Unassign</button></td></tr>';
+      '<button class="btn btn-sm btn-ghost" style="color:#8E2A3B" onclick="removeAssignment(\''+a.id+'\',\'subject\')">Deactivate</button></td></tr>';
   }).join("");
 
   var teacherOptions = teachers.map(function(t){return '<option value="'+t.id+'">'+escapeHtml(t.name)+'</option>';}).join("");
@@ -138,7 +138,7 @@ function renderSubjectAssignments(){
     '<label class="field-label" style="margin-top:12px">Class(es)/Arm(s)</label><div class="check-chip-group">'+classChecks+'</div>'+
     '<label class="field-label" style="margin-top:12px">Term(s)</label><div class="check-chip-group">'+termChecks+'</div><label class="checkbox-row"><input type="checkbox" id="sa-coteach"/> Allow co-teaching where this subject/class already has an assigned teacher</label>'+
     '<button class="btn btn-primary" style="margin-top:14px" onclick="addSubjectAssignment()">Assign</button>'+
-    (rows ? '<div class="table-wrap" style="margin-top:20px"><table class="data-table"><thead><tr><th>Teacher</th><th>Subject</th><th>Class</th><th>Term</th><th>Status</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>' : '<div class="empty-state"><h3>No assignments yet</h3></div>')+
+    (rows ? '<div class="table-wrap" style="margin-top:20px"><table class="data-table"><thead><tr><th>Teacher</th><th>Subject</th><th>Class</th><th>Term</th><th>Session</th><th>Status</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>' : '<div class="empty-state"><h3>No assignments yet</h3></div>')+
   '</div>';
 }
 function addSubjectAssignment(){
@@ -185,7 +185,18 @@ function addSubjectAssignment(){
 }
 function toggleAssignment(id, kind){
   var arr = kind==="subject" ? state.teacherAssignments : state.formTeacherAssignments;
-  var a = byId(arr, id); a.active = !a.active;
+  var a = byId(arr, id); if(!a) return;
+  if(!a.active){
+    var teacher=byId(state.users,a.teacherId), cls=byId(state.classArms,a.classArmId);
+    if(!teacher || teacher.active===false || !cls || cls.active===false){toast("Cannot reactivate: the teacher or class is inactive or missing.","error");return;}
+    if(kind==="subject"){
+      var su=byId(state.subjects,a.subjectId), term=byId(state.terms,a.termId);
+      if(!su || !su.active || !term || term.sessionId!==a.sessionId || (su.sectionIds||[]).indexOf(cls.sectionId)<0){toast("Cannot reactivate: the subject, class section or academic period is no longer valid.","error");return;}
+      var conflict=state.teacherAssignments.some(function(x){return x.id!==a.id && x.active && x.subjectId===a.subjectId && x.classArmId===a.classArmId && x.sessionId===a.sessionId && x.termId===a.termId && x.teacherId!==a.teacherId;});
+      if(conflict && !a.coTeaching){toast("Another teacher already owns this subject/class/term. Enable co-teaching or resolve the conflict first.","error");return;}
+    }
+  }
+  a.active = !a.active;
   addAudit(state, "Assignment "+(a.active?"activated":"deactivated"), id);
   scheduleSave(); renderApp();
 }
@@ -200,33 +211,33 @@ function removeAssignment(id, kind){
 
 function renderFormAssignments(){
   var teachers = state.users.filter(function(u){return u.role==="TEACHER" && u.active!==false;});
-  var rows = state.formTeacherAssignments.filter(function(a){return a.sessionId===state.currentSessionId;}).map(function(a){
+  var selectedSession = (state.viewParams||{}).formAssignmentSessionId || state.currentSessionId;
+  var rows = state.formTeacherAssignments.filter(function(a){return selectedSession==="all" || a.sessionId===selectedSession;}).map(function(a){
     var t = byId(state.users, a.teacherId), ca = byId(state.classArms, a.classArmId);
     return '<tr><td>'+escapeHtml(t?t.name:"—")+'</td><td>'+escapeHtml(ca?ca.name:"—")+'</td>'+
-      '<td><span class="status-badge status-'+(a.active?'active':'inactive')+'">'+(a.active?'Active':'Inactive')+'</span></td>'+
+      '<td>'+escapeHtml(sessionName(a.sessionId)||"Legacy")+'</td><td><span class="status-badge status-'+(a.active?'active':'inactive')+'">'+(a.active?'Active':'Inactive')+'</span></td>'+
       '<td class="actions-cell"><button class="btn btn-sm btn-ghost" onclick="toggleAssignment(\''+a.id+'\',\'form\')">'+(a.active?'Deactivate':'Activate')+'</button>'+
       '<button class="btn btn-sm btn-ghost" onclick="removeAssignment(\''+a.id+'\',\'form\')">'+ICONS("trash")+'</button></td></tr>';
   }).join("");
   var teacherOptions = teachers.map(function(t){return '<option value="'+t.id+'">'+escapeHtml(t.name)+'</option>';}).join("");
   var classOptions = state.classArms.filter(function(c){return c.active;}).map(function(c){return '<option value="'+c.id+'">'+escapeHtml(c.name)+'</option>';}).join("");
   return '<div class="card">'+
-    '<div class="card-header"><h3>Assign Form Teacher &rarr; Class</h3></div>'+
+    '<div class="card-header"><h3>Assign Form Teacher &rarr; Class</h3><select class="field-input field-input-sm" onchange="state.viewParams=Object.assign({},state.viewParams||{},{formAssignmentSessionId:this.value});renderApp()">'+state.sessions.map(function(x){return '<option value="'+x.id+'"'+(selectedSession===x.id?" selected":"")+'>'+escapeHtml(x.name)+'</option>';}).join("")+'<option value="all"'+(selectedSession==="all"?" selected":"")+'>All sessions</option></select></div>'+
     '<div class="form-grid form-grid-3">'+
       '<div><label class="field-label">Teacher</label><select class="field-input" id="fa-teacher">'+teacherOptions+'</select></div>'+
       '<div><label class="field-label">Class/Arm</label><select class="field-input" id="fa-class">'+classOptions+'</select></div>'+
       '<div style="display:flex;align-items:flex-end"><button class="btn btn-primary btn-block" onclick="addFormAssignment()">Assign</button></div>'+
     '</div>'+
-    (rows ? '<div class="table-wrap" style="margin-top:16px"><table class="data-table"><thead><tr><th>Teacher</th><th>Class</th><th>Status</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>' : '<div class="empty-state"><h3>No form teacher assignments yet</h3></div>')+
+    (rows ? '<div class="table-wrap" style="margin-top:16px"><table class="data-table"><thead><tr><th>Teacher</th><th>Class</th><th>Session</th><th>Status</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>' : '<div class="empty-state"><h3>No form teacher assignments yet</h3></div>')+
   '</div>';
 }
 function addFormAssignment(){
   var teacherId = el("fa-teacher").value, classArmId = el("fa-class").value;
+  var teacher=byId(state.users,teacherId), cls=byId(state.classArms,classArmId);
+  if(!teacher || teacher.role!=="TEACHER" || teacher.active===false || !cls || cls.active===false){toast("Choose an active teacher and active class.","error");return;}
   var dup = state.formTeacherAssignments.some(function(a){ return a.active && a.classArmId===classArmId && a.sessionId===state.currentSessionId; });
-  if (dup){
-    if (!window.confirm("This class already has an active Form Teacher. Assign an additional one?")) return;
-  }
+  if (dup && !window.confirm("This class already has an active Form Teacher. Assign an additional one?")) return;
   state.formTeacherAssignments.push({ id: uid("fta"), teacherId:teacherId, classArmId:classArmId, sessionId: state.currentSessionId, active:true });
   addAudit(state, "Form Teacher assigned", userName(teacherId)+" -> "+classArmName(classArmId));
-  toast("Form Teacher assigned.");
-  scheduleSave(); renderApp();
+  toast("Form Teacher assigned."); scheduleSave(); renderApp();
 }
