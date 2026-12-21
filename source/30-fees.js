@@ -15,7 +15,8 @@ var FEES_ROLES = {
   voidInv: ["SUPER_ADMIN","ADMIN"],
   editInv: ["SUPER_ADMIN","ADMIN"],
   read:    ["SUPER_ADMIN","ADMIN","ACCOUNTANT"],
-  report:  ["SUPER_ADMIN","ADMIN","ACCOUNTANT","PROPRIETOR"]
+  report:  ["SUPER_ADMIN","ADMIN","ACCOUNTANT","PROPRIETOR"],
+  bulkVoid: ["SUPER_ADMIN","ADMIN","ACCOUNTANT"]
 };
 function feesCan(kind){ return !!state.currentUser && FEES_ROLES[kind].indexOf(state.currentUser.role) > -1; }
 
@@ -196,7 +197,8 @@ function renderFeesInvoices(){
     '<div><label class="field-label">Class</label><select class="field-input field-input-sm" onchange="feesSetFilter(\'classArmId\',this.value)">'+feesClassOptions(f.classArmId,"All classes")+'</select></div>'+
     '<div><label class="field-label">Status</label><select class="field-input field-input-sm" onchange="feesSetFilter(\'status\',this.value)">'+feesOptions([["UNPAID","Unpaid"],["PART_PAID","Part paid"],["PAID","Paid"],["VOID","Void"]], f.status, "All statuses")+'</select></div>'+
     '<div class="grow"><label class="field-label">Search</label><input class="field-input field-input-sm" type="search" id="fees-search" placeholder="Name, admission no. or invoice no." value="'+escapeHtml(f.search)+'" onkeydown="if(event.key===\'Enter\')feesSetFilter(\'search\',this.value)" onchange="feesSetFilter(\'search\',this.value)"/></div>'+
-    (feesCan("invoice") ? '<div><button class="btn btn-primary" onclick="feesOpenGenerate()">'+ICONS("plus")+' Generate invoices</button></div>' : '')+'</div>';
+    (feesCan("invoice") ? '<div><button class="btn btn-primary" onclick="feesOpenGenerate()">'+ICONS("plus")+' Generate invoices</button></div>' : '')+
+    (feesCan("bulkVoid") ? '<div><button class="btn btn-ghost" style="color:#8E2A3B" onclick="feesOpenBulkVoid()">Delete invoices</button></div>' : '')+'</div>';
   if (!inv) return bar + '<div class="empty-state"><p>Loading&hellip;</p></div>';
   if (inv.error) return bar + feesErrorBox(inv);
   if (!inv.invoices.length) return bar + '<div class="empty-state"><h3>No invoices to show</h3><p>'+(f.classArmId||f.status||f.search ? 'Nothing matches these filters.' : 'Set up the fees in the <b>Fee Setup</b> tab, then press <b>Generate invoices</b>.')+'</p></div>';
@@ -208,6 +210,30 @@ function renderFeesInvoices(){
     feesTable(["Student","Class","Billed","Paid","Balance","Status",""], rows, { num:[2,3,4] });
 }
 function feesSetFilter(key, value){ FEES.filter[key] = value; feesReload(["invoices"]); renderApp(); }
+
+/* Bulk invoice deletion is an audited void, never a physical delete. The
+   selected class filter scopes the operation; an empty class means all
+   invoices in the currently selected session and term. */
+function feesOpenBulkVoid(){
+  assertPermission(feesCan("bulkVoid"),"Only Admin, Accountant or Super Admin can bulk-delete invoices.");
+  var classId=FEES.filter.classArmId||"";
+  var className=classId?(state.classArms.filter(function(c){return c.id===classId;})[0]||{}).name:"All classes";
+  openModal('<div class="modal-header"><h3>Bulk delete invoices</h3><button class="icon-btn" onclick="closeModal()">'+ICONS("x")+'</button></div>'+
+    '<div class="modal-body"><p>This will void eligible invoices for <b>'+escapeHtml(className)+'</b> in <b>'+feesContextLine()+'</b>. Paid or part-paid invoices will be skipped. Original invoice and audit records will be retained.</p>'+
+    '<label class="field-label">Reason for this bulk action *</label><textarea class="field-input" id="fbv-reason" rows="3" placeholder="Explain why these invoices are being voided"></textarea><p class="muted" id="fbv-msg" style="color:#8E2A3B"></p></div>'+
+    '<div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal()">Cancel</button><button class="btn btn-primary" id="fbv-go" style="background:#8E2A3B" onclick="feesDoBulkVoid()">Void eligible invoices</button></div>');
+}
+function feesDoBulkVoid(){
+  assertPermission(feesCan("bulkVoid"),"You cannot bulk-delete invoices.");
+  var reason=el("fbv-reason").value.trim();
+  if(reason.length<5){el("fbv-msg").textContent="Please give a reason (at least 5 characters).";return;}
+  var go=el("fbv-go");go.disabled=true;
+  feesPost({action:"invoices-bulk-void",sessionId:state.currentSessionId,termId:state.currentTermId,classArmId:FEES.filter.classArmId||"",reason:reason}).then(function(res){
+    if(!res.ok){go.disabled=false;el("fbv-msg").textContent=res.error||"Could not complete the bulk action.";return;}
+    closeModal();feesReload(["invoices","summary","debtors","pending"]);renderApp();
+    toast(res.voided+" invoice(s) voided; "+res.skippedPaid+" paid/part-paid and "+res.skippedVoid+" already void were skipped.","success");
+  }).catch(function(){go.disabled=false;el("fbv-msg").textContent="Connection problem. Please try again.";});
+}
 
 /* generate invoices */
 function feesOpenGenerate(){
