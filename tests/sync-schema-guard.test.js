@@ -30,6 +30,7 @@ function fakeClient() {
       if (/^\s*SELECT/.test(sql)) { const r = db.ledger.get(p[0]); return { rows: r ? [r] : [] }; }
       db.ledger.set(p[0], { user_id: p[1], request_hash: p[2], response: JSON.parse(p[3]) }); return { rows: [] };
     }
+    if (/FROM term_archive_restores/.test(sql)) { const e = new Error("relation term_archive_restores does not exist"); e.code = "42P01"; throw e; }
     if (/FROM term_archives/.test(sql)) return { rows: [] };
     if (/^\s*UPDATE school_state/.test(sql)) { db.state = JSON.parse(p[0]); db.revision = p[1]; return { rows: [{ updated_at: "t" + db.revision }] }; }
     throw new Error("UNEXPECTED SQL in fake client: " + sql.slice(0, 80));
