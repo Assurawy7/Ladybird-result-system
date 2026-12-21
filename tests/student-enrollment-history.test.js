@@ -28,4 +28,8 @@ context.appendStudentEnrollmentEvent(legacy,{classArmId:"ss1",sectionId:"seconda
 assert.strictEqual(legacy.enrollmentHistory.length,2,"legacy entries must be preserved");
 assert.strictEqual(legacy.enrollmentHistory[1].fromClassArmId,"pri6");
 assert.strictEqual(legacy.enrollmentHistory[1].transitionType,"CLASS_CHANGE");
-console.log("Student enrollment history tests: 12 passed.");
+const promoted={enrollmentHistory:[{sessionId:"2027-2028",classArmId:"jss1",sectionId:"junior"}]};
+context.appendStudentEnrollmentEvent(promoted,{classArmId:"jss2",sectionId:"junior"},{transitionType:"PROMOTION",reason:"Promotion"});
+assert.strictEqual(promoted.enrollmentHistory[1].transitionType,"PROMOTION");
+assert.strictEqual(promoted.enrollmentHistory[1].reason,"Promotion");
+console.log("Student enrollment history tests: 14 passed.");
