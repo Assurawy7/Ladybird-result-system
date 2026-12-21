@@ -36,8 +36,9 @@ function keyBelongsToTerm(key, value, termId, sessionId) {
   // underscore-delimited suffix. Match a complete term token, never a
   // substring (term-1 must not match term-10).
   const segments = text.split("::");
-  const keyMatch = segments.indexOf(String(termId)) > -1 ||
-    text.endsWith("_" + String(termId));
+  const keyMatch = (segments.indexOf(String(termId)) > -1 &&
+      segments.indexOf(String(sessionId)) > -1) ||
+    text.endsWith("_" + String(sessionId) + "_" + String(termId));
   if (keyMatch) return true;
   return !!(value && typeof value === "object" &&
     value.termId === termId &&
