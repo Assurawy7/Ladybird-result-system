@@ -98,12 +98,13 @@ function canAccessClassArm(user, classArmId){
   return myFormClassArmIds(user.id).indexOf(classArmId) > -1;
 }
 
-function canEnterScores(user, subjectId, classArmId){
+function canEnterScores(user, subjectId, classArmId, sessionId, termId){
   if (!user) return false;
   if (isWholeSchoolRole(user.role)) return true;
   var mine = mySubjectAssignments(user.id);
   for (var i=0;i<mine.length;i++){
-    if (mine[i].subjectId===subjectId && mine[i].classArmId===classArmId) return true;
+    if (mine[i].subjectId===subjectId && mine[i].classArmId===classArmId &&
+        (sessionId==null || mine[i].sessionId===sessionId) && (termId==null || mine[i].termId===termId)) return true;
   }
   return false;
 }
