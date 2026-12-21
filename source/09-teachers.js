@@ -99,20 +99,9 @@ function toggleTeacherActive(teacherId){
   scheduleSave(); renderApp();
 }
 function deleteTeacher(teacherId){
-  toast("Teacher accounts are retained for historical results. Deactivate the account instead.","warn");
-  return;
-  var t = byId(state.users, teacherId);
-  if (!t) return;
-  var subjCount = state.teacherAssignments.filter(function(a){return a.teacherId===teacherId && a.active;}).length;
-  var formCount = state.formTeacherAssignments.filter(function(a){return a.teacherId===teacherId && a.active;}).length;
-  var warn = (subjCount || formCount) ? " This will also remove their "+subjCount+" subject assignment(s) and "+formCount+" form-class assignment(s)." : "";
-  if (!window.confirm("Permanently delete "+t.name+"'s account?"+warn+" This cannot be undone.")) return;
-  state.users = state.users.filter(function(u){return u.id!==teacherId;});
-  state.teacherAssignments = state.teacherAssignments.filter(function(a){return a.teacherId!==teacherId;});
-  state.formTeacherAssignments = state.formTeacherAssignments.filter(function(a){return a.teacherId!==teacherId;});
-  addAudit(state, "Teacher deleted", t.name);
-  toast("Teacher deleted.");
-  scheduleSave(); renderApp();
+  var t=byId(state.users,teacherId); if(!t) return;
+  if(!window.confirm("Deactivate "+t.name+"'s account? Historical scores and assignments will be retained.")) return;
+  if(t.active!==false) toggleTeacherActive(teacherId);
 }
 
 function renderSubjectAssignments(){
