@@ -156,7 +156,8 @@ function validateSubjectChanges(serverState, finalState) {
 
 function preserveAssignmentHistory(serverState, finalState) {
   const keepMissing = (key) => {
-    const current = new Set((finalState[key] || []).map((a) => a && a.id).filter(Boolean));
+    if (!Array.isArray(finalState[key])) { finalState[key] = deepClone(serverState[key] || []); return; }
+    const current = new Set(finalState[key].map((a) => a && a.id).filter(Boolean));
     (serverState[key] || []).forEach((a) => {
       if (a && a.id && !current.has(a.id)) {
         finalState[key] = finalState[key] || [];
@@ -168,6 +169,7 @@ function preserveAssignmentHistory(serverState, finalState) {
   keepMissing("formTeacherAssignments");
 }
 function protectTeachersWithAssignmentHistory(serverState, finalState) {
+  if (!Array.isArray(finalState.users)) { finalState.users = deepClone(serverState.users || []); return; }
   const refs = new Set();
   (finalState.teacherAssignments || []).concat(finalState.formTeacherAssignments || []).forEach((a) => { if (a && a.teacherId) refs.add(a.teacherId); });
   const current = new Set((finalState.users || []).map((u) => u && u.id));
@@ -179,6 +181,7 @@ function protectTeachersWithAssignmentHistory(serverState, finalState) {
   });
 }
 function protectSubjectsWithAcademicHistory(serverState, finalState) {
+  if (!Array.isArray(finalState.subjects)) { finalState.subjects = deepClone(serverState.subjects || []); return; }
   const refs = new Set();
   (finalState.scores || []).forEach((r) => { if (r && r.subjectId) refs.add(r.subjectId); });
   (finalState.teacherAssignments || []).forEach((r) => { if (r && r.subjectId) refs.add(r.subjectId); });
