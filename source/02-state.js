@@ -26,6 +26,41 @@
 
 var state = null;
 var saveTimer = null;
+var _ladybirdNavStack = [];
+var _ladybirdBackReady = false;
+var _ladybirdBackListenerReady = false;
+
+function initLadybirdBackNavigation(){
+  if(_ladybirdBackReady || !state || !state.currentUser || !window.history || !window.history.pushState) return;
+  var initial={view:state.view||"dashboard",params:JSON.parse(JSON.stringify(state.viewParams||{}))};
+  _ladybirdNavStack=[initial];
+  try{
+    window.history.replaceState({ladybird:true,view:initial.view,params:initial.params},"");
+    window.history.pushState({ladybirdBackGuard:true},"");
+    _ladybirdBackReady=true;
+  }catch(e){ return; }
+  if(!_ladybirdBackListenerReady && window.addEventListener){
+    _ladybirdBackListenerReady=true;
+    window.addEventListener("popstate",function(){
+      if(!state || !state.currentUser){
+        try{window.history.pushState({ladybirdBackGuard:true},"");}catch(e){}
+        return;
+      }
+      if(_ladybirdNavStack.length>1){
+        _ladybirdNavStack.pop();
+        var previous=_ladybirdNavStack[_ladybirdNavStack.length-1];
+        state.view=previous.view;
+        state.viewParams=JSON.parse(JSON.stringify(previous.params||{}));
+        renderApp();
+        if(window.scrollTo) window.scrollTo(0,0);
+      }else{
+        // Keep one in-app history entry at the root so Android Back cannot
+        // immediately close the installed app or leave the school website.
+        try{window.history.pushState({ladybirdBackGuard:true},"");}catch(e){}
+      }
+    });
+  }
+}
 var _mediaCache = {};
 var _mediaUnloaded = {};   // photos the school HAS but this device has not managed to load yet
 var _mediaLoading = false;
@@ -1054,8 +1089,14 @@ function toast(msg, kind){
 }
 
 function goto(view, params){
+  if(state && state.currentUser && !_ladybirdBackReady) initLadybirdBackNavigation();
   state.view = view;
   state.viewParams = params || {};
+  if(_ladybirdBackReady && window.history && window.history.pushState){
+    var entry={view:view,params:JSON.parse(JSON.stringify(state.viewParams||{}))};
+    _ladybirdNavStack.push(entry);
+    try{window.history.pushState({ladybird:true,view:entry.view,params:entry.params},"");}catch(e){}
+  }
   renderApp();
-  window.scrollTo(0,0);
+  if(window.scrollTo) window.scrollTo(0,0);
 }
