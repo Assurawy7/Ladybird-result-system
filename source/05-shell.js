@@ -216,8 +216,15 @@ var GLOBAL_ACTIONS = {
     if (typeof ladybirdGetSyncStatus !== "function") return;
     ladybirdGetSyncStatus().then(function(status){
       if (status.failed){
-        if (!window.confirm("Resume offline synchronization? There are " + status.failed + " failed save(s). Pending work is processed oldest-first; each retry preserves its original change and operation ID.")) return;
-        return ladybirdRetryFailedOperations().then(function(){ toast("Retry started. Checking the school server…"); ladybirdRefreshSyncStatus(); });
+        var failedItems=(status.items||[]).filter(function(op){return op.status==="failed";}).sort(function(a,b){return a.createdAt-b.createdAt;});
+        var details=failedItems.slice(0,8).map(function(op,index){
+          return (index+1)+". "+String(op.type||"save")+" / "+String(op.recordId||"record")+" — "+String(op.lastError||"Server rejected this change.");
+        }).join("\n");
+        var prompt="There are "+status.failed+" failed save(s). Review the reasons before retrying:\n\n"+details+
+          (status.failed>8?"\n… and "+(status.failed-8)+" more.":"")+
+          "\n\nRetry the oldest failed save only? Its original operation ID and change will be preserved.";
+        if (!window.confirm(prompt)) return;
+        return ladybirdRetryFailedOperations().then(function(){ toast("One failed save queued for retry. Checking the school server…"); ladybirdRefreshSyncStatus(); });
       }
       if (status.pending){ _pendingSave = true; persistNow(); toast("Pending changes are being synchronized."); }
       else toast("There are no pending offline changes.");
