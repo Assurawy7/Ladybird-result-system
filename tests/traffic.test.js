@@ -47,7 +47,7 @@ const wireBytes = (res) => res.isBase64Encoded ? Buffer.from(res.body, "base64")
 const ctx = { console, Date, JSON, Promise, Object, Array, Math, Set, String, Number, document: { getElementById: () => null, querySelectorAll: () => [], addEventListener() {}, createElement: () => ({ style: {} }), body: { appendChild() {} } },
   localStorage: { setItem() {}, getItem() { return null; }, removeItem() {} }, navigator: { onLine: true }, window: { addEventListener() {}, confirm: () => true }, alert() {}, setTimeout: () => 0, clearTimeout() {}, setInterval() { return 1; }, clearInterval() {}, fetch: () => Promise.reject(new Error("x")) };
 vm.createContext(ctx); vm.runInContext(fs.readFileSync(R + "/app.js", "utf8"), ctx); vm.runInContext(fs.readFileSync(R + "/tests/helpers/class-world.js", "utf8"), ctx);
-const school = JSON.parse(vm.runInContext(`(function(){ __buildClass("Junior Secondary", 300, {}); var s = JSON.parse(JSON.stringify(state)); delete s.currentUser; delete s.view; delete s.viewParams; s.users.forEach(function(u){u.active=true;}); return JSON.stringify(s); })()`, ctx));
+const school = JSON.parse(vm.runInContext(`(function(){ __buildClass("Junior Secondary", 400, {}); var s = JSON.parse(JSON.stringify(state)); delete s.currentUser; delete s.view; delete s.viewParams; s.users.forEach(function(u){u.active=true;}); return JSON.stringify(s); })()`, ctx));
 const SIZE = JSON.stringify(school).length;
 const teachers = school.users.filter((u) => u.role === "TEACHER").slice(0, 3).map((u) => u.id);
 const admin = school.users.find((u) => u.role === "ADMIN").id;
@@ -61,7 +61,7 @@ const ev = (uid, extra) => Object.assign({ httpMethod: "GET", headers: { cookie:
   t(`T2 the school record is gzip-compressed for browsers that accept it (${kb(SIZE)} -> ${kb(wireBytes(big))})`, big.isBase64Encoded && big.headers["Content-Encoding"] === "gzip" && wireBytes(big) < SIZE / 8);
   t("T3 ...and it decompresses to exactly the same data", JSON.stringify(JSON.parse(bodyOf(big)).state) === JSON.stringify(school));
   const plain = respond({ headers: {} }, 200, { ok: true, state: school });
-  t("T4 a client that does not accept gzip still gets plain JSON", !plain.isBase64Encoded && JSON.parse(plain.body).state.students.length === 300);
+  t("T4 a client that does not accept gzip still gets plain JSON", !plain.isBase64Encoded && JSON.parse(plain.body).state.students.length === 400);
 
   cache.clear(); cache.setState(7, "t7", { a: 1 });
   t("T5 the cache returns a copy for the same revision + timestamp", JSON.stringify(cache.getState(7, "t7")) === '{"a":1}');
@@ -125,7 +125,7 @@ const ev = (uid, extra) => Object.assign({ httpMethod: "GET", headers: { cookie:
     console.log(`   ${label.padEnd(8)} saves=${saves}  Neon read=${mb(DB.readBytes)} (${DB.reads} reads)  sent to phones=${mb(down)}  (${mb(down / 11)} per phone in 10 minutes)`);
     return { neon: DB.readBytes, wire: down };
   }
-  console.log(`\n   Simulation: 300-student school (${kb(SIZE)}), 10 teachers saving + 1 admin, all polling every 5 s, 10 minutes:`);
+  console.log(`\n   Simulation: 400-student school (${kb(SIZE)}), 10 teacher devices + 1 admin device, all polling every 5 s, 10 minutes:`);
   const oldR = await simulate("BEFORE", "old"), newR = await simulate("AFTER", "new");
   t(`S1 Neon data read drops by 95%+ (${mb(oldR.neon)} -> ${mb(newR.neon)})`, newR.neon < oldR.neon * 0.05);
   t(`S2 data sent to phones drops by 90%+ (${mb(oldR.wire)} -> ${mb(newR.wire)})`, newR.wire < oldR.wire * 0.10);
