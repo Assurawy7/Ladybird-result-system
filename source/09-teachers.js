@@ -164,6 +164,7 @@ function addSubjectAssignment(){
     classArmIds.forEach(function(classArmId){
       var ca=byId(state.classArms,classArmId);
       if(!ca || !ca.active){ invalid.push("Inactive or missing class"); return; }
+      if(ca.departmentId){var dept=byId(state.departments,ca.departmentId);if(!dept || dept.sectionId!==ca.sectionId) invalid.push(ca.name+" has a department outside its section");}
       if(su && (su.sectionIds||[]).indexOf(ca.sectionId)<0) invalid.push((su.name||"Subject")+" does not apply to "+ca.name);
       if(su && ca.departmentId && su.departmentIds && su.departmentIds.length && su.departmentIds.indexOf(ca.departmentId)<0) invalid.push((su.name||"Subject")+" does not apply to "+ca.name+"'s department");
     });
