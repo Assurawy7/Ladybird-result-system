@@ -408,6 +408,9 @@ function loadState(callback){
         state.view = "dashboard";
         state.viewParams = {};
         cacheStateLocally();
+        if (typeof ladybirdSaveOfflineSnapshot === "function"){
+          ladybirdSaveOfflineSnapshot(_lastKnownRev, deltaClone(incoming)).catch(function(err){ console.warn("Private offline snapshot was not updated.", err); });
+        }
         startLiveSync();
         // Resume durable work after a refresh/restart, but only after the
         // server has authenticated this same user and loaded the school scope.
@@ -476,6 +479,9 @@ function refreshFullStateAfterLogin(authedUser, expectedGeneration){
       state.viewParams = keepParams;
       _lastKnownRev = res.revision;
       cacheStateLocally();
+      if (typeof ladybirdSaveOfflineSnapshot === "function"){
+        ladybirdSaveOfflineSnapshot(_lastKnownRev, deltaClone(incoming)).catch(function(err){ console.warn("Private offline snapshot was not updated.", err); });
+      }
       startLiveSync();
       if (typeof ladybirdNextQueuedOperation === "function" && navigator.onLine !== false){
         ladybirdNextQueuedOperation().then(function(op){
@@ -829,6 +835,10 @@ function persistNow(){
       renderApp();
     }
     cacheStateLocally();
+    if (typeof ladybirdSaveOfflineSnapshot === "function"){
+      var savedSnapshot = result.state || sendPayload;
+      ladybirdSaveOfflineSnapshot(_lastKnownRev, deltaClone(savedSnapshot)).catch(function(err){ console.warn("Private offline snapshot was not updated.", err); });
+    }
     if (_pendingSave){ _pendingSave = false; setSaveIndicator("Saving…"); persistNow(); }
     else {
       if (!saveTimer) setSaveIndicator("All changes saved");
