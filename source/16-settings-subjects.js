@@ -135,7 +135,7 @@ function saveSubjectForm(subjectId){
   if (state.subjects.some(function(x){return x.id!==subjectId && String(x.code||"").trim().toUpperCase()===code;})){ toast("That subject code is already in use. Choose a unique code.","error"); return; }
   var invalidDept = departmentIds.some(function(id){var d=byId(state.departments,id);return !d || sectionIds.indexOf(d.sectionId)<0;});
   if (invalidDept){ toast("Each selected department must belong to one of the subject's applicable sections.","error"); return; }
-  var incompatibleAssignment = (state.teacherAssignments||[]).some(function(a){if(a.subjectId!==subjectId || !a.active) return false; var c=byId(state.classArms,a.classArmId); return !c || sectionIds.indexOf(c.sectionId)<0 || (c.departmentId && departmentIds.length && departmentIds.indexOf(c.departmentId)<0);});
+  var incompatibleAssignment = (state.teacherAssignments||[]).some(function(a){if(a.subjectId!==subjectId || !a.active) return false; var c=byId(state.classArms,a.classArmId); return !c || sectionIds.indexOf(c.sectionId)<0;});
   if (incompatibleAssignment){ toast("The section/department change conflicts with existing teacher assignments. Reassign those classes first.","error"); return; }
   var data = {
     name:name, code:code,
