@@ -39,6 +39,39 @@ function studentMissingFields(stu){
   return missing;
 }
 
+/* Keep a durable, readable record whenever a student enters a new session or
+   changes class. Legacy history rows remain intact and are normalized only
+   when displayed. A class change is deliberately not labelled a promotion:
+   the school must decide whether it was promotion, transfer or repetition. */
+function appendStudentEnrollmentEvent(stu, enrollment, options){
+  options = options || {};
+  var history = Array.isArray(stu.enrollmentHistory) ? stu.enrollmentHistory.slice() : [];
+  var sessionId = enrollment.sessionId || state.currentSessionId || "";
+  var previous = history.length ? history[history.length-1] : null;
+  var moved = !!(previous && previous.sessionId===sessionId && previous.classArmId!==enrollment.classArmId);
+  var sameSessionEntry = history.some(function(item){
+    return item && item.sessionId===sessionId && item.classArmId===enrollment.classArmId;
+  });
+  if (moved || !sameSessionEntry){
+    var actor = state.currentUser || {};
+    history.push({
+      sessionId:sessionId,
+      classArmId:enrollment.classArmId,
+      sectionId:enrollment.sectionId,
+      departmentId:enrollment.departmentId || null,
+      transitionType:options.transitionType || (moved ? "CLASS_CHANGE" : (history.length ? "SESSION_ENROLLMENT" : "ADMISSION")),
+      fromClassArmId:moved ? previous.classArmId : null,
+      toClassArmId:enrollment.classArmId,
+      at:Number(options.at || Date.now()),
+      by:actor.id || null,
+      byName:actor.name || actor.username || "",
+      reason:String(options.reason || (moved ? "Class changed" : (history.length ? "New academic session" : "Initial admission")))
+    });
+  }
+  stu.enrollmentHistory = history.slice(-100);
+  return stu.enrollmentHistory;
+}
+
 function renderStudentsView(){
   var user = state.currentUser;
   var allowedIds = accessibleClassArmIds(user);
@@ -339,12 +372,12 @@ function saveStudentForm(studentId){
 
   if (studentId){
     var stu = byId(state.students, studentId);
-    var moved = stu.classArmId !== classArmId;
+    var previousClassArmId = stu.classArmId;
     Object.assign(stu, data);
+    appendStudentEnrollmentEvent(stu, { sessionId:state.currentSessionId, classArmId:classArmId, sectionId:ca.sectionId, departmentId:data.departmentId });
     if (_pendingPhotoDataUrl==="REMOVE"){ stu.photo=""; }
     else if (_pendingPhotoDataUrl){ stu.photo = _pendingPhotoDataUrl; }
-    if (moved){
-      stu.enrollmentHistory.push({ sessionId: state.currentSessionId, classArmId: classArmId, sectionId: ca.sectionId, departmentId: data.departmentId });
+    if (previousClassArmId !== classArmId){
       addAudit(state, "Student moved", stu.name+" -> "+ca.name);
     }
     addAudit(state, "Student edited", stu.name);
@@ -352,8 +385,9 @@ function saveStudentForm(studentId){
   } else {
     var newStu = Object.assign({
       id: uid("stu"), customFields:{}, createdAt: Date.now(),
-      enrollmentHistory: [{ sessionId: state.currentSessionId, classArmId: classArmId, sectionId: ca.sectionId, departmentId: data.departmentId }]
+      enrollmentHistory: []
     }, data);
+    appendStudentEnrollmentEvent(newStu, { sessionId:state.currentSessionId, classArmId:classArmId, sectionId:ca.sectionId, departmentId:data.departmentId });
     if (_pendingPhotoDataUrl && _pendingPhotoDataUrl!=="REMOVE") newStu.photo = _pendingPhotoDataUrl; else newStu.photo="";
     state.students.push(newStu);
     addAudit(state, "Student created", newStu.name);
@@ -428,14 +462,15 @@ function confirmBulkImport(){
 function finishBulkImport(validRows, nums, classArmId, ca){
   var count = 0;
   validRows.forEach(function(r, i){
-    state.students.push({
+    var importedStudent = {
       id: uid("stu"), admissionNo: nums ? nums[i] : legacyAdmissionNo(),
       name:r.name, gender:r.gender, dob:r.dob, photo:"",
       sectionId: ca.sectionId, classArmId: classArmId, departmentId:null,
       status:"Active", guardianPhone:r.guardianPhone, address:r.address, customFields:{},
-      enrollmentHistory:[{ sessionId: state.currentSessionId, classArmId: classArmId, sectionId: ca.sectionId, departmentId:null }],
-      createdAt: Date.now()
-    });
+      enrollmentHistory:[], createdAt: Date.now()
+    };
+    appendStudentEnrollmentEvent(importedStudent, { sessionId:state.currentSessionId, classArmId:classArmId, sectionId:ca.sectionId, departmentId:null });
+    state.students.push(importedStudent);
     count++;
   });
   addAudit(state, "Bulk student import", count+" students into "+ca.name);
@@ -491,9 +526,14 @@ function renderStudentProfile(){
 
   var missing = studentMissingFields(stu);
   var ca = byId(state.classArms, stu.classArmId);
-  var historyRows = stu.enrollmentHistory.slice().reverse().map(function(h){
+  var enrollmentHistory = Array.isArray(stu.enrollmentHistory) ? stu.enrollmentHistory : [];
+  var historyRows = enrollmentHistory.slice().reverse().map(function(h){
     var hca = byId(state.classArms, h.classArmId);
-    return '<tr><td>'+escapeHtml(sessionName(h.sessionId))+'</td><td>'+escapeHtml(hca?hca.name:"—")+'</td><td>'+escapeHtml(sectionName(h.sectionId))+'</td><td>'+escapeHtml(departmentName(h.departmentId))+'</td></tr>';
+    var from = h.fromClassArmId ? (byId(state.classArms,h.fromClassArmId)||{}).name : "";
+    var transition = h.transitionType || (h.fromClassArmId ? "CLASS_CHANGE" : "ENROLLMENT");
+    var actor = h.byName || (h.by && (byId(state.users,h.by)||{}).name) || "—";
+    var date = h.at ? new Date(h.at).toLocaleDateString() : "—";
+    return '<tr><td>'+escapeHtml(sessionName(h.sessionId))+'</td><td>'+escapeHtml(transition.replace(/_/g," "))+'</td><td>'+escapeHtml(from||"—")+' → '+escapeHtml(hca?hca.name:"—")+'</td><td>'+escapeHtml(sectionName(h.sectionId))+'</td><td>'+escapeHtml(departmentName(h.departmentId))+'</td><td>'+escapeHtml(date)+'</td><td>'+escapeHtml(actor)+'</td><td>'+escapeHtml(h.reason||"—")+'</td></tr>';
   }).join("");
 
   var termResultsHtml = state.terms.slice().sort(function(a,b){
@@ -542,7 +582,7 @@ function renderStudentProfile(){
     '</div>'+
     '<div class="card">'+
       '<div class="card-header"><h3>Academic History</h3></div>'+
-      (historyRows ? '<div class="table-wrap"><table class="data-table"><thead><tr><th>Session</th><th>Class</th><th>Section</th><th>Department</th></tr></thead><tbody>'+historyRows+'</tbody></table></div>' : '<div class="empty-inline">No history yet.</div>')+
+      (historyRows ? '<div class="table-wrap"><table class="data-table"><thead><tr><th>Session</th><th>Transition</th><th>From → To</th><th>Section</th><th>Department</th><th>Date</th><th>Recorded by</th><th>Reason</th></tr></thead><tbody>'+historyRows+'</tbody></table></div>' : '<div class="empty-inline">No history yet.</div>')+
     '</div>'+
   '</div>'+
   '<h3 class="section-title">Results — '+escapeHtml(sessionName(state.currentSessionId))+'</h3>'+
