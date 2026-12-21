@@ -132,6 +132,46 @@ function mergeAppendOnly(serverArr, payloadArr) {
   return server.concat(additions);
 }
 
+function validateAssignmentChanges(serverState, finalState) {
+  const oldTeacher = new Map((serverState.teacherAssignments || []).map((a) => [a.id, a]));
+  const changedTeacher = (finalState.teacherAssignments || []).filter((a) => !oldTeacher.has(a.id) || jstr(oldTeacher.get(a.id)) !== jstr(a));
+  for (const a of changedTeacher) {
+    if (!a.active) continue;
+    const teacher = byId(finalState.users, a.teacherId);
+    const subject = byId(finalState.subjects, a.subjectId);
+    const classArm = byId(finalState.classArms, a.classArmId);
+    const session = byId(finalState.sessions, a.sessionId);
+    const term = byId(finalState.terms, a.termId);
+    if (!teacher || teacher.role !== "TEACHER" || teacher.active === false) throw Object.assign(new Error("Assignment requires an active teacher account."), { status: 422 });
+    if (!subject || subject.active === false) throw Object.assign(new Error("Assignment requires an active subject."), { status: 422 });
+    if (!classArm || classArm.active === false) throw Object.assign(new Error("Assignment requires an active class."), { status: 422 });
+    if (!session || !term || term.sessionId !== a.sessionId || !a.sessionId || !a.termId) throw Object.assign(new Error("Assignment session and term must exist and belong together."), { status: 422 });
+    if (!(subject.sectionIds || []).includes(classArm.sectionId)) throw Object.assign(new Error("The subject is not applicable to the selected class section."), { status: 422 });
+    if (classArm.departmentId && (subject.departmentIds || []).length && !subject.departmentIds.includes(classArm.departmentId)) throw Object.assign(new Error("The subject is not applicable to the selected class department."), { status: 422 });
+  }
+  const groups = new Map();
+  (finalState.teacherAssignments || []).filter((a) => a && a.active).forEach((a) => {
+    const key = [a.subjectId, a.classArmId, a.sessionId, a.termId].join("::");
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(a);
+  });
+  for (const group of groups.values()) {
+    const teachers = new Set(group.map((a) => a.teacherId));
+    if (teachers.size !== group.length) throw Object.assign(new Error("Duplicate active teacher assignment detected."), { status: 422 });
+    if (group.length > 1 && !group.every((a) => a.coTeaching === true)) throw Object.assign(new Error("Multiple teachers may share a subject/class/term only when co-teaching is enabled on every assignment."), { status: 422 });
+  }
+
+  const oldForms = new Map((serverState.formTeacherAssignments || []).map((a) => [a.id, a]));
+  const changedForms = (finalState.formTeacherAssignments || []).filter((a) => !oldForms.has(a.id) || jstr(oldForms.get(a.id)) !== jstr(a));
+  for (const a of changedForms) {
+    if (!a.active) continue;
+    const teacher = byId(finalState.users, a.teacherId);
+    const classArm = byId(finalState.classArms, a.classArmId);
+    if (!teacher || teacher.role !== "TEACHER" || teacher.active === false || !classArm || classArm.active === false) throw Object.assign(new Error("Form-teacher assignment requires an active teacher and active class."), { status: 422 });
+    if (a.sessionId && !byId(finalState.sessions, a.sessionId)) throw Object.assign(new Error("Form-teacher assignment references an unknown session."), { status: 422 });
+  }
+}
+
 /* ---------------- authorization: reconcile, don't reject ---------------- */
 
 // Only these school-record fields are writable by PRINCIPAL and ACADEMIC_SUPERVISOR.
@@ -330,6 +370,7 @@ function buildAuthorizedState(auth, serverState, payload, wasStale) {
     // UPGRADE (security): an ADMIN may manage users, but must never be able to
     // create, promote, demote, edit or delete a SUPER_ADMIN account.
     if (role === "ADMIN") result.users = protectSuperAdmins(serverState.users, result.users);
+    validateAssignmentChanges(serverState, result);
     return result;
   }
 
