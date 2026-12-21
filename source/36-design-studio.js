@@ -17,7 +17,7 @@ var LADYBIRD_DESIGN_DEFAULTS = {
   font:"inter"
 };
 var LADYBIRD_DESIGN_PRESETS = [
-  {id:"classic",name:"Classic Navy & Gold",tokens:{primary:"#2150BE",accent:"#C9A24B",page:"#F1F4FA",surface:"#FFFFFF",card:"#FFFFFF",statCard:"#F2F6FD",text:"#142033",radius:"14px",font:"system"}},
+  {id:"classic",name:"Classic Navy & Gold",tokens:{primary:"#2150BE",accent:"#C9A24B",page:"#F1F4FA",surface:"#FFFFFF",card:"#FFFFFF",statCard:"#F2F6FD",text:"#142033",radius:"14px",font:"inter"}},
   {id:"emerald",name:"Emerald & Gold",tokens:{primary:"#176B52",accent:"#C9A24B",page:"#F3F7F4",surface:"#FFFFFF",text:"#18342B",radius:"14px",font:"system"}},
   {id:"royal",name:"Royal Purple",tokens:{primary:"#6041A6",accent:"#D6B35F",page:"#F6F3FA",surface:"#FFFFFF",text:"#282039",radius:"14px",font:"georgia"}},
   {id:"slate",name:"Corporate Slate",tokens:{primary:"#40546B",accent:"#B18B49",page:"#F2F4F6",surface:"#FFFFFF",text:"#1F2933",radius:"10px",font:"system"}},
