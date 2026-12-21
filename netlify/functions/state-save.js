@@ -26,6 +26,15 @@ const { respond } = require("./_http");
 const stateCache = require("./_cache");
 const { idempotencyLedgerReady } = require("./_sync-schema");   // guards against code shipping before migration 0008
 
+function keyBelongsToArchivedTerm(key, value, sessionId, termId) {
+  const text = String(key || "");
+  const segments = text.split("::");
+  if (segments.indexOf(String(sessionId)) > -1 && segments.indexOf(String(termId)) > -1) return true;
+  if (text.endsWith("_" + String(sessionId) + "_" + String(termId))) return true;
+  return !!(value && typeof value === "object" &&
+    value.termId === termId && value.sessionId === sessionId);
+}
+
 exports.handler = async (event) => {
   if (event.httpMethod !== "POST") {
     return { statusCode: 405, body: JSON.stringify({ ok: false, error: "Method not allowed" }) };
@@ -179,7 +188,7 @@ exports.handler = async (event) => {
             });
             ["subjectProgress", "classSubjectStatus", "classApproval", "studentComments", "domainScores", "attendance"].forEach((key) => {
               const map = finalState[key] && typeof finalState[key] === "object" ? finalState[key] : {};
-              Object.keys(map).forEach((k) => { if (k.includes(arch.term_id)) delete map[k]; });
+              Object.keys(map).forEach((k) => { if (keyBelongsToArchivedTerm(k, map[k], arch.session_id, arch.term_id)) delete map[k]; });
               finalState[key] = map;
             });
           });
@@ -257,3 +266,5 @@ exports.handler = async (event) => {
     return { statusCode: status, body: JSON.stringify({ ok: false, error: err.message || "Save failed." }) };
   }
 };
+
+exports._internals = { keyBelongsToArchivedTerm };
