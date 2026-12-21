@@ -130,7 +130,7 @@ function renderAdminDashboard(){
     '</div>' : '')+
     (ladybirdDashboardWidgetVisible("ADMIN","grades") ? '<div class="card">'+
       '<div class="card-header"><h3>Grade Distribution (this term)</h3></div>'+
-      '<div class="bar-chart">'+gradeBars+'</div>'+
+      '<div class="bar-chart" role="list" aria-label="Grade distribution for the current term">'+gradeBars+'</div>'+
     '</div>' : '')+
   '</div>';
 }
