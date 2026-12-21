@@ -33,4 +33,4 @@ const stale={sessionId:"session-a",termId:"term-1",classArmId:"jss1",subjectId:"
 store[scopedKey]=JSON.stringify({"session-a::term-1::jss1::math::stu-1":stale});
 assert.strictEqual(ctx.restoreScoreDrafts("math","jss1","session-a","term-1"),0);
 assert.strictEqual(JSON.parse(store[scopedKey])["session-a::term-1::jss1::math::stu-1"],undefined);
-console.log("Score draft recovery tests: 10 assertions passed.");
+console.log("Score draft recovery regression checks passed.");
