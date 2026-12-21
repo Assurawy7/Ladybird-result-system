@@ -138,9 +138,13 @@ function copyPreviousTermAssignments(){
   if(!source.length){toast("The previous term has no active subject assignments to copy.","warn");return;}
   if(!window.confirm("Copy the previous term's active subject assignments into "+termName(targetTerm)+"? Existing assignments will be kept and duplicates skipped.")) return;
   var created=0,skipped=0,conflicts=0,invalid=0;
+  var invalidReasons={teacher:0,subject:0,classArm:0,section:0};
   source.forEach(function(a){
     var teacher=byId(state.users,a.teacherId),su=byId(state.subjects,a.subjectId),ca=byId(state.classArms,a.classArmId);
-    if(!teacher || teacher.role!=="TEACHER" || teacher.active===false || !su || su.active===false || !ca || ca.active===false || (su.sectionIds||[]).indexOf(ca.sectionId)<0){invalid++;return;}
+    if(!teacher || teacher.role!=="TEACHER" || teacher.active===false){invalid++;invalidReasons.teacher++;return;}
+    if(!su || su.active===false){invalid++;invalidReasons.subject++;return;}
+    if(!ca || ca.active===false){invalid++;invalidReasons.classArm++;return;}
+    if((su.sectionIds||[]).indexOf(ca.sectionId)<0){invalid++;invalidReasons.section++;return;}
     var existing=state.teacherAssignments.filter(function(x){return x.sessionId===targetSession && x.termId===targetTerm && x.subjectId===a.subjectId && x.classArmId===a.classArmId;});
     if(existing.some(function(x){return x.teacherId===a.teacherId;})){skipped++;return;}
     var activeExisting=existing.filter(function(x){return x.active!==false;});
@@ -150,7 +154,8 @@ function copyPreviousTermAssignments(){
     created++;
   });
   addAudit(state,"Previous term assignments copied",termName(previous.id)+" → "+termName(targetTerm)+": "+created+" created, "+skipped+" skipped, "+conflicts+" conflict(s), "+invalid+" invalid");
-  toast(created+" assignment(s) copied"+(skipped?", "+skipped+" already existed":"")+(conflicts?", "+conflicts+" conflict(s) blocked":"")+(invalid?", "+invalid+" invalid assignment(s) skipped":"")+".");
+  var invalidDetail=invalid?" Invalid: "+invalidReasons.teacher+" teacher, "+invalidReasons.subject+" subject, "+invalidReasons.classArm+" class, "+invalidReasons.section+" section mismatch.":"";
+  toast(created+" assignment(s) copied"+(skipped?", "+skipped+" already existed":"")+(conflicts?", "+conflicts+" conflict(s) blocked":"")+(invalid?", "+invalid+" invalid assignment(s) skipped.":"")+(invalidDetail?invalidDetail:""));
   scheduleSave(); renderApp();
 }
 function renderSubjectAssignments(){
