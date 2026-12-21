@@ -183,10 +183,12 @@ function protectTeachersWithAssignmentHistory(serverState, finalState) {
 function protectSubjectsWithAcademicHistory(serverState, finalState) {
   if (!Array.isArray(finalState.subjects)) { finalState.subjects = deepClone(serverState.subjects || []); return; }
   const refs = new Set();
-  (finalState.scores || []).forEach((r) => { if (r && r.subjectId) refs.add(r.subjectId); });
-  (finalState.teacherAssignments || []).forEach((r) => { if (r && r.subjectId) refs.add(r.subjectId); });
+  (serverState.scores || []).concat(finalState.scores || []).forEach((r) => { if (r && r.subjectId) refs.add(r.subjectId); });
+  (serverState.teacherAssignments || []).concat(finalState.teacherAssignments || []).forEach((r) => { if (r && r.subjectId) refs.add(r.subjectId); });
   ["classSubjectStatus", "subjectProgress"].forEach((key) => {
-    Object.keys(finalState[key] || {}).forEach((k) => { const id = k.split("::")[1]; if (id) refs.add(id); });
+    [serverState[key] || {}, finalState[key] || {}].forEach((map) => {
+      Object.keys(map).forEach((k) => { const id = k.split("::")[1]; if (id) refs.add(id); });
+    });
   });
   const current = new Set((finalState.subjects || []).map((x) => x && x.id));
   (serverState.subjects || []).forEach((su) => {
