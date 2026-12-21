@@ -200,6 +200,34 @@ function overlayArrayById(serverArr, payloadArr, isAllowed) {
  * owns (e.g. their own form class), keeping just that transition at the
  * server's current value instead of failing the whole save.
  */
+function overlayAssignedScoreRecords(serverArr, payloadArr, isAllowed) {
+  serverArr = serverArr || [];
+  payloadArr = payloadArr || [];
+  const incomingById = new Map();
+  payloadArr.forEach((r) => { if (r && r.id) incomingById.set(r.id, r); });
+  const result = [];
+  const seen = new Set();
+  const identity = (r) => ["studentId", "subjectId", "classArmId", "sessionId", "termId"].every((k) => r[k] === undefined || r[k] === null ? (r[k] == null) : true);
+  const sameScope = (a, b) => ["studentId", "subjectId", "classArmId", "sessionId", "termId"].every((k) => a[k] === b[k]);
+  serverArr.forEach((before) => {
+    if (!before || !before.id) return;
+    seen.add(before.id);
+    const after = incomingById.get(before.id);
+    if (!after) {
+      if (!isAllowed(before)) result.push(before);
+      return;
+    }
+    if (jstr(before) === jstr(after)) { result.push(before); return; }
+    if (isAllowed(before) && isAllowed(after) && sameScope(before, after)) result.push(after);
+    else result.push(before);
+  });
+  payloadArr.forEach((after) => {
+    if (!after || !after.id || seen.has(after.id)) return;
+    if (isAllowed(after)) result.push(after);
+  });
+  return result;
+}
+
 function overlayMapByKey(serverMap, payloadMap, isAllowed, publishGate) {
   serverMap = serverMap || {}; payloadMap = payloadMap || {};
   const result = Object.assign({}, serverMap);
@@ -372,7 +400,7 @@ function buildAuthorizedState(auth, serverState, payload, wasStale) {
   // TEACHER: narrowest role - only these collections, each validated
   // record-by-record against real assignments in serverState (never the
   // client's own possibly-stale claim about its assignments).
-  finalState.scores = overlayArrayById(serverState.scores, payload.scores, isMySubjectRecord);
+  finalState.scores = overlayAssignedScoreRecords(serverState.scores, payload.scores, isMySubjectRecord);
   finalState.classSubjectStatus = overlayMapByKey(
     serverState.classSubjectStatus, payload.classSubjectStatus,
     (key) => { const parts = key.split("::"); return isMyFormClassArm(parts[0]) || isMySubjectStatusKey(key); },
