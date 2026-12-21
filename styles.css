@@ -191,6 +191,21 @@ select{cursor:pointer;}
 .nav-item.active .icon{background:var(--gold-gradient);color:var(--midnight-900);box-shadow:0 8px 16px -6px rgba(213,176,92,.75),inset 0 1px 0 rgba(255,255,255,.65);}
 .content{flex:1;padding:28px 32px 96px;min-width:0;animation:content-in .35s var(--ease) both;}
 @keyframes content-in{ from{opacity:0;transform:translateY(6px);} to{opacity:1;transform:none;} }
+
+/* Timetable draft editor: accessible focus, validation feedback and safe mobile clearance. */
+.tt-manager-stack{padding-bottom:calc(112px + env(safe-area-inset-bottom,0px));}
+.tt-editor-row .form-grid>label{display:flex;flex-direction:column;align-items:stretch;gap:6px;}
+.tt-required{display:inline;color:#B45345;font-weight:800;margin-left:2px;}
+.tt-editor-row .form-grid input:focus-visible,
+.tt-editor-row .form-grid select:focus-visible,
+#tt-title:focus-visible{outline:2px solid rgba(33,80,190,.48);outline-offset:2px;box-shadow:0 0 0 3px rgba(33,80,190,.09);border-color:#7896D3;}
+.tt-editor-row .form-grid input:focus:not(:focus-visible),
+.tt-editor-row .form-grid select:focus:not(:focus-visible),
+#tt-title:focus:not(:focus-visible){outline:none;box-shadow:none;}
+.tt-row-error{display:none;margin:10px 0 2px;padding:9px 11px;border:1px solid #F0C7C2;border-radius:10px;background:#FFF7F5;color:#9A342B;font-size:12px;line-height:1.45;font-weight:650;}
+.tt-editor-row.tt-row-invalid{border-color:#D98B82!important;box-shadow:0 0 0 1px rgba(185,74,63,.10);}
+@media(max-width:880px){.tt-manager-stack{padding-bottom:calc(136px + env(safe-area-inset-bottom,0px));}}
+
 .mobile-nav{display:none;}
 
 @media (max-width:1100px){
