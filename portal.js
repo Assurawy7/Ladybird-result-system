@@ -89,9 +89,13 @@
 
   function home() {
     var kid = S.child, tabs = [["results", "\uD83C\uDF93", "Results"], ["fees", "\u20A6", "Fees"], ["attendance", "\uD83D\uDCC5", "Attendance"], ["timetable", "\uD83D\uDDD3", "Timetable"], ["notices", "\uD83D\uDD14", "Notices"]];
+    var now = new Date(), hour = now.getHours();
+    var greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+    var today = now.toLocaleDateString("en-NG", { weekday:"long", day:"numeric", month:"long", year:"numeric" });
     var unread = (S.notes && S.notes.notifications ? S.notes.notifications.filter(function (n) { return !n.readAt; }).length : 0);
     var kids = S.children.length > 1 ? '<div class="p-kids">' + S.children.map(function (c) { return '<button class="p-kid' + (c.id === kid.id ? " on" : "") + '" data-kid="' + esc(c.id) + '"><b>' + esc(c.name) + '</b><span>' + esc(c.classLabel) + '</span></button>'; }).join("") + '</div>' : "";
     shell('<div class="p-top"><h1>' + esc(S.school.name || "Parents' Portal") + '<small>' + esc(S.account.name) + (S.children.length === 1 ? " \u00B7 " + esc(kid.name) + " (" + esc(kid.classLabel) + ")" : "") + '</small></h1><button id="p-out">Sign out</button></div>' + kids +
+      '<div class="p-card" style="margin:14px 0;background:linear-gradient(120deg,#FFFFFF,#F2F6FF);border:1px solid #DCE5F5"><div style="font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#2150BE">' + esc(greeting) + '</div><h2 style="margin:4px 0;font-size:21px">Welcome, ' + esc((S.account.name || "Parent").split(/\s+/)[0]) + '!</h2><p class="p-note" style="margin:0 0 8px">Wishing you and your child a happy, successful learning day.</p><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:11px;color:#65738A"><b>Parent / Guardian</b><span>' + esc(today) + '</span></div></div>' +
       '<div id="p-body"></div><div class="p-tabs">' + tabs.map(function (t) { return '<button data-tab="' + t[0] + '" class="' + (S.tab === t[0] ? "on" : "") + '"><i>' + t[1] + '</i>' + t[2] + (t[0] === "notices" && unread ? '<span class="p-badge">' + unread + '</span>' : "") + '</button>'; }).join("") + '</div>');
     document.getElementById("p-out").onclick = signOut;
     Array.prototype.forEach.call(root.querySelectorAll("[data-kid]"), function (b) { b.onclick = function () { S.child = S.children.filter(function (c) { return c.id === b.getAttribute("data-kid"); })[0]; home(); }; });
