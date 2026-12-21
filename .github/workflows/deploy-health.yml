@@ -11,6 +11,10 @@ on:
   schedule:
     - cron: "17 */6 * * *"      # also a health check every 6 hours
 
+concurrency:
+  group: ladybird-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
