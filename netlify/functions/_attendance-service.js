@@ -184,9 +184,21 @@ function createAttendanceService(store, opts) {
       const stu = (refs.students || []).find((s) => s.id === input.studentId); if (!stu) throw notFound("Student not found.");
       if (actor.role !== "PROPRIETOR") needManage(actor, refs, stu.classArmId);
       const from = input.from || addDays(todayIso(now), -120), to = input.to || todayIso(now);
-      const { per } = await collect(t, refs, stu.classArmId, from, to);
-      const e = per[stu.id] || { counts: emptyCounts(), days: [] };
-      return { studentId: stu.id, name: stu.name, from, to, ratePercent: rate(e.counts), counts: e.counts, days: e.days.sort((a, b) => b.date.localeCompare(a.date)), warnings: warningFor(e) };
+      if (!isIso(from) || !isIso(to) || from > to) throw bad("Choose a valid date range.");
+      const span = Math.round((new Date(to + "T00:00:00Z") - new Date(from + "T00:00:00Z")) / 86400000);
+      if (span > 400) throw bad("Choose a date range of 400 days or less.");
+      let days;
+      if (typeof t.listStudentAttendance === "function") {
+        days = await t.listStudentAttendance({ classArmId:stu.classArmId, studentId:stu.id, from, to });
+      } else {
+        const { per } = await collect(t, refs, stu.classArmId, from, to);
+        days = (per[stu.id] || { days:[] }).days;
+      }
+      const counts = emptyCounts();
+      days.forEach((d) => { if (counts[d.status] !== undefined) counts[d.status]++; });
+      const entry = { counts, days };
+      return { studentId: stu.id, name: stu.name, from, to, ratePercent: rate(counts), counts,
+        days: days.slice().sort((a, b) => b.date.localeCompare(a.date)), warnings: warningFor(entry) };
     });
   }
 
@@ -196,14 +208,22 @@ function createAttendanceService(store, opts) {
       const refs = await t.refs();
       needClass(refs, input.classArmId); needManage(actor, refs, input.classArmId);
       const sessionId = input.sessionId || refs.currentSessionId, termId = input.termId || refs.currentTermId;
-      const regs = await t.listRegistersForTerm({ classArmId: input.classArmId, sessionId, termId });
-      const marks = await t.listMarksForRegisters(regs.map((r) => r.id));
-      const per = {}; marks.forEach((m) => { (per[m.studentId] = per[m.studentId] || emptyCounts())[m.status]++; });
+      let totalDays, per = {};
+      if (typeof t.attendanceCountsForTerm === "function") {
+        const aggregate = await t.attendanceCountsForTerm({ classArmId:input.classArmId, sessionId, termId });
+        totalDays = aggregate.totalDays;
+        aggregate.rows.forEach((r) => { per[r.studentId] = { P:r.P, A:r.A, L:r.L, E:r.E }; });
+      } else {
+        const regs = await t.listRegistersForTerm({ classArmId: input.classArmId, sessionId, termId });
+        const marks = await t.listMarksForRegisters(regs.map((r) => r.id));
+        totalDays = regs.length;
+        marks.forEach((m) => { (per[m.studentId] = per[m.studentId] || emptyCounts())[m.status]++; });
+      }
       return {
-        sessionId, termId, totalDays: regs.length,
+        sessionId, termId, totalDays,
         students: classStudents(refs, input.classArmId).filter((s) => BILLABLE.indexOf(s.status) > -1).map((s) => {
           const c = per[s.id] || emptyCounts();
-          return { studentId: s.id, name: s.name, totalDays: regs.length, present: c.P + c.L, absent: c.A + c.E, late: c.L };
+          return { studentId: s.id, name: s.name, totalDays, present: c.P + c.L, absent: c.A + c.E, late: c.L };
         }),
       };
     });
