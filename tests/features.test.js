@@ -120,7 +120,7 @@ const ids=(c,expr)=>run(c,`(${expr}).map(function(x){return x.id})`).join();
 // ===== D. Server: who may write progress notes =====
 { const orig=Module._load; Module._load=function(req,...a){ return req==="bcryptjs"?{hashSync:()=>"h",compare:async()=>false}:(req==="@neondatabase/serverless"?{Pool:function(){return {query:async()=>({rows:[]})};},neonConfig:{}}:orig.call(this,req,...a)); };
   const { buildAuthorizedState } = require(R+"/netlify/functions/_state.js");
-  const server={ users:[], teacherAssignments:[{teacherId:"u1",subjectId:"eng",classArmId:"p1",active:true}], formTeacherAssignments:[], scores:[], classSubjectStatus:{}, classApproval:{}, studentComments:{}, domainScores:{}, attendance:{}, students:[], subjectProgress:{}, auditLog:[], notifications:[] };
+  const server={ users:[], teacherAssignments:[{teacherId:"u1",subjectId:"eng",classArmId:"p1",sessionId:"s1",termId:"t1",active:true}], formTeacherAssignments:[], scores:[], classSubjectStatus:{}, classApproval:{}, studentComments:{}, domainScores:{}, attendance:{}, students:[], subjectProgress:{}, auditLog:[], notifications:[] };
   const payload=JSON.parse(JSON.stringify(server)); payload.subjectProgress={"p1::eng::s1::t1":{percent:20},"p1::hau::s1::t1":{percent:99}};
   const out=buildAuthorizedState({user:{id:"u1",role:"TEACHER"}},server,payload,false);
   t("D1 a teacher's progress note is saved for their OWN subject/class", out.subjectProgress["p1::eng::s1::t1"] && out.subjectProgress["p1::eng::s1::t1"].percent===20);
