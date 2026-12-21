@@ -140,27 +140,44 @@ function renderSubjectAssignments(){
 }
 function addSubjectAssignment(){
   var teacherId = el("sa-teacher").value;
+  var teacher = byId(state.users, teacherId);
   var subjectIds = qsa(".sa-subject-check:checked").map(function(c){return c.value;});
   var classArmIds = qsa(".sa-class-check:checked").map(function(c){return c.value;});
   var termIds = qsa(".sa-term-check:checked").map(function(c){return c.value;});
-  if (!subjectIds.length || !classArmIds.length || !termIds.length){
-    toast("Select at least one subject, one class, and one term.", "error"); return;
-  }
-  var created = 0, skipped = 0;
+  var allowCoTeaching = !!(el("sa-coteach") && el("sa-coteach").checked);
+  if (!teacher || teacher.role!=="TEACHER" || teacher.active===false){ toast("Choose an active teacher.","error"); return; }
+  if (!subjectIds.length || !classArmIds.length || !termIds.length){ toast("Select at least one subject, one class, and one term.","error"); return; }
+  var invalid = [];
+  subjectIds.forEach(function(subjectId){
+    var su=byId(state.subjects,subjectId);
+    if(!su || !su.active) invalid.push("Inactive or missing subject");
+    classArmIds.forEach(function(classArmId){
+      var ca=byId(state.classArms,classArmId);
+      if(!ca || !ca.active){ invalid.push("Inactive or missing class"); return; }
+      if(su && (su.sectionIds||[]).indexOf(ca.sectionId)<0) invalid.push((su.name||"Subject")+" does not apply to "+ca.name);
+      if(su && ca.departmentId && su.departmentIds && su.departmentIds.length && su.departmentIds.indexOf(ca.departmentId)<0) invalid.push((su.name||"Subject")+" does not apply to "+ca.name+"'s department");
+    });
+  });
+  termIds.forEach(function(termId){
+    var term=byId(state.terms,termId);
+    if(!term || term.sessionId!==state.currentSessionId) invalid.push("Selected term does not belong to the current session");
+  });
+  if(invalid.length){ toast(Array.from(new Set(invalid)).slice(0,2).join("; "),"error"); return; }
+  var created=0, skipped=0, conflicts=0;
   subjectIds.forEach(function(subjectId){
     classArmIds.forEach(function(classArmId){
       termIds.forEach(function(termId){
-        var dup = state.teacherAssignments.some(function(a){
-          return a.active && a.subjectId===subjectId && a.classArmId===classArmId && a.termId===termId && a.sessionId===state.currentSessionId;
-        });
-        if (dup){ skipped++; return; }
-        state.teacherAssignments.push({ id: uid("ta"), teacherId:teacherId, subjectId:subjectId, classArmId:classArmId, sessionId: state.currentSessionId, termId:termId, active:true });
+        var existing=state.teacherAssignments.filter(function(a){return a.active && a.subjectId===subjectId && a.classArmId===classArmId && a.sessionId===state.currentSessionId && a.termId===termId;});
+        if(existing.some(function(a){return a.teacherId===teacherId;})){skipped++;return;}
+        if(existing.length && !allowCoTeaching){conflicts++;return;}
+        if(existing.length) existing.forEach(function(a){a.coTeaching=true;});
+        state.teacherAssignments.push({id:uid("ta"),teacherId:teacherId,subjectId:subjectId,classArmId:classArmId,sessionId:state.currentSessionId,termId:termId,active:true,coTeaching:!!existing.length || allowCoTeaching});
         created++;
       });
     });
   });
-  addAudit(state, "Bulk teacher assignment", userName(teacherId)+" -> "+created+" assignment(s) created"+(skipped?", "+skipped+" skipped (already assigned)":""));
-  toast(created+" assignment(s) created"+(skipped?", "+skipped+" already existed and were skipped":"")+".");
+  addAudit(state,"Bulk teacher assignment",userName(teacherId)+" -> "+created+" assignment(s) created"+(conflicts?", "+conflicts+" conflict(s) blocked":""));
+  toast(created+" assignment(s) created"+(skipped?", "+skipped+" duplicate(s) skipped":"")+(conflicts?", "+conflicts+" conflict(s) blocked":"")+".");
   scheduleSave(); renderApp();
 }
 function toggleAssignment(id, kind){
@@ -170,15 +187,16 @@ function toggleAssignment(id, kind){
   scheduleSave(); renderApp();
 }
 function removeAssignment(id, kind){
-  if (!window.confirm("Remove this assignment?")) return;
-  if (kind==="subject") state.teacherAssignments = state.teacherAssignments.filter(function(a){return a.id!==id;});
-  else state.formTeacherAssignments = state.formTeacherAssignments.filter(function(a){return a.id!==id;});
-  addAudit(state, "Assignment removed", id);
+  var arr = kind==="subject" ? state.teacherAssignments : state.formTeacherAssignments;
+  var a = byId(arr,id); if(!a) return;
+  if(!window.confirm("Deactivate this assignment? Its historical record will be retained.")) return;
+  a.active=false;
+  addAudit(state,"Assignment deactivated",id);
   scheduleSave(); renderApp();
 }
 
 function renderFormAssignments(){
-  var teachers = state.users.filter(function(u){return u.role==="TEACHER";});
+  var teachers = state.users.filter(function(u){return u.role==="TEACHER" && u.active!==false;});
   var rows = state.formTeacherAssignments.filter(function(a){return a.sessionId===state.currentSessionId;}).map(function(a){
     var t = byId(state.users, a.teacherId), ca = byId(state.classArms, a.classArmId);
     return '<tr><td>'+escapeHtml(t?t.name:"—")+'</td><td>'+escapeHtml(ca?ca.name:"—")+'</td>'+
