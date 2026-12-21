@@ -24,11 +24,14 @@ function openTeacherProfile(teacherId){
   var t=byId(state.users,teacherId); if(!t) return;
   var subjects=state.teacherAssignments.filter(function(a){return a.teacherId===teacherId;});
   var forms=state.formTeacherAssignments.filter(function(a){return a.teacherId===teacherId;});
-  var rows=subjects.map(function(a){return "<tr><td>"+escapeHtml(subjectName(a.subjectId))+"</td><td>"+escapeHtml(classArmName(a.classArmId))+"</td><td>"+escapeHtml(sessionName(a.sessionId))+"</td><td>"+escapeHtml(termName(a.termId))+"</td><td>"+(a.active?"Active":"Historical")+"</td></tr>";}).join("");
-  var formRows=forms.map(function(a){return "<tr><td>"+escapeHtml(classArmName(a.classArmId))+"</td><td>"+escapeHtml(sessionName(a.sessionId))+"</td><td>"+(a.active?"Active":"Historical")+"</td></tr>";}).join("");
-  openModal("<div class=\\"modal-header\\"><h3>"+escapeHtml(t.name)+" — Teacher Profile</h3><button class=\\"icon-btn\\" onclick=\\"closeModal()\\">"+ICONS("x")+"</button></div><div class=\\"modal-body\\"><p><strong>Username:</strong> "+escapeHtml(t.username)+" · <strong>Status:</strong> "+(t.active?"Active":"Inactive")+"</p><h4>Subject assignment history ("+subjects.length+")</h4><div class=\\"table-wrap\\"><table class=\\"data-table\\"><thead><tr><th>Subject</th><th>Class</th><th>Session</th><th>Term</th><th>Status</th></tr></thead><tbody>"+(rows||"<tr><td colspan=\\"5\\">No subject assignments.</td></tr>")+"</tbody></table></div><h4>Form-class history ("+forms.length+")</h4><div class=\\"table-wrap\\"><table class=\\"data-table\\"><thead><tr><th>Class</th><th>Session</th><th>Status</th></tr></thead><tbody>"+(formRows||"<tr><td colspan=\\"3\\">No form assignments.</td></tr>")+"</tbody></table></div></div>");
+  var rows=subjects.map(function(a){return '<tr><td>'+escapeHtml(subjectName(a.subjectId))+'</td><td>'+escapeHtml(classArmName(a.classArmId))+'</td><td>'+escapeHtml(sessionName(a.sessionId)||"Legacy")+'</td><td>'+escapeHtml(termName(a.termId)||"—")+'</td><td>'+(a.active?'Active':'Historical')+'</td></tr>';}).join("");
+  var formRows=forms.map(function(a){return '<tr><td>'+escapeHtml(classArmName(a.classArmId))+'</td><td>'+escapeHtml(sessionName(a.sessionId)||"Legacy")+'</td><td>'+(a.active?'Active':'Historical')+'</td></tr>';}).join("");
+  var html='<div class="modal-header"><h3>'+escapeHtml(t.name)+' — Teacher Profile</h3><button class="icon-btn" onclick="closeModal()">'+ICONS("x")+'</button></div>'+
+    '<div class="modal-body"><p><strong>Username:</strong> '+escapeHtml(t.username)+' · <strong>Status:</strong> '+(t.active?'Active':'Inactive')+'</p>'+
+    '<h4>Subject assignment history ('+subjects.length+')</h4><div class="table-wrap"><table class="data-table"><thead><tr><th>Subject</th><th>Class</th><th>Session</th><th>Term</th><th>Status</th></tr></thead><tbody>'+(rows||'<tr><td colspan="5">No subject assignments.</td></tr>')+'</tbody></table></div>'+
+    '<h4>Form-class history ('+forms.length+')</h4><div class="table-wrap"><table class="data-table"><thead><tr><th>Class</th><th>Session</th><th>Status</th></tr></thead><tbody>'+(formRows||'<tr><td colspan="3">No form assignments.</td></tr>')+'</tbody></table></div></div>';
+  openModal(html,{wide:true});
 }
-
 function renderTeacherList(){
   var filter = (state.viewParams||{}).teacherStatusFilter || "all";
   var teachers = state.users.filter(function(u){ return u.role==="TEACHER" && (filter==="all" || (filter==="active" ? u.active!==false : u.active===false)); });
@@ -43,7 +46,7 @@ function renderTeacherList(){
         '<span class="muted small">History retained</span></td></tr>';
   }).join("");
   return '<div class="card">'+
-    '<div class="card-header"><h3>Teachers</h3><div class="header-actions"><select class="field-input field-input-sm" onchange="filterTeacherStatus(this.value)"><option value="all"'+(filter==="all"?" selected":"")+'>All teachers</option><option value="active"'+(filter==="active"?" selected":"")+'>Active</option><option value="inactive"'+(filter==="inactive"?" selected":"")+'>Inactive</option></select><button class="btn btn-primary btn-sm" onclick="openTeacherForm(null)">'+ICONS("plus")+' Add Teacher</button></div>'+
+    '<div class="card-header"><h3>Teachers</h3><div class="header-actions"><select class="field-input field-input-sm" onchange="filterTeacherStatus(this.value)"><option value="all"'+(filter==="all"?" selected":"")+'>All teachers</option><option value="active"'+(filter==="active"?" selected":"")+'>Active</option><option value="inactive"'+(filter==="inactive"?" selected":"")+'>Inactive</option></select><button class="btn btn-primary btn-sm" onclick="openTeacherForm(null)">'+ICONS("plus")+' Add Teacher</button></div></div>'+
     (rows ? '<div class="table-wrap"><table class="data-table"><thead><tr><th>Name</th><th>Username</th><th>Subjects</th><th>Form Class</th><th>Status</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>' : '<div class="empty-state"><h3>No teachers yet</h3></div>')+
     '</div>';
 }
