@@ -132,6 +132,46 @@ function mergeAppendOnly(serverArr, payloadArr) {
   return server.concat(additions);
 }
 
+function preserveAssignmentHistory(serverState, finalState) {
+  const keepMissing = (key) => {
+    const current = new Set((finalState[key] || []).map((a) => a && a.id).filter(Boolean));
+    (serverState[key] || []).forEach((a) => {
+      if (a && a.id && !current.has(a.id)) {
+        finalState[key] = finalState[key] || [];
+        finalState[key].push(Object.assign({}, a, { active: false }));
+      }
+    });
+  };
+  keepMissing("teacherAssignments");
+  keepMissing("formTeacherAssignments");
+}
+function protectTeachersWithAssignmentHistory(serverState, finalState) {
+  const refs = new Set();
+  (finalState.teacherAssignments || []).concat(finalState.formTeacherAssignments || []).forEach((a) => { if (a && a.teacherId) refs.add(a.teacherId); });
+  const current = new Set((finalState.users || []).map((u) => u && u.id));
+  (serverState.users || []).forEach((u) => {
+    if (u && u.role === "TEACHER" && refs.has(u.id) && !current.has(u.id)) {
+      finalState.users = finalState.users || [];
+      finalState.users.push(u);
+    }
+  });
+}
+function protectSubjectsWithAcademicHistory(serverState, finalState) {
+  const refs = new Set();
+  (finalState.scores || []).forEach((r) => { if (r && r.subjectId) refs.add(r.subjectId); });
+  (finalState.teacherAssignments || []).forEach((r) => { if (r && r.subjectId) refs.add(r.subjectId); });
+  ["classSubjectStatus", "subjectProgress"].forEach((key) => {
+    Object.keys(finalState[key] || {}).forEach((k) => { const id = k.split("::")[1]; if (id) refs.add(id); });
+  });
+  const current = new Set((finalState.subjects || []).map((x) => x && x.id));
+  (serverState.subjects || []).forEach((su) => {
+    if (su && refs.has(su.id) && !current.has(su.id)) {
+      finalState.subjects = finalState.subjects || [];
+      finalState.subjects.push(su);
+    }
+  });
+}
+
 function validateAssignmentChanges(serverState, finalState) {
   const oldTeacher = new Map((serverState.teacherAssignments || []).map((a) => [a.id, a]));
   const changedTeacher = (finalState.teacherAssignments || []).filter((a) => !oldTeacher.has(a.id) || jstr(oldTeacher.get(a.id)) !== jstr(a));
@@ -249,7 +289,6 @@ function overlayAssignedScoreRecords(serverArr, payloadArr, isAllowed) {
   payloadArr.forEach((r) => { if (r && r.id) incomingById.set(r.id, r); });
   const result = [];
   const seen = new Set();
-  const identity = (r) => ["studentId", "subjectId", "classArmId", "sessionId", "termId"].every((k) => r[k] === undefined || r[k] === null ? (r[k] == null) : true);
   const sameScope = (a, b) => ["studentId", "subjectId", "classArmId", "sessionId", "termId"].every((k) => a[k] === b[k]);
   serverArr.forEach((before) => {
     if (!before || !before.id) return;
@@ -372,6 +411,9 @@ function buildAuthorizedState(auth, serverState, payload, wasStale) {
     // UPGRADE (security): an ADMIN may manage users, but must never be able to
     // create, promote, demote, edit or delete a SUPER_ADMIN account.
     if (role === "ADMIN") result.users = protectSuperAdmins(serverState.users, result.users);
+    preserveAssignmentHistory(serverState, result);
+    protectTeachersWithAssignmentHistory(serverState, result);
+    protectSubjectsWithAcademicHistory(serverState, result);
     validateAssignmentChanges(serverState, result);
     return result;
   }
