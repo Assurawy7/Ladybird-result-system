@@ -23,91 +23,31 @@ var ASSETS = [
   "./icons/icon-512.png"
 ];
 
-function ladybirdWorkerHasPendingSync(){
-  return new Promise(function(resolve,reject){
-    if (!self.indexedDB) return resolve(false);
-    function inspect(db){
-      if (!db.objectStoreNames.contains("ops")){ db.close(); return resolve(false); }
-      var tx;
-      try { tx = db.transaction(["ops"], "readonly"); }
-      catch(e){ db.close(); return reject(e); }
-      var req = tx.objectStore("ops").getAll();
-      req.onsuccess = function(){
-        var pending = (req.result || []).some(function(op){
-          return op && (op.status === "queued" || op.status === "retry" || op.status === "sending" || op.status === "failed");
-        });
-        db.close();
-        resolve(pending);
-      };
-      req.onerror = function(){ db.close(); reject(req.error || new Error("Could not inspect offline sync queue.")); };
-    }
-    // Avoid creating a new empty database when the app has never used the queue.
-    if (typeof indexedDB.databases === "function"){
-      indexedDB.databases().then(function(list){
-        if (!list.some(function(info){ return info.name === "ladybird-sync"; })) return resolve(false);
-        var req = indexedDB.open("ladybird-sync", 1);
-        req.onsuccess = function(){ inspect(req.result); };
-        req.onerror = function(){ reject(req.error || new Error("Could not open offline sync queue.")); };
-        req.onblocked = function(){ reject(new Error("Offline sync database is busy.")); };
-      }).catch(reject);
-      return;
-    }
-    // Older browsers lack databases(): open the known schema, creating the
-    // same stores as the app if this is the first access.
-    var req = indexedDB.open("ladybird-sync", 1);
-    req.onupgradeneeded = function(){
-      var db = req.result;
-      var ops = db.createObjectStore("ops", { keyPath:"opId" });
-      ops.createIndex("by_status_created", ["status","createdAt"], { unique:false });
-      ops.createIndex("by_user_tenant", ["userId","tenantId"], { unique:false });
-      db.createObjectStore("snapshots", { keyPath:"scopeKey" });
-      var drafts = db.createObjectStore("drafts", { keyPath:"draftId" });
-      drafts.createIndex("by_user_tenant", ["userId","tenantId"], { unique:false });
-      db.createObjectStore("meta", { keyPath:"key" });
-    };
-    req.onsuccess = function(){ inspect(req.result); };
-    req.onerror = function(){ reject(req.error || new Error("Could not open offline sync queue.")); };
-    req.onblocked = function(){ reject(new Error("Offline sync database is busy.")); };
-  });
-}
+/* App-shell updates are independent of the durable IndexedDB queue.
+   The queue lives in the origin's database, not in Cache Storage. Replacing
+   cached HTML/CSS/JS must never wait for, clear, or rewrite pending school
+   operations; the new app reads the same version-1 queue and preserves IDs.
+   Keep this worker limited to static asset caching and never open IndexedDB. */
 
 self.addEventListener("install", function(e){
-  // Check before downloading and again after caching. The second check closes
-  // the common race where an offline save is queued while assets are downloading.
-  e.waitUntil(ladybirdWorkerHasPendingSync().then(function(pending){
-    if (pending) throw new Error("Service-worker update deferred until offline school changes sync.");
-    // cache:"reload" makes every file come fresh from the server, never from the
-    // browser's own HTTP cache. Any failed download aborts the install.
-    return caches.open(CACHE_NAME).then(function(cache){
-      return Promise.all(ASSETS.map(function(url){
-        return fetch(new Request(url, { cache: "reload" })).then(function(resp){
-          if (!resp.ok) throw new Error("Could not cache " + url + " (" + resp.status + ")");
-          return cache.put(url, resp);
-        });
-      }));
-    });
-  }).then(function(){
-    return ladybirdWorkerHasPendingSync();
-  }).then(function(pending){
-    if (pending) return caches.delete(CACHE_NAME).then(function(){
-      throw new Error("Service-worker update deferred until offline school changes sync.");
-    });
-    return self.skipWaiting();
-  }));
+  e.waitUntil(caches.open(CACHE_NAME).then(function(cache){
+    // cache:"reload" avoids reusing an older HTTP-cache response. A failed
+    // download aborts installation, leaving the currently active worker intact.
+    return Promise.all(ASSETS.map(function(url){
+      return fetch(new Request(url, { cache: "reload" })).then(function(resp){
+        if (!resp.ok) throw new Error("Could not cache " + url + " (" + resp.status + ")");
+        return cache.put(url, resp);
+      });
+    }));
+  }).then(function(){ return self.skipWaiting(); }));
 });
 
 self.addEventListener("activate", function(e){
-  // Re-check at activation: a save can be queued after install's final check
-  // but before this worker takes control. If so, fail activation and preserve
-  // the previous active worker and its cache.
-  e.waitUntil(ladybirdWorkerHasPendingSync().then(function(pending){
-    if (pending) return caches.delete(CACHE_NAME).then(function(){
-      throw new Error("Service-worker activation deferred until offline school changes sync.");
-    });
-    return caches.keys().then(function(keys){
-      return Promise.all(keys.filter(function(k){ return k!==CACHE_NAME; }).map(function(k){ return caches.delete(k); }));
-    }).then(function(){ return self.clients.claim(); });
-  }));
+  // Cache replacement never touches IndexedDB. Pending, failed and in-flight
+  // operations remain intact while the new app shell takes control.
+  e.waitUntil(caches.keys().then(function(keys){
+    return Promise.all(keys.filter(function(k){ return k!==CACHE_NAME; }).map(function(k){ return caches.delete(k); }));
+  }).then(function(){ return self.clients.claim(); }));
 });
 
 self.addEventListener("fetch", function(e){
