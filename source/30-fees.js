@@ -113,8 +113,26 @@ function feesLoadDebtors(){ feesEnsure("debtors", function(){ return feesGet("re
 function feesLoadPending(){ if (feesCan("approve") || feesCan("money")) feesEnsure("pending", function(){ return feesGet("pending-adjustments"); }); }
 function feesLoadCats(){ feesEnsure("cats", function(){ return feesGet("categories"); }); }
 function feesLoadStructs(){ feesEnsure("structs", function(){ return feesGet("structures", { sessionId: state.currentSessionId }); }); }
+function feesInvoiceQuery(offset){
+  return feesGet("invoices", { sessionId: state.currentSessionId, termId: state.currentTermId,
+    classArmId: FEES.filter.classArmId, status: FEES.filter.status, search: FEES.filter.search,
+    limit: 300, offset: offset || 0 });
+}
 function feesLoadInvoices(){
-  feesEnsure("invoices", function(){ return feesGet("invoices", { sessionId: state.currentSessionId, termId: state.currentTermId, classArmId: FEES.filter.classArmId, status: FEES.filter.status, search: FEES.filter.search, limit: 300 }); });
+  feesEnsure("invoices", function(){ return feesInvoiceQuery(0); });
+}
+function feesLoadMoreInvoices(){
+  var current = FEES.invoices;
+  if (!current || current.error || !current.hasMore || FEES.loading.more) return;
+  FEES.loading.more = true;
+  feesInvoiceQuery(current.offset + current.invoices.length).then(function(res){
+    if (!res || !res.ok) { toast((res && res.error) || "Could not load more invoices.", "error"); return; }
+    var seen = {};
+    (current.invoices || []).forEach(function(x){ seen[x.id] = true; });
+    var next = (res.invoices || []).filter(function(x){ if (seen[x.id]) return false; seen[x.id] = true; return true; });
+    FEES.invoices = Object.assign({}, res, { invoices:(current.invoices || []).concat(next) });
+  }).catch(function(){ toast("Could not load more invoices. Check your connection and try again.", "error"); })
+    .finally(function(){ FEES.loading.more = false; feesRefresh(); });
 }
 function feesReload(keys){ keys.forEach(function(k){ FEES[k] = null; FEES.loading[k] = false; }); }
 function feesErrorBox(res){
@@ -210,8 +228,9 @@ function renderFeesInvoices(){
     return [ '<strong>'+escapeHtml(i.studentName)+'</strong><div class="muted">'+escapeHtml(i.admissionNo)+' &middot; '+escapeHtml(i.invoiceNo)+'</div>', escapeHtml(i.classLabel), feesFmt(i.totalKobo), feesFmt(i.paidKobo),
       '<strong>'+feesFmt(i.balanceKobo)+'</strong>', feesStatusBadge(i.status), '<button class="btn btn-sm btn-secondary" onclick="feesOpenInvoice(\''+escapeHtml(i.id)+'\')">Open</button>' ];
   });
-  return bar + '<p class="muted" style="margin:6px 2px 10px">'+(inv.total>inv.invoices.length ? 'Showing the first '+inv.invoices.length+' of '+inv.total+' - narrow the filters to see others.' : inv.total+' invoice'+(inv.total===1?'':'s'))+'</p>' +
-    feesTable(["Student","Class","Billed","Paid","Balance","Status",""], rows, { num:[2,3,4] });
+  return bar + '<p class="muted" style="margin:6px 2px 10px">Showing '+inv.invoices.length+' of '+inv.total+' invoice'+(inv.total===1?'':'s')+'.</p>' +
+    feesTable(["Student","Class","Billed","Paid","Balance","Status",""], rows, { num:[2,3,4] }) +
+    (inv.hasMore ? '<div class="card-actions" style="display:flex;justify-content:center;padding:14px"><button class="btn btn-secondary" '+(FEES.loading.more?'disabled':'')+' onclick="feesLoadMoreInvoices()">'+(FEES.loading.more?'Loading…':'Load more invoices')+'</button></div>' : '');
 }
 function feesSetFilter(key, value){ FEES.filter[key] = value; feesReload(["invoices"]); renderApp(); }
 
