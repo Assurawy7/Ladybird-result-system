@@ -28,7 +28,7 @@ const late = run("interactive");
 check("boots immediately when dynamic app.js arrives after DOMContentLoaded", late.calls === 1);
 const recoveryRoot={innerHTML:""};
 const recoveryContext = {
-  document:{getElementById(){return recoveryRoot;}},
+  document:{readyState:"loading",addEventListener(){},getElementById(){return recoveryRoot;}},
   el(){return recoveryRoot;},
   navigator:{onLine:false}
 };
