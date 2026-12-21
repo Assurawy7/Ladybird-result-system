@@ -10,14 +10,16 @@ var LADYBIRD_DESIGN_DEFAULTS = {
   accent:"#C9A24B",
   page:"#F1F4FA",
   surface:"#FFFFFF",
+  card:"#FFFFFF",
+  statCard:"#F2F6FD",
   text:"#142033",
   radius:"14px",
-  font:"system"
+  font:"inter"
 };
 var LADYBIRD_DESIGN_PRESETS = [
-  {id:"classic",name:"Classic Navy & Gold",tokens:{primary:"#2150BE",accent:"#C9A24B",page:"#F1F4FA",surface:"#FFFFFF",text:"#142033",radius:"14px",font:"system"}},
+  {id:"classic",name:"Classic Navy & Gold",tokens:{primary:"#2150BE",accent:"#C9A24B",page:"#F1F4FA",surface:"#FFFFFF",card:"#FFFFFF",statCard:"#F2F6FD",text:"#142033",radius:"14px",font:"system"}},
   {id:"emerald",name:"Emerald & Gold",tokens:{primary:"#176B52",accent:"#C9A24B",page:"#F3F7F4",surface:"#FFFFFF",text:"#18342B",radius:"14px",font:"system"}},
-  {id:"royal",name:"Royal Purple",tokens:{primary:"#6041A6",accent:"#D6B35F",page:"#F6F3FA",surface:"#FFFFFF",text:"#282039",radius:"14px",font:"serif"}},
+  {id:"royal",name:"Royal Purple",tokens:{primary:"#6041A6",accent:"#D6B35F",page:"#F6F3FA",surface:"#FFFFFF",text:"#282039",radius:"14px",font:"georgia"}},
   {id:"slate",name:"Corporate Slate",tokens:{primary:"#40546B",accent:"#B18B49",page:"#F2F4F6",surface:"#FFFFFF",text:"#1F2933",radius:"10px",font:"system"}},
   {id:"teal",name:"Modern Teal",tokens:{primary:"#087E83",accent:"#D0A84C",page:"#F0F7F7",surface:"#FFFFFF",text:"#173638",radius:"18px",font:"system"}}
 ];
@@ -54,7 +56,19 @@ function saveLadybirdDashboardLayouts(){
  scheduleSave();toast("Dashboard layouts saved.");renderApp();
 }
 
-var LADYBIRD_DESIGN_KEYS = ["primary","accent","page","surface","text"];
+var LADYBIRD_DESIGN_KEYS = ["primary","accent","page","surface","card","statCard","text"];
+var LADYBIRD_FONT_OPTIONS = [
+  {id:"inter",label:"Inter",stack:'"Inter","Segoe UI",Arial,sans-serif'},
+  {id:"arial",label:"Arial",stack:'Arial,Helvetica,sans-serif'},
+  {id:"segoe",label:"Segoe UI",stack:'"Segoe UI",Tahoma,sans-serif'},
+  {id:"roboto",label:"Roboto",stack:'Roboto,"Segoe UI",Arial,sans-serif'},
+  {id:"lato",label:"Lato",stack:'Lato,"Segoe UI",Arial,sans-serif'},
+  {id:"montserrat",label:"Montserrat",stack:'Montserrat,"Segoe UI",Arial,sans-serif'},
+  {id:"poppins",label:"Poppins",stack:'Poppins,"Segoe UI",Arial,sans-serif'},
+  {id:"nunito",label:"Nunito",stack:'Nunito,"Segoe UI",Arial,sans-serif'},
+  {id:"georgia",label:"Georgia",stack:'Georgia,"Times New Roman",serif'},
+  {id:"merriweather",label:"Merriweather",stack:'Merriweather,Georgia,serif'}
+];
 
 function ladybirdHex(value, fallback){
   return /^#[0-9a-fA-F]{6}$/.test(String(value||"")) ? String(value).toUpperCase() : fallback;
@@ -64,7 +78,7 @@ function normalizeLadybirdDesign(input){
   var out = {};
   LADYBIRD_DESIGN_KEYS.forEach(function(k){ out[k]=ladybirdHex(input[k],LADYBIRD_DESIGN_DEFAULTS[k]); });
   out.radius = ["10px","14px","18px"].indexOf(input.radius)>-1 ? input.radius : LADYBIRD_DESIGN_DEFAULTS.radius;
-  out.font = ["system","serif"].indexOf(input.font)>-1 ? input.font : LADYBIRD_DESIGN_DEFAULTS.font;
+  out.font = LADYBIRD_FONT_OPTIONS.some(function(f){return f.id===input.font;}) ? input.font : "inter";
   return out;
 }
 function applyLadybirdDesign(input){
@@ -75,11 +89,14 @@ function applyLadybirdDesign(input){
   root.style.setProperty("--gold-500",t.accent);
   root.style.setProperty("--bg",t.page);
   root.style.setProperty("--surface",t.surface);
-  root.style.setProperty("--card",t.surface);
+  root.style.setProperty("--card",t.card);
+  root.style.setProperty("--stat-card",t.statCard);
   root.style.setProperty("--text",t.text);
   root.style.setProperty("--radius",t.radius);
   root.style.setProperty("--radius-lg",t.radius);
-  root.style.setProperty("font-family",t.font==="serif" ? 'Georgia,"Times New Roman",serif' : '"Inter","Segoe UI",system-ui,sans-serif');
+  var font=LADYBIRD_FONT_OPTIONS.filter(function(f){return f.id===t.font;})[0]||LADYBIRD_FONT_OPTIONS[0];
+  root.style.setProperty("--app-font",font.stack);
+  root.style.setProperty("font-family",font.stack);
 }
 function currentLadybirdDesign(){
   return normalizeLadybirdDesign(state.school && state.school.designTokens);
@@ -89,14 +106,14 @@ function renderDesignStudio(){
   var t=currentLadybirdDesign();
   var receipt=(typeof normalizeLadybirdReceiptDesign==="function")?normalizeLadybirdReceiptDesign(state.school&&state.school.receiptDesign):{accent:"#14213D",density:"standard",showMotto:true,showContact:true};
   var colors=LADYBIRD_DESIGN_KEYS.map(function(k){
-    var labels={primary:"Primary colour",accent:"Accent colour",page:"Page background",surface:"Card surface",text:"Text colour"};
+    var labels={primary:"Primary colour",accent:"Accent colour",page:"Page background",surface:"Surface colour",card:"All card backgrounds",statCard:"Statistic card colour",text:"Text colour"};
     return '<label class="design-token-field"><span>'+labels[k]+'</span><input type="color" id="design-'+k+'" value="'+t[k]+'"/></label>';
   }).join("");
   var presets=LADYBIRD_DESIGN_PRESETS.map(function(p){return '<option value="'+p.id+'">'+p.name+'</option>';}).join("");
   return '<div class="card design-studio-card"><div class="card-header"><div><h3>School Design Studio</h3><p class="muted small">Customize the school interface using safe, approved design settings.</p></div><span class="status-badge status-active">Preview</span></div>'+
     '<div class="design-preset-row"><label class="field-label" for="design-preset">Start from a theme</label><select class="field-input" id="design-preset"><option value="">Choose a preset</option>'+presets+'</select><button class="btn btn-secondary btn-sm" onclick="loadLadybirdDesignPreset()">Apply preset</button></div>'+
     '<div class="design-token-grid">'+colors+'</div>'+
-    '<div class="form-grid" style="margin-top:12px"><div><label class="field-label" for="design-radius">Corner style</label><select class="field-input" id="design-radius"><option value="10px"'+(t.radius==="10px"?" selected":"")+'>Compact</option><option value="14px"'+(t.radius==="14px"?" selected":"")+'>Standard</option><option value="18px"'+(t.radius==="18px"?" selected":"")+'>Rounded</option></select></div><div><label class="field-label" for="design-font">Typography</label><select class="field-input" id="design-font"><option value="system"'+(t.font==="system"?" selected":"")+'>System Sans</option><option value="serif"'+(t.font==="serif"?" selected":"")+'>Classic Serif</option></select></div></div>'+
+    '<div class="form-grid" style="margin-top:12px"><div><label class="field-label" for="design-radius">Corner style</label><select class="field-input" id="design-radius"><option value="10px"'+(t.radius==="10px"?" selected":"")+'>Compact</option><option value="14px"'+(t.radius==="14px"?" selected":"")+'>Standard</option><option value="18px"'+(t.radius==="18px"?" selected":"")+'>Rounded</option></select></div><div><label class="field-label" for="design-font">Font family (10 choices)</label><select class="field-input" id="design-font">'+LADYBIRD_FONT_OPTIONS.map(function(f){return '<option value="'+f.id+'"'+(t.font===f.id?" selected":"")+'>'+f.label+'</option>';}).join("")+'</select></div></div>'+
     '<div class="card design-receipt-settings"><div class="card-header"><div><h4>Receipt appearance</h4><p class="muted small">Control the official payment receipt layout.</p></div></div><div class="form-grid"><div><label class="field-label" for="design-receipt-accent">Receipt accent</label><input class="field-input" type="color" id="design-receipt-accent" value="'+receipt.accent+'"/></div><div><label class="field-label" for="design-receipt-density">Receipt spacing</label><select class="field-input" id="design-receipt-density"><option value="standard"'+(receipt.density==="standard"?" selected":"")+' >Standard</option><option value="compact"'+(receipt.density==="compact"?" selected":"")+' >Compact</option></select></div></div><div class="form-grid"><label><input type="checkbox" id="design-receipt-motto"'+(receipt.showMotto?" checked":"")+'/> Show school motto</label><label><input type="checkbox" id="design-receipt-contact"'+(receipt.showContact?" checked":"")+'/> Show school contact details</label></div></div>'+
     '<div class="design-live-preview" id="design-live-preview"><strong>School preview</strong><span>Dashboard cards and report interfaces use your selected colours.</span><button type="button" class="btn btn-sm" tabindex="-1">Sample action</button></div>'+renderLadybirdDashboardDesigner()+'<button class="btn btn-secondary" onclick="saveLadybirdDashboardLayouts()">Save dashboard layouts</button>'+
     '<div class="card-footer design-actions"><button class="btn btn-secondary" onclick="previewLadybirdDesign()">Preview changes</button><button class="btn btn-primary" onclick="saveLadybirdDesign()">Save school design</button><button class="btn btn-ghost" onclick="resetLadybirdDesign()">Reset defaults</button></div>'+
