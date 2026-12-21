@@ -53,7 +53,7 @@ function bootLadybirdApp(){
   }
   loadState(function(){
     /* Apply the configured school identity once school settings have loaded. */
-    if (root && state && state.school){
+    if (root && typeof root.querySelector === "function" && state && state.school){
       var splashBrand=root.querySelector(".boot-brand");
       var splashLogo=splashBrand && splashBrand.querySelector("img");
       var splashName=splashBrand && splashBrand.querySelector("strong");
