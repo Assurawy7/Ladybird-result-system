@@ -1822,3 +1822,140 @@ th.sticky-col{background:linear-gradient(180deg,#E6EDF7 0%,#DCE6F2 100%);}
   .dashboard-welcome.card{padding:18px;}
   .dashboard-welcome.card::after{right:-30px;top:-130px;}
 }
+
+
+/* ==========================================================================
+   PHASE 4 — PREMIUM EXPERIENCE FINISH
+   Shared interaction, loading, empty/error and responsive dashboard polish.
+   Visual-only rules; report-card and print styles remain untouched.
+   ========================================================================== */
+:root{
+  --lb-surface-raised:#F8FAFE;
+  --lb-surface-soft:#EEF3FA;
+  --lb-border-soft:#DCE5F0;
+  --lb-text-strong:#173452;
+  --lb-motion-fast:160ms;
+  --lb-motion-base:240ms;
+}
+#view-content{min-width:0;overflow-wrap:anywhere}
+#view-content .grid-2,
+#view-content .stat-grid,
+#view-content .card,
+#view-content .table-wrap{min-width:0;max-width:100%}
+#view-content .grid-2{align-items:stretch}
+#view-content .grid-2>.card{height:100%}
+#view-content .card-header{gap:12px;flex-wrap:wrap}
+#view-content .page-header-row{align-items:center}
+#view-content .page-header-actions{max-width:100%}
+#view-content .page-header-actions .btn{white-space:normal}
+
+/* Mobile navigation: stable touch targets, clear selected state and safe area. */
+@media(max-width:880px){
+  .mobile-nav{
+    min-height:64px;
+    padding:7px 7px calc(7px + env(safe-area-inset-bottom,0px));
+    border-color:rgba(188,202,222,.72);
+    background:rgba(250,252,255,.94);
+    box-shadow:0 14px 34px -15px rgba(8,26,51,.42),0 1px 0 rgba(255,255,255,.95) inset;
+  }
+  .mnav-item{min-height:48px;justify-content:center;touch-action:manipulation}
+  .mnav-item:focus-visible{outline:2px solid var(--royal-500);outline-offset:1px}
+  .mnav-item.active{font-weight:800}
+  .content{scroll-margin-top:calc(var(--topbar-h) + 8px)}
+  .sidebar{overscroll-behavior:contain}
+}
+@media(max-width:360px){
+  .mobile-nav{left:6px;right:6px;gap:0;padding-inline:4px}
+  .mnav-item{font-size:9px}
+  .mnav-item .icon{width:19px;height:19px}
+}
+
+/* Lightweight page transitions; no layout-shifting or continuous animation. */
+@keyframes lb-phase4-view-in{
+  from{opacity:.72;transform:translate3d(0,7px,0)}
+  to{opacity:1;transform:translate3d(0,0,0)}
+}
+#view-content>.page-header,
+#view-content>.dashboard-welcome,
+#view-content>.dashboard-period-panel,
+#view-content>.stat-grid,
+#view-content>.grid-2,
+#view-content>.card{
+  animation:lb-phase4-view-in 220ms var(--ease) both;
+}
+
+/* Reusable shimmer placeholders for asynchronous panels. */
+.lb-skeleton-list{display:grid;gap:11px;padding:10px 0;max-width:100%}
+.lb-skeleton{
+  display:block;position:relative;overflow:hidden;
+  min-height:13px;border-radius:9px;
+  background:linear-gradient(100deg,#E8EDF5 20%,#F6F8FC 38%,#E8EDF5 58%);
+  background-size:220% 100%;
+  animation:lb-phase4-shimmer 1.35s ease-in-out infinite;
+}
+.lb-skeleton-line{height:14px;width:100%}
+.lb-skeleton-line:nth-child(2){width:88%}
+.lb-skeleton-line:nth-child(3){width:72%}
+@keyframes lb-phase4-shimmer{
+  0%{background-position:100% 0}
+  100%{background-position:-120% 0}
+}
+.sr-only{
+  position:absolute!important;width:1px!important;height:1px!important;padding:0!important;
+  margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;
+  white-space:nowrap!important;border:0!important;
+}
+
+/* Empty and error states use clear hierarchy and readable action spacing. */
+.empty-state{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:7px;min-width:0;padding:clamp(24px,4vw,40px) 20px;
+  border-color:#D5DFEC;
+  background:linear-gradient(145deg,#FBFCFE 0%,#F1F5FA 100%);
+}
+.empty-state h3{max-width:34ch;line-height:1.35}
+.empty-state p{max-width:52ch;line-height:1.6}
+.empty-state .btn,.empty-state .form-actions{margin-top:8px}
+.empty-inline{line-height:1.55}
+.lb-inline-error{
+  margin:10px 0;padding:12px 14px;border:1px solid #F0C9C5;border-left:4px solid #B94A43;
+  border-radius:12px;background:#FFF7F5;color:#8F302B;font-size:13px;line-height:1.55;
+}
+[role=alert]:focus{outline:2px solid #B94A43;outline-offset:3px}
+
+/* Charts remain legible at narrow widths and expose clear progress semantics. */
+.bar-chart{min-width:0;gap:13px}
+.bar-row{min-width:0;gap:10px}
+.bar-label{flex:0 0 38px}
+.bar-track{min-width:0;height:13px}
+.bar-track[role=progressbar]{outline-offset:3px}
+.bar-value{flex:0 0 32px;font-variant-numeric:tabular-nums}
+@media(max-width:480px){
+  .bar-row{gap:8px}
+  .bar-label{flex-basis:32px}
+  .bar-value{flex-basis:28px}
+}
+
+/* Dashboard controls and widget groups reflow without clipping on phones. */
+.dashboard-period-panel{min-width:0}
+.dashboard-period-controls{grid-template-columns:repeat(2,minmax(0,1fr))}
+.dashboard-period-controls label{min-width:0}
+.dashboard-period-controls .pill-select{max-width:100%}
+@media(max-width:560px){
+  #view-content .stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #view-content .grid-2{grid-template-columns:minmax(0,1fr);gap:12px}
+  #view-content .card{padding:15px}
+  #view-content .card-header h3{min-width:0;overflow-wrap:anywhere}
+  .dashboard-period-controls{grid-template-columns:minmax(0,1fr)}
+  .dashboard-period-panel{padding:15px}
+}
+@media(prefers-reduced-motion:reduce){
+  #view-content>.page-header,
+  #view-content>.dashboard-welcome,
+  #view-content>.dashboard-period-panel,
+  #view-content>.stat-grid,
+  #view-content>.grid-2,
+  #view-content>.card,
+  .lb-skeleton{animation:none!important}
+  .lb-skeleton{background:#E9EEF5}
+}
