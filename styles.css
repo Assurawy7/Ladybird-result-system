@@ -2000,3 +2000,37 @@ th.sticky-col{background:linear-gradient(180deg,#E6EDF7 0%,#DCE6F2 100%);}
 .boot-error-card .boot-retry-btn{width:100%;min-height:46px;margin-top:5px}
 @media(max-width:380px){.boot-error-card{padding:22px 17px}.boot-error-card h2{font-size:18px}}
 @media(prefers-reduced-motion:reduce){.boot-brand{animation:none!important}}
+
+
+/* Dashboard layout designer — labelled role groups and responsive options. */
+.dashboard-layout-intro{
+  margin:8px 0 16px;padding:16px 18px;border:1px solid var(--lb-border-soft);
+  border-radius:15px;background:linear-gradient(135deg,#F8FAFE,#EDF3FA);
+}
+.dashboard-layout-intro h3{margin:0 0 5px;color:var(--lb-text-strong);font-size:16px}
+.dashboard-layout-intro p{margin:0;color:var(--text-muted);font-size:13px;line-height:1.55}
+.dashboard-layout-card{min-width:0}
+.dashboard-layout-card .card-header{align-items:flex-start}
+.dashboard-layout-card .card-header h4{margin:0 0 4px}
+.dashboard-layout-options{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;
+}
+.dashboard-layout-options .checkbox-row{
+  display:flex;align-items:center;gap:10px;min-width:0;min-height:48px;
+  margin:0;padding:10px 12px;border:1px solid var(--lb-border-soft);
+  border-radius:12px;background:linear-gradient(145deg,#FCFDFF,#F1F5FA);
+  color:var(--lb-text-strong);font-size:13px;font-weight:700;line-height:1.35;
+  cursor:pointer;
+}
+.dashboard-layout-options .checkbox-row span{min-width:0;overflow-wrap:anywhere}
+.dashboard-layout-options .checkbox-row input{
+  width:18px;height:18px;flex:0 0 18px;margin:0;accent-color:var(--royal-600);
+}
+.dashboard-layout-options .checkbox-row:focus-within{
+  border-color:var(--royal-400);box-shadow:var(--ring);
+}
+@media(max-width:560px){
+  .dashboard-layout-intro{padding:14px}
+  .dashboard-layout-options{grid-template-columns:minmax(0,1fr)}
+  .dashboard-layout-options .checkbox-row{min-height:46px}
+}
