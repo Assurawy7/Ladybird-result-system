@@ -98,9 +98,10 @@ async function saveDraft(actor, input) {
     validateTimetableOverlaps(normalized);
     let id=input.versionId?clean(input.versionId,100):"tt_"+require("crypto").randomBytes(10).toString("hex");
     if(input.versionId){
-      const v=await c.query("SELECT id,status FROM tt_versions WHERE id=$1 FOR UPDATE",[id]);
+      const v=await c.query("SELECT id,status,created_by FROM tt_versions WHERE id=$1 FOR UPDATE",[id]);
       if(!v.rows.length) throw new FeesError(404,"Draft timetable not found.","NOT_FOUND");
       if(v.rows[0].status!=="DRAFT") throw new FeesError(409,"Only a draft timetable can be edited.","NOT_DRAFT");
+      if(actor.role===FORM_TEACHER && v.rows[0].created_by!==actor.id) throw new FeesError(403,"You can only edit the timetable revision you started.","FORM_TEACHER_SCOPE");
       if (actor.role === FORM_TEACHER) {
         const prior = await c.query("SELECT id,day_of_week,period_no,starts_at::text,ends_at::text,class_arm_id,subject_id,teacher_id,room FROM tt_slots WHERE version_id=$1 ORDER BY day_of_week,period_no,class_arm_id", [id]);
         const signature = x => [x.dayOfWeek || x.day_of_week, x.periodNo || x.period_no, String(x.startsAt || x.starts_at || "").slice(0,5), String(x.endsAt || x.ends_at || "").slice(0,5), x.classArmId || x.class_arm_id, x.subjectId || x.subject_id, x.teacherId || x.teacher_id, x.room || ""].join("|");
@@ -121,9 +122,10 @@ async function saveDraft(actor, input) {
 async function getDraft(actor, versionId) {
   const access = await refs();
   if(!canManage(actor, access)) throw forbidden();
-  const v=await query("SELECT id,title,status,created_at FROM tt_versions WHERE id=$1",[clean(versionId,100)]);
+  const v=await query("SELECT id,title,status,created_at,created_by FROM tt_versions WHERE id=$1",[clean(versionId,100)]);
   if(!v.rows.length) throw new FeesError(404,"Draft timetable not found.","NOT_FOUND");
   if(v.rows[0].status!=="DRAFT") throw new FeesError(409,"Only draft timetables can be edited.","NOT_DRAFT");
+  if(actor.role===FORM_TEACHER && v.rows[0].created_by!==actor.id) throw new FeesError(403,"You can only open the timetable revision you started.","FORM_TEACHER_SCOPE");
   const r=await query("SELECT id,day_of_week,period_no,starts_at::text,ends_at::text,class_arm_id,subject_id,teacher_id,room FROM tt_slots WHERE version_id=$1 ORDER BY day_of_week,period_no,class_arm_id",[versionId]);
   return {draft:v.rows[0],slots:r.rows.map(mapSlot)};
 }
@@ -170,7 +172,9 @@ async function clonePublishedForEdit(actor) {
 async function listDrafts(actor) {
   const access = await refs();
   if(!canManage(actor, access)) throw forbidden();
-  const r=await query("SELECT v.id,v.title,v.status,v.created_at,count(s.id)::int AS slots FROM tt_versions v LEFT JOIN tt_slots s ON s.version_id=v.id WHERE v.status='DRAFT' GROUP BY v.id ORDER BY v.created_at DESC");
+  const r=actor.role===FORM_TEACHER
+    ? await query("SELECT v.id,v.title,v.status,v.created_at,count(s.id)::int AS slots FROM tt_versions v LEFT JOIN tt_slots s ON s.version_id=v.id WHERE v.status='DRAFT' AND v.created_by=$1 GROUP BY v.id ORDER BY v.created_at DESC",[actor.id])
+    : await query("SELECT v.id,v.title,v.status,v.created_at,count(s.id)::int AS slots FROM tt_versions v LEFT JOIN tt_slots s ON s.version_id=v.id WHERE v.status='DRAFT' GROUP BY v.id ORDER BY v.created_at DESC");
   return {drafts:r.rows};
 }
 /* Previous-version history and restore. A published version is immutable (migration 0009 trigger), so "restore"
