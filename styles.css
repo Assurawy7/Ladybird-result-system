@@ -2093,3 +2093,26 @@ th.sticky-col{background:linear-gradient(180deg,#E6EDF7 0%,#DCE6F2 100%);}
 .tt-builder-scroll .tt-builder-table{width:max-content;min-width:760px;}
 .tt-builder-scroll:focus-visible{outline:2px solid rgba(43,114,184,.45);outline-offset:2px;}
 @media(max-width:560px){.tt-builder-scroll{margin-inline:-2px;padding-bottom:5px;}.tt-builder-scroll .tt-builder-table{min-width:720px;}}
+
+
+/* Mobile timetable builder: stack each period into a compact card so the
+   teacher selector is visible without horizontal panning. Desktop keeps its
+   full comparison table. */
+@media(max-width:700px){
+  .tt-builder-scroll{overflow:visible;touch-action:auto;margin:0;padding:0;}
+  .tt-builder-scroll .tt-builder-table,
+  .tt-builder-table{display:block;width:100%;min-width:0;table-layout:fixed;}
+  .tt-builder-table thead{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;}
+  .tt-builder-table tbody{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;}
+  .tt-builder-table tbody tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);min-width:0;}
+  .tt-builder-table tbody td{display:flex;flex-direction:column;gap:5px;width:auto!important;min-width:0;padding:0;border:0;}
+  .tt-builder-table tbody td:first-child{grid-column:1/-1;display:block;color:var(--navy-800);font-weight:800;}
+  .tt-builder-table tbody td:nth-child(2){grid-column:1/-1;}
+  .tt-builder-table tbody td:nth-child(2)::before{content:"Period time";font-size:10px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em;}
+  .tt-builder-table tbody td:nth-child(3)::before{content:"Subject";font-size:10px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em;}
+  .tt-builder-table tbody td:nth-child(4)::before{content:"Teacher";font-size:10px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em;}
+  .tt-builder-table tbody td:nth-child(5){grid-column:1/-1;}
+  .tt-builder-table tbody td:nth-child(5)::before{content:"Room (optional)";font-size:10px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em;}
+  .tt-builder-table select,.tt-builder-table input{width:100%;min-width:0;max-width:100%;min-height:42px;font-size:13px;}
+  .tt-time-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;min-width:0;}
+}
