@@ -133,4 +133,12 @@ assert.match(rearchiveMigration, /CREATE TABLE IF NOT EXISTS term_archive_snapsh
 assert.match(rearchiveMigration, /INSERT INTO term_archive_snapshots[\s\S]*FROM term_archives[\s\S]*ON CONFLICT \(id\) DO NOTHING/);
 assert.match(rearchiveMigration, /INSERT INTO term_archive_snapshot_restores[\s\S]*FROM term_archive_restores[\s\S]*ON CONFLICT \(snapshot_id\) DO NOTHING/);
 assert.doesNotMatch(rearchiveMigration, /DROP TABLE|TRUNCATE|DELETE FROM|DROP CONSTRAINT/i);
+
+const archiveUiSource = fs.readFileSync(path.join(__dirname, "../source/33-term-archives.js"), "utf8");
+assert.match(archiveUiSource, /function viewArchivedClassResults\\(/);
+assert.match(archiveUiSource, /View results/);
+assert.match(archiveUiSource, /generateReportCardHtml\\(stu.id,ca.id,snap.session.id,snap.term.id\\)/);
+assert.match(archiveUiSource, /Read-only/);
+assert.match(archiveUiSource, /finally\\{state=oldState;\\}/);
+console.log("Read-only archived result viewer contract tests passed.");
 console.log("Term archive re-archive contract tests passed.");
