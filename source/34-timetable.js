@@ -58,7 +58,7 @@ function retryTimetableLoad(){
 }
 
 function beginPublishedTimetableEdit(){
-  if(!window.confirm("Create a new draft from the current published timetable? The published version remains unchanged until the reviewed draft is published."))return;
+  if(!window.confirm("Create a new draft from the current published timetable, or a blank draft if none exists? The published version remains unchanged until the reviewed draft is published."))return;
   fetch("/.netlify/functions/timetable",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"edit-published"})})
     .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not start a timetable revision.");return j;});})
     .then(function(j){
@@ -74,7 +74,7 @@ function beginPublishedTimetableEdit(){
       if(picker)renderTimetableClassBuilder();
       var title=document.getElementById("tt-title");if(title)title.value=d.draft.title||"School timetable";
       var heading=document.getElementById("tt-editor-heading");if(heading)heading.textContent="Edit timetable revision";
-      toast("A separate draft is ready. Edit your assigned class periods, then publish the reviewed whole-school timetable.");
+      toast(d.draft.sourceVersionId?"A separate draft is ready. Edit your assigned class periods, then publish the reviewed whole-school timetable.":"No timetable has been published yet. A new blank draft is ready for your assigned class.");
       loadTimetableDrafts();
     })
     .catch(function(e){toast(e.message||"Could not start timetable editing.","error");});
@@ -87,8 +87,8 @@ function loadTimetableDrafts(){
 }
 function loadTimetableVersions(){
   fetch("/.netlify/functions/timetable?action=versions",{credentials:"same-origin"}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load versions.");return j;});})
-  .then(function(j){var el=document.getElementById("tt-versions");if(!el)return;var list=j.versions||[];
-    el.innerHTML=list.length?list.map(function(v){return '<div class="list-row"><strong>'+escapeHtml(v.title||"School timetable")+'</strong><span>'+escapeHtml(v.status)+' · '+v.slots+' periods'+(v.published_at?' · published '+escapeHtml(String(v.published_at).slice(0,10)):'')+'</span><button class="btn btn-secondary btn-sm" onclick="restoreTimetableVersion(\''+escapeHtml(v.id)+'\')">Restore as new draft</button></div>';}).join(""):'<p class="muted">No published versions yet.</p>';})
+  .then(function(j){var el=document.getElementById("tt-versions");if(!el)return;var list=j.versions||[],canRestore=(state.currentUser||{}).role!=="TEACHER";
+    el.innerHTML=list.length?list.map(function(v){return '<div class="list-row"><strong>'+escapeHtml(v.title||"School timetable")+'</strong><span>'+escapeHtml(v.status)+' · '+v.slots+' periods'+(v.published_at?' · published '+escapeHtml(String(v.published_at).slice(0,10)):'')+'</span>'+(canRestore?'<button class="btn btn-secondary btn-sm" onclick="restoreTimetableVersion(&quot;'+escapeHtml(v.id)+'&quot;)">Restore as new draft</button>':'<span class="muted small">History only</span>')+'</div>';}).join(""):'<p class="muted">No published versions yet.</p>';})
   .catch(function(e){toast(e.message||"Could not load versions.","error");});
 }
 function restoreTimetableVersion(id){
