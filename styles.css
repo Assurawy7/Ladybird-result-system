@@ -2087,3 +2087,9 @@ th.sticky-col{background:linear-gradient(180deg,#E6EDF7 0%,#DCE6F2 100%);}
   .tt-class-filter select{display:block;width:100%;margin-top:6px}
   .tt-view-switch .btn{flex:1 1 145px}
 }
+
+/* Reliable two-axis touch scrolling for wide timetable period tables. */
+.tt-builder-scroll{display:block;width:100%;max-width:100%;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;scrollbar-width:thin;}
+.tt-builder-scroll .tt-builder-table{width:max-content;min-width:760px;}
+.tt-builder-scroll:focus-visible{outline:2px solid rgba(43,114,184,.45);outline-offset:2px;}
+@media(max-width:560px){.tt-builder-scroll{margin-inline:-2px;padding-bottom:5px;}.tt-builder-scroll .tt-builder-table{min-width:720px;}}
