@@ -171,7 +171,7 @@ function preserveAssignmentHistory(serverState, finalState) {
 function protectTeachersWithAssignmentHistory(serverState, finalState) {
   if (!Array.isArray(finalState.users)) { finalState.users = deepClone(serverState.users || []); return; }
   const refs = new Set();
-  (finalState.teacherAssignments || []).concat(finalState.formTeacherAssignments || []).forEach((a) => { if (a && a.teacherId) refs.add(a.teacherId); });
+  (finalState.teacherAssignments || []).concat(finalState.formTeacherAssignments || []).forEach((a) => { if (a && a.teacherId && a.active !== false) refs.add(a.teacherId); });
   const current = new Set((finalState.users || []).map((u) => u && u.id));
   (serverState.users || []).forEach((u) => {
     if (u && u.role === "TEACHER" && refs.has(u.id) && !current.has(u.id)) {
