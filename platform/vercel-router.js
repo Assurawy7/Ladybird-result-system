@@ -23,7 +23,6 @@ const HANDLERS = Object.freeze({
   "state-get": require("../netlify/functions/state-get.js").handler,
   "state-save": require("../netlify/functions/state-save.js").handler,
   "state-changes": require("../netlify/functions/state-changes.js").handler,
-  "staff-messages": require("../netlify/functions/staff-messages.js").handler,
   "term-archives": require("../netlify/functions/term-archives.js").handler,
   "timetable": require("../netlify/functions/timetable.js").handler
 });
