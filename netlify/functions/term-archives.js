@@ -147,12 +147,12 @@ async function restoreArchivedTerm(auth, archiveId) {
     const locked = await client.query("SELECT state, revision FROM school_state WHERE id=1 FOR UPDATE");
     if (!locked.rows.length) throw fail(500, "School data is not available.");
     const archiveResult = await client.query(
-      "SELECT id, session_id, term_id, checksum, storage_key, session_name, term_name FROM term_archives WHERE id=$1 AND status='COMPLETE' FOR UPDATE",
+      "SELECT id, session_id, term_id, checksum, storage_key, session_name, term_name FROM term_archive_snapshots WHERE id=$1 AND status='COMPLETE' FOR UPDATE",
       [archiveId]
     );
     if (!archiveResult.rows.length) throw fail(404, "The archived term was not found.");
     const archive = archiveResult.rows[0];
-    const restored = await client.query("SELECT archive_id FROM term_archive_restores WHERE archive_id=$1", [archiveId]);
+    const restored = await client.query("SELECT snapshot_id FROM term_archive_snapshot_restores WHERE snapshot_id=$1", [archiveId]);
     if (restored.rows.length) throw fail(409, "This archive has already been restored.");
     const snapshot = await readVerifiedArchive(archive);
     const active = mergeArchivedAcademicState(locked.rows[0].state || {}, snapshot);
@@ -160,7 +160,7 @@ async function restoreArchivedTerm(auth, archiveId) {
     await client.query("UPDATE school_state SET state=$1::jsonb, revision=$2, updated_at=NOW(), updated_by=$3 WHERE id=1",
       [JSON.stringify(active), revision, auth.user.username || auth.user.id]);
     await client.query(
-      "INSERT INTO term_archive_restores (archive_id, restored_by, restored_by_name, restored_revision) VALUES ($1,$2,$3,$4)",
+      "INSERT INTO term_archive_snapshot_restores (snapshot_id, restored_by, restored_by_name, restored_revision) VALUES ($1,$2,$3,$4)",
       [archiveId, auth.user.id, auth.user.name || auth.user.username || "", revision]
     );
     await client.query(
@@ -228,7 +228,7 @@ exports.handler = async (event) => {
         const q = event.queryStringParameters || {};
         const r = await query(
           "SELECT id, session_id, term_id, session_name, term_name, source_revision, archived_by_name, archived_at, record_counts, checksum, storage_key " +
-          "FROM term_archives WHERE id=$1 AND status='COMPLETE'",
+          "FROM term_archive_snapshots WHERE id=$1 AND status='COMPLETE'",
           [id]
         );
         if (!r.rows.length) return out(404, { ok: false, error: "Archive not found." });
@@ -250,10 +250,10 @@ exports.handler = async (event) => {
       }
       let r;
       try {
-        r = await query("SELECT a.id, a.session_id, a.term_id, a.session_name, a.term_name, a.source_revision, a.archived_by_name, a.archived_at, a.record_counts, a.checksum, a.status, (r.archive_id IS NOT NULL) AS restored FROM term_archives a LEFT JOIN term_archive_restores r ON r.archive_id=a.id ORDER BY a.archived_at DESC");
+        r = await query("SELECT a.id, a.session_id, a.term_id, a.session_name, a.term_name, a.source_revision, a.archived_by_name, a.archived_at, a.record_counts, a.checksum, a.status, (r.snapshot_id IS NOT NULL) AS restored FROM term_archive_snapshots a LEFT JOIN term_archive_snapshot_restores r ON r.snapshot_id=a.id ORDER BY a.archived_at DESC");
       } catch (listError) {
         if (listError.code !== "42P01") throw listError;
-        r = await query("SELECT id, session_id, term_id, session_name, term_name, source_revision, archived_by_name, archived_at, record_counts, checksum, status, FALSE AS restored FROM term_archives ORDER BY archived_at DESC");
+        r = await query("SELECT id, session_id, term_id, session_name, term_name, source_revision, archived_by_name, archived_at, record_counts, checksum, status, FALSE AS restored FROM term_archive_snapshots ORDER BY archived_at DESC");
       }
       return out(200, { ok: true, archives: r.rows });
     }
@@ -287,7 +287,7 @@ exports.handler = async (event) => {
           (body.sessionId === state.currentSessionId && currentTerm && term.order >= currentTerm.order)) {
         throw fail(409, "Only a completed term before the current term can be archived.");
       }
-      const existing = await client.query("SELECT a.id FROM term_archives a WHERE a.session_id=$1 AND a.term_id=$2 AND a.status='COMPLETE' AND NOT EXISTS (SELECT 1 FROM term_archive_restores r WHERE r.archive_id=a.id) LIMIT 1", [body.sessionId, body.termId]);
+      const existing = await client.query("SELECT a.id FROM term_archive_snapshots a WHERE a.session_id=$1 AND a.term_id=$2 AND a.status='COMPLETE' AND NOT EXISTS (SELECT 1 FROM term_archive_snapshot_restores r WHERE r.snapshot_id=a.id) LIMIT 1", [body.sessionId, body.termId]);
       if (existing.rows.length) throw fail(409, "This term has already been archived.");
       const academic = termStateSlice(state, body.sessionId, body.termId);
       const relational = await loadRelationalHistory(client, body.sessionId, body.termId);
@@ -338,7 +338,7 @@ exports.handler = async (event) => {
       if (r2Checksum !== checksum) throw fail(500, "Archive verification failed in private storage. No active data was removed.");
       const pointer = JSON.stringify({ formatVersion: 1, storage: "R2" });
       await client.query(
-        "INSERT INTO term_archives (id, session_id, term_id, session_name, term_name, source_revision, archived_by, archived_by_name, record_counts, checksum, snapshot, storage_key, status) " +
+        "INSERT INTO term_archive_snapshots (id, session_id, term_id, session_name, term_name, source_revision, archived_by, archived_by_name, record_counts, checksum, snapshot, storage_key, status) " +
         "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11::jsonb,$12,'COMPLETE')",
         [id, session.id, term.id, session.name, term.name, Number(locked.rows[0].revision), auth.user.id, auth.user.name || auth.user.username || "", JSON.stringify(counts), checksum, pointer, storageKey]
       );
@@ -358,7 +358,7 @@ exports.handler = async (event) => {
       });
       const nextRevision = Number(locked.rows[0].revision) + 1;
       const verified = await client.query(
-        "SELECT checksum, storage_key, snapshot FROM term_archives WHERE id=$1",
+        "SELECT checksum, storage_key, snapshot FROM term_archive_snapshots WHERE id=$1",
         [id]
       );
       if (!verified.rows.length || verified.rows[0].checksum !== checksum ||
