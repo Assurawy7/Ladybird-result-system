@@ -38,4 +38,4 @@ function setState(revision, updatedAt, state) {
 }
 function clear() { entry = null; }
 
-module.exports = { getState, setState, clear };
+module.exports = { getState, setState, clear, keyOf };

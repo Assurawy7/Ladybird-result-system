@@ -24,6 +24,7 @@ const { sanitizeStateForClient, hashIncomingPasswords, preserveExistingPasswordH
 const { applyPatch } = require("./_patch");
 const { respond } = require("./_http");
 const stateCache = require("./_cache");
+const { readFullState, copyReady, writeCopyInTransaction } = require("./_state-store");
 const { idempotencyLedgerReady } = require("./_sync-schema");   // guards against code shipping before migration 0008
 const { enabled: incrementalSyncEnabled, changeFeedReady, changedRootKeys } = require("./_change-feed-schema");
 
@@ -74,6 +75,7 @@ exports.handler = async (event) => {
     (payload.users || []).forEach((u) => { delete u.passwordHash; });
   }
 
+  const gzCopyReady = await copyReady({ query: poolQuery });   // probe OUTSIDE the transaction
   try {
     const result = await withTransaction(async (client) => {
       // Lock the row and read only its revision first (a few bytes). The full record
@@ -87,11 +89,8 @@ exports.handler = async (event) => {
         throw err;
       }
       const serverRevision = Number(row.revision);
-      let serverState = stateCache.getState(serverRevision, row.updated_at);
-      if (!serverState) {
-        const full = await client.query("SELECT state FROM school_state WHERE id = 1");
-        serverState = (full.rows[0] && full.rows[0].state) || {};
-      }
+      const got = await readFullState({ query: (sql, p) => client.query(sql, p) }, serverRevision, row.updated_at, "state-save", { refreshCopy: false, stateOnly: true });
+      let serverState = (got && got.state) || {};
       const isUnseeded = !serverState || Object.keys(serverState).length === 0;
 
       let auth = null;
@@ -231,6 +230,7 @@ exports.handler = async (event) => {
         [stateJson, nextRevision, updatedBy]
       );
       const newUpdatedAt = upd && upd.rows && upd.rows[0] ? upd.rows[0].updated_at : null;
+      if (gzCopyReady && newUpdatedAt && !isUnseeded) await writeCopyInTransaction(client, nextRevision, newUpdatedAt, stateJson);
       // Feed metadata commits atomically with the state revision. The feature is
       // opt-in and schema-guarded; an un-migrated school keeps legacy saves.
       if (auth && changeFeedReadyForSave) {

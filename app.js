@@ -1014,7 +1014,7 @@ function sessionExpired(){
 function scheduleSave(){
   if (_saveInFlight) _editedDuringFlight = true;
   if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(function(){ saveTimer = null; persistNow(); }, 500);
+  saveTimer = setTimeout(function(){ saveTimer = null; persistNow(); }, 1500);
 }
 
 function scheduleRetry(){
@@ -2327,7 +2327,6 @@ var NAV_ITEMS = [
   { id:"reports", label:"Report Cards", icon:"doc", roles:"ALL" },
   { id:"attendance", label:"Attendance", icon:"calendar", roles:["SUPER_ADMIN","ADMIN","PRINCIPAL","ACADEMIC_SUPERVISOR","TEACHER"], needsForm:true },
   { id:"timetable", label:"Timetable", icon:"calendar", roles:["SUPER_ADMIN","ADMIN","PRINCIPAL","ACADEMIC_SUPERVISOR","TEACHER"] },
-  { id:"staff-messages", label:"Staff Messages", icon:"users", roles:["SUPER_ADMIN","ADMIN","PRINCIPAL","ACADEMIC_SUPERVISOR","TEACHER","ACCOUNTANT","PROPRIETOR"] },
   { id:"parents", label:"Parents", icon:"users", roles:["SUPER_ADMIN","ADMIN","PRINCIPAL","TEACHER"], needsForm:true },
   { id:"fees", label:"Fees", icon:"wallet", roles:["SUPER_ADMIN","ADMIN","ACCOUNTANT","PROPRIETOR"] },
   { id:"analytics", label:"Analytics", icon:"chart", roles:["SUPER_ADMIN","ADMIN","PRINCIPAL","ACADEMIC_SUPERVISOR"] },
@@ -2335,8 +2334,8 @@ var NAV_ITEMS = [
   { id:"audit", label:"Audit Log", icon:"clock", roles:["SUPER_ADMIN","ADMIN"] }
 ];
 
-var ADMIN_MOBILE_PRIORITY = ["dashboard","approvals","reports","teachers","staff-messages","students","attendance","parents","fees","settings","analytics","audit"];
-var TEACHER_MOBILE_PRIORITY = ["dashboard","score-entry","form-review","timetable","staff-messages","students","reports","settings"];
+var ADMIN_MOBILE_PRIORITY = ["dashboard","approvals","reports","teachers","students","attendance","parents","fees","settings","analytics","audit"];
+var TEACHER_MOBILE_PRIORITY = ["dashboard","score-entry","form-review","timetable","students","reports","settings"];
 
 function mobileNavIdsFor(user){
   var visible = navVisibleFor(user);
@@ -2425,7 +2424,7 @@ function renderShell(){
     .map(function(id){
       var n = NAV_ITEMS.filter(function(x){return x.id===id;})[0];
       var active = state.view===id ? " active" : "";
-      return '<button class="mnav-item'+active+'" data-action="goto" data-view="'+id+'">'+ICONS(id==="staff-messages"?"message":n.icon)+'<span>'+(id==="staff-messages"?"Messages":n.label)+'</span></button>';
+      return '<button class="mnav-item'+active+'" data-action="goto" data-view="'+id+'">'+ICONS(n.icon)+'<span>'+n.label+'</span></button>';
     }).join("");
 
   var sessionOptions = state.sessions.map(function(s){
@@ -2481,7 +2480,6 @@ function renderCurrentView(){
       case "fees": return renderFeesView();
       case "attendance": return renderAttendanceView();
       case "timetable": return renderTimetableView();
-      case "staff-messages": return renderStaffMessagesView();
       case "parents": return renderParentsView();
       case "analytics": return renderAnalyticsView();
       case "settings": return renderSettingsView();
@@ -6755,10 +6753,18 @@ function toggleAcademicSession(sessionId){
 function deleteAcademicSession(sessionId){
   var session = byId(state.sessions, sessionId); if (!session) return;
   if (sessionId === state.currentSessionId){ toast("Switch to another academic session before deleting this one.", "error"); return; }
-  if (state.terms.some(function(t){return t.sessionId===sessionId;})){ toast("This session still contains terms. Preserve its academic history or remove its terms first.", "error"); return; }
-  var archived = (typeof _termArchiveRows!=="undefined" && _termArchiveRows.some(function(x){return x.session_id===sessionId || x.sessionId===sessionId;}));
-  if (archived){ toast("This session has archived history and cannot be deleted. Deactivate it instead.", "error"); return; }
-  if (!window.confirm("Delete academic session "+session.name+"? This cannot be undone.")) return;
+  var terms = state.terms.filter(function(t){return t.sessionId===sessionId;});
+  var termIds = terms.map(function(t){return t.id;});
+  var archived = (typeof _termArchiveRows!=="undefined" && _termArchiveRows.some(function(x){return x.session_id===sessionId || x.sessionId===sessionId || termIds.indexOf(x.term_id||x.termId)>-1;}));
+  var hasRows = ["scores","teacherAssignments","formTeacherAssignments"].some(function(key){
+    return (state[key]||[]).some(function(x){return x.sessionId===sessionId || termIds.indexOf(x.termId)>-1;});
+  });
+  var hasMaps = ["subjectProgress","classSubjectStatus","classApproval","studentComments","domainScores","attendance"].some(function(key){
+    return Object.keys(state[key]||{}).some(function(k){return k.indexOf(sessionId)>-1 || termIds.some(function(id){return k.indexOf(id)>-1;});});
+  });
+  if (archived || hasRows || hasMaps){ toast("This session contains academic or archived history and cannot be deleted. Deactivate it to preserve its records.", "error"); return; }
+  if (!window.confirm("Delete unused session "+session.name+" and its "+terms.length+" empty term(s)? This cannot be undone.")) return;
+  state.terms = state.terms.filter(function(t){return t.sessionId!==sessionId;});
   state.sessions = state.sessions.filter(function(x){return x.id!==sessionId;});
   addAudit(state, "Academic session deleted", session.name);
   scheduleSave(); renderApp();
@@ -6811,7 +6817,7 @@ function updateTermStartDate(termId, value){
 function renderUsersSettings(){
   var currentUserRole = state.currentUser.role;
   var currentUserId = state.currentUser.id;
-  var wholeSchoolUsers = state.users.filter(function(u){return u.role!=="TEACHER";});
+  var wholeSchoolUsers = state.users.slice();
   var rows = wholeSchoolUsers.map(function(u){
     var protectedRow = u.role==="SUPER_ADMIN" || u.id===currentUserId;
     var contactBtn = (u.role!=="SUPER_ADMIN" || currentUserRole==="SUPER_ADMIN") ? '<button class="btn btn-sm btn-ghost" onclick="openStaffContactForm(\''+u.id+'\')">Contact</button>' : '';
@@ -6857,6 +6863,10 @@ function deleteWholeSchoolUser(userId){
   if (u.id === state.currentUser.id){ toast("You can't delete your own account while logged in as it.", "error"); return; }
   if (u.role === "SUPER_ADMIN"){ toast("Super Admin accounts are protected and can't be deleted.", "error"); return; }
   if (!window.confirm("Permanently delete "+u.name+"'s account ("+ROLE_LABELS[u.role]+")? This cannot be undone.")) return;
+  if (u.role === "TEACHER") {
+    (state.teacherAssignments||[]).forEach(function(a){if(a.teacherId===userId)a.active=false;});
+    (state.formTeacherAssignments||[]).forEach(function(a){if(a.teacherId===userId)a.active=false;});
+  }
   state.users = state.users.filter(function(x){return x.id!==userId;});
   addAudit(state, "User deleted", u.name);
   toast("User deleted.");
@@ -8127,6 +8137,7 @@ function renderTermArchiveList(){
       return '<tr><td>'+escapeHtml(a.session_name)+'</td><td>'+escapeHtml(a.term_name)+'</td>'+
         '<td>'+escapeHtml(new Date(a.archived_at).toLocaleDateString())+'</td>'+
         '<td>'+count+' key records</td><td>'+(a.restored?'<span class="status-badge status-active">Restored · editable</span>':'<span class="status-badge status-inactive">Read-only</span>')+
+        ' <button class="btn btn-sm btn-secondary" onclick="viewArchivedClassResults(\''+a.id+'\')">View results</button>'+
         (a.restored?'':' <button class="btn btn-sm btn-primary" onclick="restoreTermArchive(\''+a.id+'\')">Restore / Reopen</button>')+
         ' <button class="btn btn-sm btn-secondary" onclick="printArchivedClass(\''+a.id+'\')">Print PDF</button></td></tr>';
     }).join("")+'</tbody></table></div>';
@@ -8165,6 +8176,41 @@ function archiveSelectedTerm(){
   }).finally(function(){ if (button){ button.disabled = false; button.textContent = "Create Archive"; } });
 }
 
+
+
+/* Read-only historical report cards, generated from the checksum-verified
+   archive snapshot without writing any historical data back to school_state. */
+function viewArchivedClassResults(archiveId){
+  var win=window.open("about:blank","_blank");
+  if(!win){toast("Allow pop-ups to view archived results.","warn");return;}
+  win.document.write("<!doctype html><html><head><title>Loading archived results</title></head><body style='font-family:system-ui;padding:24px'>Loading verified archived results…</body></html>");
+  apiCall("/term-archives?id="+encodeURIComponent(archiveId)+"&summary=1",{method:"GET"}).then(function(summary){
+    if(!summary.ok)throw new Error(summary.error||"Could not open this archive.");
+    var classes=summary.classes||[];
+    if(!classes.length)throw new Error("No scored classes were found in this archive.");
+    var picked=window.prompt("Enter the exact class name to view:\\n"+classes.map(function(c){return c.name;}).join("\\n"),classes[0].name);
+    if(!picked){win.close();return;}
+    var ca=classes.find(function(c){return c.name.toLowerCase()===picked.trim().toLowerCase();});
+    if(!ca)throw new Error("Class name not found in this archive.");
+    return apiCall("/term-archives?id="+encodeURIComponent(archiveId)+"&classArmId="+encodeURIComponent(ca.id),{method:"GET"}).then(function(r){
+      if(!r.ok||!r.snapshot)throw new Error(r.error||"Could not load archived class records.");
+      var snap=r.snapshot,refs=snap.referenceData||{},academic=snap.academic||{},oldState=state;
+      try{
+        state=Object.assign({},oldState,refs,academic,{
+          sessions:(oldState.sessions||[]).concat([snap.session]).filter(function(x,i,a){return a.findIndex(function(y){return y.id===x.id;})===i;}),
+          terms:(oldState.terms||[]).concat([snap.term]).filter(function(x,i,a){return a.findIndex(function(y){return y.id===x.id;})===i;}),
+          currentSessionId:snap.session.id,currentTermId:snap.term.id
+        });
+        var students=(refs.students||[]).filter(function(stu){return stu.classArmId===ca.id||(academic.scores||[]).some(function(sc){return sc.studentId===stu.id;});});
+        if(!students.length)throw new Error("No students were found in this archived class.");
+        var html=students.map(function(stu){return generateReportCardHtml(stu.id,ca.id,snap.session.id,snap.term.id);}).join("");
+        win.document.open();
+        win.document.write("<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>"+escapeHtml(ca.name)+" — "+escapeHtml(snap.term.name)+" archived results</title><link rel='stylesheet' href='/styles.css'><style>body{background:#fff;padding:18px}.archive-view-toolbar{position:sticky;top:0;z-index:20;padding:12px;background:#071630;color:#fff;border-radius:10px;margin-bottom:16px;display:flex;justify-content:space-between;gap:12px;align-items:center}.archive-view-toolbar button{padding:9px 14px;border:0;border-radius:8px;background:#D5B05C;color:#071630;font-weight:800}@media print{.archive-view-toolbar{display:none}body{padding:0}}</style></head><body><div class='archive-view-toolbar'><span>"+escapeHtml(snap.session.name)+" · "+escapeHtml(snap.term.name)+" · "+escapeHtml(ca.name)+" · Read-only</span><button onclick='window.print()'>Print / Save PDF</button></div>"+html+"</body></html>");
+        win.document.close();
+      }finally{state=oldState;}
+    });
+  }).catch(function(e){try{win.close();}catch(_){}toast(e.message||"Could not display archived results.","error");});
+}
 
 function printArchivedClass(archiveId){
   apiCall("/term-archives?id="+encodeURIComponent(archiveId)+"&summary=1", {method:"GET"}).then(function(summary){
@@ -8212,21 +8258,50 @@ function printArchivedClass(archiveId){
 }
 /* Slice 6 — timetable staff view. Server is authoritative for all access and validation. */
 var _ttData = null, _ttLoading = false, _ttEditingId = null, _ttError = "";
+var _ttViewMode="form", _ttClassFilter="";
+function timetableFormClassIds(){
+  var user=state.currentUser||{};
+  return Array.from(new Set((state.formTeacherAssignments||[]).filter(function(a){return a&&a.active&&a.teacherId===user.id&&a.classArmId&&(!a.sessionId||a.sessionId===state.currentSessionId);}).map(function(a){return a.classArmId;})));
+}
+function timetableVisibleSlots(){
+  var user=state.currentUser||{}, slots=(_ttData&&_ttData.slots)||[];
+  if(user.role==="TEACHER"){
+    var formIds=timetableFormClassIds();
+    if(_ttViewMode==="subject") return slots.filter(function(s){return s.teacherId===user.id;});
+    if(formIds.length) return slots.filter(function(s){return formIds.indexOf(s.classArmId)>-1;});
+    return slots.filter(function(s){return s.teacherId===user.id;});
+  }
+  if(_ttClassFilter) return slots.filter(function(s){return s.classArmId===_ttClassFilter;});
+  return slots;
+}
+function setTimetableViewMode(mode){_ttViewMode=mode;renderApp();}
+function setTimetableClassFilter(id){_ttClassFilter=id||"";renderApp();}
 function renderTimetableView(){
   if (!_ttData && !_ttLoading && !_ttError) loadTimetable();
   if (_ttLoading) return '<div class="page-header"><h2>Timetable</h2><p>Published teaching schedule</p></div><div class="card" role="status" aria-busy="true"><div class="card-header"><h3>Loading timetable</h3></div><div class="lb-skeleton-list"><span class="lb-skeleton lb-skeleton-line"></span><span class="lb-skeleton lb-skeleton-line"></span><span class="lb-skeleton lb-skeleton-line"></span><span class="lb-skeleton lb-skeleton-line"></span></div><span class="sr-only">Loading published timetable</span></div>';
   if (_ttError) return '<div class="page-header"><h2>Timetable</h2><p>Published teaching schedule</p></div><div class="empty-state lb-error-state" role="alert"><h3>Unable to load the timetable</h3><p>'+escapeHtml(_ttError)+'</p><button class="btn btn-secondary" type="button" onclick="retryTimetableLoad()">Try again</button></div>';
-  var v = _ttData && _ttData.version, slots = (_ttData && _ttData.slots) || [];
-  var days = ["","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
-  var rows = slots.map(function(s){
-    var cl=byId(state.classArms,s.classArmId)||{}, sub=byId(state.subjects,s.subjectId)||{}, teacher=byId(state.users,s.teacherId)||{};
+  var v=_ttData&&_ttData.version, allSlots=(_ttData&&_ttData.slots)||[], slots=timetableVisibleSlots();
+  var days=["","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+  var rows=slots.map(function(s){
+    var cl=byId(state.classArms,s.classArmId)||{},sub=byId(state.subjects,s.subjectId)||{},teacher=byId(state.users,s.teacherId)||{};
     return '<tr><td>'+escapeHtml(days[s.dayOfWeek]||"")+'</td><td>'+s.periodNo+'</td><td>'+escapeHtml(s.startsAt)+'–'+escapeHtml(s.endsAt)+'</td><td>'+escapeHtml(cl.name||"")+'</td><td>'+escapeHtml(sub.name||"")+'</td><td>'+escapeHtml(teacher.name||"")+'</td><td>'+escapeHtml(s.room||"")+'</td></tr>';
   }).join("");
-  var manager = state.currentUser && ["SUPER_ADMIN","ADMIN"].indexOf(state.currentUser.role)>-1;
-  return '<div class="page-header"><h2>Timetable</h2><p>Published teaching schedule. Your access is limited to your authorized teaching assignments.</p></div>'+
-    (v&&rows?'<button class="btn btn-secondary" type="button" onclick="printTimetable()">Print / Save as PDF</button>':'')+'<div class="card"><div class="card-header"><h3>'+(v?escapeHtml(v.title||"Published timetable"):"Published timetable")+'</h3><span class="status-badge '+(v?'status-active':'status-inactive')+'">'+(v?'Published':'Not published')+'</span></div>'+
-    (rows?'<div class="table-wrap"><table class="data-table"><thead><tr><th>Day</th><th>Period</th><th>Time</th><th>Class</th><th>Subject</th><th>Teacher</th><th>Room</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="empty-state"><h3>No published timetable yet</h3><p>Your school timetable will appear here after an administrator publishes it.</p></div>')+'</div>'+
-    (manager?renderTimetableManager():'');
+  var user=state.currentUser||{}, formIds=user.role==="TEACHER"?timetableFormClassIds():[];
+  var manager=user&&["SUPER_ADMIN","ADMIN"].indexOf(user.role)>-1;
+  var canEdit=manager||(user.role==="TEACHER"&&formIds.length>0);
+  var subjectCount=user.role==="TEACHER"?allSlots.filter(function(s){return s.teacherId===user.id;}).length:0;
+  var controls="";
+  if(user.role==="TEACHER"){
+    if(formIds.length&&subjectCount) controls='<div class="tt-view-switch"><button type="button" class="btn '+(_ttViewMode==="form"?"btn-primary":"btn-secondary")+'" onclick="setTimetableViewMode(\'form\')">My class timetable</button><button type="button" class="btn '+(_ttViewMode==="subject"?"btn-primary":"btn-secondary")+'" onclick="setTimetableViewMode(\'subject\')">My subject timetable</button></div>';
+    else controls='<p class="muted small">'+(formIds.length?"Showing the class timetable assigned to you.":"Showing your subject teaching periods.")+'</p>';
+  }else if(allSlots.length){
+    controls='<label class="tt-class-filter">Filter by class<select class="field-input" onchange="setTimetableClassFilter(this.value)"><option value="">All classes — whole-school timetable</option>'+timetableOptions(state.classArms).replace(/value="([^"]+)"/g,function(m,id){return 'value="'+id+'"'+(id===_ttClassFilter?' selected':'');})+'</select></label>';
+  }
+  return '<div class="page-header"><h2>Timetable</h2><p>'+(manager?"Whole-school published timetable. Filter by class when needed.":user.role==="TEACHER"?"Your timetable is filtered to your Form Teacher class or assigned teaching periods.":"Published teaching schedule.")+'</p></div>'+
+    controls+(v&&slots.length?'<button class="btn btn-secondary" type="button" onclick="printTimetable()">Print / Save as PDF</button>':'')+
+    '<div class="card"><div class="card-header"><h3>'+(v?escapeHtml(v.title||"Published timetable"):"Published timetable")+'</h3><span class="status-badge '+(v?'status-active':'status-inactive')+'">'+(v?'Published':'Not published')+'</span></div>'+
+    (rows?'<div class="table-wrap"><table class="data-table"><thead><tr><th>Day</th><th>Period</th><th>Time</th><th>Class</th><th>Subject</th><th>Teacher</th><th>Room</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="empty-state"><h3>'+(allSlots.length?"No periods match this timetable view":"No published timetable yet")+'</h3><p>'+(allSlots.length?"Choose another timetable view or class filter.":"Your school timetable will appear here after an administrator publishes it.")+'</p></div>')+'</div>'+
+    (canEdit?renderTimetableManager():'');
 }
 function loadTimetable(){
   _ttLoading=true;_ttError="";
@@ -8239,6 +8314,30 @@ function retryTimetableLoad(){
   loadTimetable();
   if(state&&state.view==="timetable")renderApp();
 }
+
+function beginPublishedTimetableEdit(){
+  if(!window.confirm("Create a new draft from the current published timetable, or a blank draft if none exists? The published version remains unchanged until the reviewed draft is published."))return;
+  fetch("/.netlify/functions/timetable",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"edit-published"})})
+    .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not start a timetable revision.");return j;});})
+    .then(function(j){
+      _ttEditingId=j.versionId;
+      return fetch("/.netlify/functions/timetable?action=draft&id="+encodeURIComponent(j.versionId),{credentials:"same-origin"})
+        .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||"Could not load the new draft.");return d;});});
+    })
+    .then(function(d){
+      _ttBuilderSavedSlots=d.slots||[];
+      var picker=document.getElementById("tt-builder-class"),user=state.currentUser||{};
+      if(picker&&user.role==="TEACHER"){var ids=timetableFormClassIds();picker.value=ids[0]||"";}
+      else if(picker&&state.classArms&&state.classArms.length)picker.value=state.classArms[0].id;
+      if(picker)renderTimetableClassBuilder();
+      var title=document.getElementById("tt-title");if(title)title.value=d.draft.title||"School timetable";
+      var heading=document.getElementById("tt-editor-heading");if(heading)heading.textContent="Edit timetable revision";
+      toast("A draft is ready. Edit your assigned class periods, then publish the reviewed whole-school timetable.");
+      loadTimetableDrafts();
+    })
+    .catch(function(e){toast(e.message||"Could not start timetable editing.","error");});
+}
+
 function loadTimetableDrafts(){
   fetch("/.netlify/functions/timetable?action=drafts",{credentials:"same-origin"}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load drafts.");return j;});})
   .then(function(j){var el=document.getElementById("tt-drafts");if(!el)return;el.innerHTML=(j.drafts||[]).map(function(d){return '<div class="list-row"><strong>'+escapeHtml(d.title)+'</strong><span>'+d.slots+' periods</span><button class="btn btn-secondary btn-sm" onclick="editTimetableDraft(&quot;'+escapeHtml(d.id)+'&quot;)">Edit</button> <button class="btn btn-primary btn-sm" onclick="publishTimetableDraft(&quot;'+escapeHtml(d.id)+'&quot;)">Publish</button></div>';}).join("")||'<p class="muted">No draft timetables.</p>';})
@@ -8246,8 +8345,8 @@ function loadTimetableDrafts(){
 }
 function loadTimetableVersions(){
   fetch("/.netlify/functions/timetable?action=versions",{credentials:"same-origin"}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load versions.");return j;});})
-  .then(function(j){var el=document.getElementById("tt-versions");if(!el)return;var list=j.versions||[];
-    el.innerHTML=list.length?list.map(function(v){return '<div class="list-row"><strong>'+escapeHtml(v.title||"School timetable")+'</strong><span>'+escapeHtml(v.status)+' · '+v.slots+' periods'+(v.published_at?' · published '+escapeHtml(String(v.published_at).slice(0,10)):'')+'</span><button class="btn btn-secondary btn-sm" onclick="restoreTimetableVersion(\''+escapeHtml(v.id)+'\')">Restore as new draft</button></div>';}).join(""):'<p class="muted">No published versions yet.</p>';})
+  .then(function(j){var el=document.getElementById("tt-versions");if(!el)return;var list=j.versions||[],canRestore=(state.currentUser||{}).role!=="TEACHER";
+    el.innerHTML=list.length?list.map(function(v){return '<div class="list-row"><strong>'+escapeHtml(v.title||"School timetable")+'</strong><span>'+escapeHtml(v.status)+' · '+v.slots+' periods'+(v.published_at?' · published '+escapeHtml(String(v.published_at).slice(0,10)):'')+'</span>'+(canRestore?'<button class="btn btn-secondary btn-sm" onclick="restoreTimetableVersion(&quot;'+escapeHtml(v.id)+'&quot;)">Restore as new draft</button>':'<span class="muted small">History only</span>')+'</div>';}).join(""):'<p class="muted">No published versions yet.</p>';})
   .catch(function(e){toast(e.message||"Could not load versions.","error");});
 }
 function restoreTimetableVersion(id){
@@ -8268,15 +8367,125 @@ function publishTimetableDraft(id){
 
 /* Manager-only timetable draft editor. The server revalidates every selected
    class, subject, teacher assignment and clash before storing the draft. */
+function timetableEditableClassArms(){
+  var user=state.currentUser||{};
+  if(user.role==="TEACHER"){
+    var ids=timetableFormClassIds();
+    return (state.classArms||[]).filter(function(c){return ids.indexOf(c.id)>-1;});
+  }
+  return state.classArms||[];
+}
 function renderTimetableManager(){
-  setTimeout(function(){var root=document.getElementById("tt-editor-rows");if(root&&!root.children.length)addTimetableEditorRow();},0);
-  return '<div class="tt-manager-stack"><div class="card"><div class="card-header"><h3 id="tt-editor-heading">Create timetable draft</h3><span class="muted">Drafts are private until published</span></div>'+
-    '<label>Timetable title<input id="tt-title" class="form-control" maxlength="100" value="School timetable"></label>'+
-    '<div id="tt-editor-rows"></div>'+
-    '<div class="form-actions"><button class="btn btn-secondary" onclick="addTimetableEditorRow()">Add period</button> <button class="btn btn-primary" onclick="saveTimetableDraft()">Save draft</button></div></div>'+
-    '<div class="card"><div class="card-header"><h3>Timetable drafts</h3><button class="btn btn-ghost btn-sm" onclick="loadTimetableDrafts()">Refresh drafts</button></div><div id="tt-drafts"><p class="muted">Load drafts to manage timetable versions.</p></div></div>'+
-    '<div class="card"><div class="card-header"><h3>Previous timetable versions</h3><button class="btn btn-ghost btn-sm" onclick="loadTimetableVersions()">Load versions</button></div><div id="tt-versions"><p class="muted">Published versions stay unchanged. Restoring one copies it into a new draft for you to review and publish.</p></div></div></div>'+
-    '<script>/* rows are initialized after the page render */</script>';
+  setTimeout(function(){if(document.getElementById("tt-builder-grid"))renderTimetableClassBuilder();},0);
+  return '<div class="tt-manager-stack">'+
+    '<div class="card tt-guided-builder"><div class="card-header"><div><h3>Build timetable class by class</h3><p class="muted small">Choose one class, fill its weekly periods, save it, then move to the next class. Your saved classes stay together in one draft.</p></div></div>'+
+    '<div class="form-actions"><button type="button" class="btn btn-primary" onclick="beginPublishedTimetableEdit()">Edit published timetable</button></div>'+
+    '<label>Class<select id="tt-builder-class" class="field-input" onchange="renderTimetableClassBuilder()"><option value="">Choose a class</option>'+timetableOptions(timetableEditableClassArms())+'</select></label>'+
+    '<div class="tt-builder-summary" id="tt-builder-summary" aria-live="polite">Choose a class to begin.</div>'+
+    '<div id="tt-builder-grid"></div>'+
+    '<div class="form-actions"><button type="button" class="btn btn-primary" onclick="saveTimetableClass()">Save this class to draft</button><button type="button" class="btn btn-secondary" onclick="loadTimetableDrafts()">Refresh saved drafts</button></div>'+
+    '<p class="muted small">Monday–Thursday have 8 periods; Friday has 6. Start and end times can be adjusted for your school day. Unassigned periods may be left blank.</p></div>'+
+    '<div class="card"><div class="card-header"><h3>Timetable drafts</h3><button class="btn btn-ghost btn-sm" onclick="loadTimetableDrafts()">Refresh drafts</button></div><div id="tt-drafts"><p class="muted">Save at least one class to create a draft.</p></div></div>'+
+    '<div class="card"><div class="card-header"><h3>Previous timetable versions</h3><button class="btn btn-ghost btn-sm" onclick="loadTimetableVersions()">Load versions</button></div><div id="tt-versions"><p class="muted">Published versions stay unchanged. Restoring one copies it into a new draft for review.</p></div></div>'+
+    '<details class="card tt-advanced-editor" ontoggle="if(this.open)loadAdvancedTimetableEditor()"><summary>Advanced manual timetable editor</summary><div class="card-header"><h3 id="tt-editor-heading">Manual period editor</h3><span class="muted">For individual period adjustments</span></div>'+
+    '<label>Timetable title<input id="tt-title" class="form-control" maxlength="100" value="School timetable"></label><div id="tt-editor-rows"></div>'+
+    '<div class="form-actions"><button class="btn btn-secondary" onclick="addTimetableEditorRow()">Add period</button><button class="btn btn-primary" onclick="saveTimetableDraft()">Save complete draft</button></div></details></div>';
+}
+var _ttBuilderSavedSlots=[], _ttBuilderSaving=false, _ttAdvancedLoadedForId="";
+function loadAdvancedTimetableEditor(){
+  var root=document.getElementById("tt-editor-rows");if(!root||root.children.length)return;
+  _ttBuilderSavedSlots.forEach(function(slot){addTimetableEditorRow(slot);});
+  if(!_ttBuilderSavedSlots.length)addTimetableEditorRow();
+  _ttAdvancedLoadedForId=_ttEditingId||"new";
+}
+
+var TT_BUILDER_DAYS=[{day:1,name:"Monday",periods:8},{day:2,name:"Tuesday",periods:8},{day:3,name:"Wednesday",periods:8},{day:4,name:"Thursday",periods:8},{day:5,name:"Friday",periods:6}];
+function timetableBuilderDefaultTime(period){
+  var start=8*60+(period-1)*40,end=start+40;
+  function fmt(n){return String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");}
+  return {start:fmt(start),end:fmt(end)};
+}
+function timetableBuilderSubjectOptions(classId,selected){
+  var assigned=(state.teacherAssignments||[]).filter(function(a){return a&&a.active&&a.classArmId===classId&&a.subjectId&&(!a.sessionId||a.sessionId===state.currentSessionId)&&(!a.termId||a.termId===state.currentTermId);});
+  var ids=Array.from(new Set(assigned.map(function(a){return a.subjectId;})));
+  var subjects=(state.subjects||[]).filter(function(s){return ids.indexOf(s.id)>-1;});
+  if(!assigned.length) subjects=state.subjects||[];
+  return '<option value="">Free period / choose subject</option>'+subjects.map(function(s){return '<option value="'+escapeHtml(s.id)+'"'+(s.id===selected?' selected':'')+'>'+escapeHtml(s.name||s.id)+'</option>';}).join("");
+}
+function timetableBuilderTeacherOptions(classId,subjectId,selected){
+  var assigned=(state.teacherAssignments||[]).filter(function(a){return a&&a.active&&a.classArmId===classId&&a.subjectId===subjectId&&a.teacherId&&(!a.sessionId||a.sessionId===state.currentSessionId)&&(!a.termId||a.termId===state.currentTermId);});
+  var ids=Array.from(new Set(assigned.map(function(a){return a.teacherId;})));
+  var teachers=(state.users||[]).filter(function(u){return u.active&&u.role==="TEACHER"&&ids.indexOf(u.id)>-1;});
+  if(!assigned.length&&!(state.teacherAssignments||[]).length) teachers=(state.users||[]).filter(function(u){return u.active&&u.role==="TEACHER";});
+  return '<option value="">Choose teacher</option>'+teachers.map(function(t){return '<option value="'+escapeHtml(t.id)+'"'+(t.id===selected?' selected':'')+'>'+escapeHtml(t.name||t.username||t.id)+'</option>';}).join("");
+}
+function renderTimetableClassBuilder(){
+  var classSelect=document.getElementById("tt-builder-class"),root=document.getElementById("tt-builder-grid");
+  if(!classSelect||!root)return;
+  var classId=classSelect.value;
+  if(!classId){root.innerHTML='<p class="empty-inline">Choose a class to display its 38 weekly period slots.</p>';return;}
+  var existing=_ttBuilderSavedSlots.filter(function(s){return s.classArmId===classId;});
+  var lookup={};existing.forEach(function(s){lookup[s.dayOfWeek+":"+s.periodNo]=s;});
+  var html='<div class="tt-builder-days">';
+  TT_BUILDER_DAYS.forEach(function(day){
+    html+='<section class="tt-builder-day"><h4>'+day.name+' <span>'+day.periods+' periods</span></h4><div class="table-wrap tt-builder-scroll" tabindex="0" role="region" aria-label="Scrollable '+day.name+' timetable periods"><table class="data-table tt-builder-table"><thead><tr><th>Period</th><th>Time</th><th>Subject</th><th>Teacher</th><th>Room (optional)</th></tr></thead><tbody>';
+    for(var p=1;p<=day.periods;p++){
+      var key=day.day+":"+p,s=lookup[key]||{},time=timetableBuilderDefaultTime(p);
+      html+='<tr data-ttb-row="'+key+'"><td><strong>'+p+'</strong></td><td><div class="tt-time-pair"><input aria-label="'+day.name+' period '+p+' start" type="time" data-ttb="start" value="'+escapeHtml(s.startsAt||time.start)+'"><input aria-label="'+day.name+' period '+p+' end" type="time" data-ttb="end" value="'+escapeHtml(s.endsAt||time.end)+'"></div></td>'+
+        '<td><select data-ttb="subject" onchange="timetableBuilderSubjectChanged(this)">'+timetableBuilderSubjectOptions(classId,s.subjectId)+'</select></td>'+
+        '<td><select data-ttb="teacher">'+timetableBuilderTeacherOptions(classId,s.subjectId,s.teacherId)+'</select></td>'+
+        '<td><input type="text" maxlength="40" data-ttb="room" placeholder="Optional" value="'+escapeHtml(s.room||"")+'"><button type="button" class="btn btn-ghost btn-sm" onclick="clearTimetableBuilderPeriod(this)">Clear period</button></td></tr>';
+    }
+    html+='</tbody></table></div></section>';
+  });
+  html+='</div>';
+  root.innerHTML=html;
+  var summary=document.getElementById("tt-builder-summary");
+  if(summary)summary.textContent=existing.length+" periods already saved for this class. Fill or adjust the periods, then save this class.";
+}
+function clearTimetableBuilderPeriod(button){
+  var row=button&&button.closest?button.closest("[data-ttb-row]"):null;
+  if(!row)return;
+  ["subject","teacher","room"].forEach(function(key){var field=row.querySelector('[data-ttb="'+key+'"]');if(field)field.value="";});
+  row.classList.remove("tt-row-invalid");
+}
+function timetableBuilderSubjectChanged(select){
+  var row=select.closest("tr"),classSelect=document.getElementById("tt-builder-class");
+  if(!row||!classSelect)return;
+  var teacher=row.querySelector('[data-ttb="teacher"]'),previous=teacher?teacher.value:"";
+  if(teacher)teacher.innerHTML=timetableBuilderTeacherOptions(classSelect.value,select.value,previous);
+}
+function saveTimetableClass(){
+  if(_ttBuilderSaving)return;
+  var classSelect=document.getElementById("tt-builder-class"),root=document.getElementById("tt-builder-grid");
+  var classId=classSelect&&classSelect.value;
+  if(!classId||!root){toast("Choose a class first.","warn");return;}
+  var slots=[],invalid=false;
+  Array.prototype.forEach.call(root.querySelectorAll("[data-ttb-row]"),function(row){
+    var key=row.getAttribute("data-ttb-row").split(":"),day=Number(key[0]),period=Number(key[1]);
+    function val(k){var x=row.querySelector('[data-ttb="'+k+'"]');return x?x.value.trim():"";}
+    var subjectId=val("subject"),teacherId=val("teacher");
+    if(!subjectId&&!teacherId)return;
+    var start=val("start"),end=val("end"),errors=[];
+    if(!subjectId)errors.push("Choose a subject.");
+    if(!teacherId)errors.push("Choose a teacher.");
+    if(!start||!end||end<=start)errors.push("Check the period time.");
+    row.classList.toggle("tt-row-invalid",errors.length>0);
+    if(errors.length){invalid=true;return;}
+    slots.push({dayOfWeek:day,periodNo:period,startsAt:start,endsAt:end,classArmId:classId,subjectId:subjectId,teacherId:teacherId,room:val("room")});
+  });
+  if(invalid){toast("Complete the subject, teacher and valid times for each period you started.","warn");return;}
+  var allSlots=_ttBuilderSavedSlots.filter(function(s){return s.classArmId!==classId;}).concat(slots);
+  if(!slots.length&&!allSlots.length){toast("The draft must contain at least one timetable period.","warn");return;}
+  if(allSlots.length>1000){toast("The draft exceeds the supported timetable size.","error");return;}
+  _ttBuilderSaving=true;
+  var buttons=document.querySelectorAll(".tt-guided-builder button");
+  Array.prototype.forEach.call(buttons,function(b){if(b.textContent.indexOf("Save this class")===0){b.disabled=true;b.textContent="Saving class…";}});
+  fetch("/.netlify/functions/timetable",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"save-draft",versionId:_ttEditingId||undefined,title:(document.getElementById("tt-title")||{}).value||"School timetable",slots:allSlots})})
+  .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not save class timetable.");return j;});})
+  .then(function(j){_ttEditingId=j.versionId;_ttBuilderSavedSlots=allSlots;var summary=document.getElementById("tt-builder-summary");if(summary)summary.textContent="Saved "+slots.length+" periods for "+(byId(state.classArms,classId)||{}).name+". "+allSlots.length+" periods now in this draft.";toast("Class timetable saved to draft.");loadTimetableDrafts();})
+  .catch(function(e){toast(e.message||"Could not save class timetable.","error");})
+  .finally(function(){_ttBuilderSaving=false;Array.prototype.forEach.call(buttons,function(b){if(b.textContent==="Saving class…"){b.disabled=false;b.textContent="Save this class to draft";}});});
 }
 function timetableOptions(items, label){
   return (items||[]).map(function(x){return '<option value="'+escapeHtml(x.id)+'">'+escapeHtml(x.name||x.fullName||x.username||x.id)+'</option>';}).join('');
@@ -8320,7 +8529,7 @@ function addTimetableEditorRow(initial){
     '<label>Period<input data-tt="period" type="number" min="1" max="20" value="'+(initial?escapeHtml(initial.periodNo):nextPeriod)+'"></label>'+
     '<label>Start<input data-tt="start" type="time" value="08:00"></label>'+
     '<label>End<input data-tt="end" type="time" value="08:40"></label>'+
-    '<label>Class <span class="tt-required" aria-hidden="true">*</span><select data-tt="class" required><option value="">Select class</option>'+timetableOptions(state.classArms)+'</select></label>'+
+    '<label>Class <span class="tt-required" aria-hidden="true">*</span><select data-tt="class" required><option value="">Select class</option>'+timetableOptions(timetableEditableClassArms())+'</select></label>'+
     '<label>Subject <span class="tt-required" aria-hidden="true">*</span><select data-tt="subject" required><option value="">Select subject</option>'+timetableOptions(state.subjects)+'</select></label>'+
     '<label>Teacher <span class="tt-required" aria-hidden="true">*</span><select data-tt="teacher" required><option value="">Select teacher</option>'+timetableOptions((state.users||[]).filter(function(u){return u.active&&u.role==="TEACHER";}))+'</select></label>'+
     '<label>Room <span class="muted">(Optional)</span><input data-tt="room" maxlength="40" placeholder="Optional"></label></div>'+
@@ -8345,13 +8554,13 @@ function editTimetableDraft(id){
     .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load draft.");return j;});})
     .then(function(j){
       _ttEditingId=id;
-      var root=document.getElementById("tt-editor-rows");if(!root)return;
-      root.innerHTML="";
+      _ttBuilderSavedSlots=j.slots||[];
+      var builderClass=document.getElementById("tt-builder-class");
+      if(builderClass&&builderClass.value)renderTimetableClassBuilder();
+      var root=document.getElementById("tt-editor-rows");if(root)root.innerHTML="";
       var title=document.getElementById("tt-title");if(title)title.value=j.draft.title||"School timetable";
-      (j.slots||[]).forEach(function(slot){addTimetableEditorRow(slot);});
-      if(!j.slots||!j.slots.length)addTimetableEditorRow();
       var heading=document.getElementById("tt-editor-heading");if(heading)heading.textContent="Edit timetable draft";
-      toast("Draft loaded for editing.");
+      toast("Draft loaded. Choose a class to continue the guided builder.");
     }).catch(function(e){toast(e.message||"Could not load draft.","error");});
 }
 function saveTimetableDraft(){
@@ -8397,13 +8606,13 @@ function saveTimetableDraft(){
 
   fetch("/.netlify/functions/timetable",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"save-draft",versionId:_ttEditingId||undefined,title:(document.getElementById("tt-title")||{}).value||"School timetable",slots:slots})})
   .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not save timetable draft.");return j;});})
-  .then(function(j){toast("Draft saved with "+j.slots+" periods.");_ttEditingId=null;root.innerHTML="";addTimetableEditorRow();var heading=document.getElementById("tt-editor-heading");if(heading)heading.textContent="Create timetable draft";loadTimetableDrafts();})
+  .then(function(j){toast("Draft saved with "+j.slots+" periods.");_ttEditingId=j.versionId;_ttBuilderSavedSlots=slots;_ttAdvancedLoadedForId="";root.innerHTML="";var heading=document.getElementById("tt-editor-heading");if(heading)heading.textContent="Manual period editor";loadTimetableDrafts();})
   .catch(function(e){toast(e.message||"Could not save timetable draft.","error");});
 }
 
 /* Print only the currently authorized, server-filtered timetable view. */
 function printTimetable(){
-  var data=_ttData||{}, slots=data.slots||[];
+  var data=_ttData||{}, slots=timetableVisibleSlots();
   if(!data.version||!slots.length){toast("There is no published timetable to print.","warn");return;}
   var area=document.getElementById("print-area");
   if(!area){toast("The print area is unavailable.","error");return;}
@@ -8417,89 +8626,6 @@ function printTimetable(){
   area.innerHTML='<section class="timetable-print-sheet"><h1>'+escapeHtml(data.version.title||"Published timetable")+'</h1><p>'+escapeHtml((state.school&&state.school.name)||"")+'</p><table><thead><tr><th>Day</th><th>Period</th><th>Time</th><th>Class</th><th>Subject</th><th>Teacher</th><th>Room</th></tr></thead><tbody>'+rows+'</tbody></table></section>';
   window.addEventListener("afterprint",restore);
   try{window.print();}catch(e){restore();toast("Could not open the print dialog.","error");}
-}
-/* Slice 6 — scoped internal staff messaging. External channels remain
-   unavailable until a provider adapter and credentials are configured. */
-var _staffMsgState={loaded:false,loading:false,messages:[],recipients:[],sent:[],userId:null,requestId:0,error:null};
-function renderStaffMessagesView(){
-  var uid=state.currentUser&&state.currentUser.id;
-  if(_staffMsgState.userId!==uid){_staffMsgState={loaded:false,loading:false,messages:[],recipients:[],sent:[],userId:uid,requestId:_staffMsgState.requestId+1,error:null};}
-  if(!_staffMsgState.loaded&&!_staffMsgState.loading)loadStaffMessages();
-  var user=state.currentUser||{}, all=["SUPER_ADMIN","ADMIN","PRINCIPAL","ACADEMIC_SUPERVISOR"].indexOf(user.role)>-1;
-  var options=_staffMsgState.recipients.map(function(r){return '<option value="'+escapeHtml(r.id)+'">'+escapeHtml(r.name)+' — '+escapeHtml(r.role.replace(/_/g," "))+'</option>';}).join("");
-  var chOn=_staffMsgState.channels||{}, chNames={SMS:"SMS",EMAIL:"Email",WHATSAPP:"WhatsApp"};
-  var chOptions=["SMS","EMAIL","WHATSAPP"].filter(function(c){return chOn[c];}).map(function(c){return '<label class="form-check"><input type="checkbox" class="sm-channel" value="'+c+'"> '+chNames[c]+'</label>';}).join(" ");
-  var sentCards=(_staffMsgState.sent||[]).map(function(m){
-    var d=(_staffMsgState.details||{})[m.id], body="";
-    if(d){
-      var lines=Object.keys(d.summary||{}).filter(function(c){return c!=="IN_APP";}).map(function(c){var x=d.summary[c];return '<li><strong>'+escapeHtml(chNames[c]||c)+':</strong> '+(x.SENT||0)+' sent · '+(x.FAILED||0)+' failed · '+(x.QUEUED||0)+' waiting</li>';}).join("");
-      var bad=(d.deliveries||[]).filter(function(x){return x.channel!=="IN_APP"&&x.status==="FAILED";}).map(function(x){return '<li>'+escapeHtml(x.recipient)+' ('+escapeHtml(chNames[x.channel]||x.channel)+'): '+escapeHtml(String(x.failureReason||"Failed").replace(/^(RETRYABLE|PERMANENT):\s*/,""))+'</li>';}).join("");
-      var pending=Object.keys(d.summary||{}).some(function(c){var x=d.summary[c];return c!=="IN_APP"&&(x.QUEUED||(x.FAILED&&(d.deliveries||[]).some(function(y){return y.channel===c&&y.status==="FAILED"&&/^RETRYABLE/.test(y.failureReason||"");})));});
-      body='<ul>'+(lines||'<li>In-app only.</li>')+'</ul>'+(bad?'<p class="muted">Not delivered:</p><ul>'+bad+'</ul>':'')+(pending?'<button class="btn btn-secondary btn-sm" onclick="retryStaffMessageDelivery(\''+escapeHtml(m.id)+'\')">Send pending / retry failed</button>':'');
-    }
-    return '<article class="card"><div class="card-header"><div><h3>'+escapeHtml(m.subject)+'</h3><p class="muted">'+escapeHtml(m.createdAt?new Date(m.createdAt).toLocaleString():"")+' · '+m.recipients+' recipient(s)</p></div><button class="btn btn-ghost btn-sm" onclick="showStaffMessageDelivery(\''+escapeHtml(m.id)+'\')">Delivery details</button></div>'+body+'</article>';
-  }).join("");
-  var messages=_staffMsgState.messages.map(function(m){
-    var date=m.createdAt?new Date(m.createdAt).toLocaleString():"";
-    return '<article class="card"><div class="card-header"><div><h3>'+escapeHtml(m.subject)+'</h3><p class="muted">From '+escapeHtml(m.senderName)+' · '+escapeHtml(date)+'</p></div><span class="status-badge '+(m.readAt?'status-active':'status-pending')+'">'+(m.readAt?'Read':'New')+'</span></div><p>'+escapeHtml(m.body).replace(/\n/g,"<br>")+'</p><div class="form-actions">'+(!m.readAt?'<button class="btn btn-secondary btn-sm" onclick="staffMessageAction(\''+m.id+'\',\'read\')">Mark read</button>':'')+'<button class="btn btn-ghost btn-sm" onclick="staffMessageAction(\''+m.id+'\',\'archive\')">Archive</button></div></article>';
-  }).join("");
-  if(_staffMsgState.error)return '<div class="page-header"><h2>Staff Messages</h2><p>Private internal staff communication.</p></div><div class="card"><div class="empty-state"><h3>Messaging is unavailable</h3><p>'+escapeHtml(_staffMsgState.error)+'</p><button class="btn btn-secondary" onclick="loadStaffMessages()">Try again</button></div></div>';
-  return '<div class="page-header"><h2>Staff Messages</h2><p>Private internal messages between authorized school staff.'+(chOptions?' School leadership can also send by SMS, email or WhatsApp.':' SMS, email and WhatsApp are not set up for this school.')+'</p></div>'+
-    '<div class="card"><div class="card-header"><h3>Compose message</h3><span class="muted">In-app delivery</span></div>'+
-    (chOptions?'<div class="form-group"><strong>Also send by</strong> '+chOptions+'<p class="muted">Each staff member needs a phone number or email on their profile. Messages that cannot be delivered are listed under Sent messages.</p></div>':'')+
-    (all?'<label class="form-check"><input type="checkbox" id="sm-all-staff" onchange="toggleStaffMessageAudience(this.checked)"> Send to all active staff</label>':'')+
-    '<label>Recipients<select id="sm-recipients" class="form-control" multiple size="5">'+options+'</select></label>'+
-    '<label>Subject<input id="sm-subject" class="form-control" maxlength="160" placeholder="Message subject"></label>'+
-    '<label>Message<textarea id="sm-body" class="form-control" rows="5" maxlength="5000" placeholder="Write your message…"></textarea></label>'+
-    '<div class="form-actions"><button class="btn btn-primary" onclick="sendStaffMessage()">Send message</button><button class="btn btn-secondary" onclick="loadStaffMessages()">Refresh inbox</button></div></div>'+
-    '<div class="card"><div class="card-header"><h3>Sent messages</h3><span class="muted">'+(_staffMsgState.sent||[]).length+'</span></div>'+(sentCards||'<div class="empty-state"><h3>Nothing sent yet</h3><p>Messages you send, and whether they were delivered, appear here.</p></div>')+'</div>'+
-    '<div class="card"><div class="card-header"><h3>Inbox</h3><span class="muted">'+_staffMsgState.messages.length+' messages</span></div>'+
-    (messages||'<div class="empty-state"><h3>No messages yet</h3><p>Messages sent to you will appear here.</p></div>')+'</div>';
-}
-function toggleStaffMessageAudience(all){var select=document.getElementById("sm-recipients");if(select)select.disabled=!!all;}
-function loadStaffMessages(){
-  var uid=state.currentUser&&state.currentUser.id, requestId=++_staffMsgState.requestId;
-  _staffMsgState.userId=uid;_staffMsgState.loading=true;_staffMsgState.error=null;_staffMsgState.loaded=false;
-  Promise.all([
-    fetch("/.netlify/functions/staff-messages",{credentials:"same-origin"}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load inbox.");return j;});}),
-    fetch("/.netlify/functions/staff-messages?action=recipients",{credentials:"same-origin"}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load staff recipients.");return j;});}),
-    fetch("/.netlify/functions/staff-messages?action=sent",{credentials:"same-origin"}).then(function(r){return r.ok?r.json():{messages:[]};}).catch(function(){return {messages:[]};}),
-    fetch("/.netlify/functions/staff-messages?action=channels",{credentials:"same-origin"}).then(function(r){return r.ok?r.json():{channels:{}};}).catch(function(){return {channels:{}};})
-  ]).then(function(results){if(requestId===_staffMsgState.requestId&&state.currentUser&&state.currentUser.id===uid){_staffMsgState.messages=results[0].messages||[];_staffMsgState.recipients=results[1].recipients||[];_staffMsgState.sent=results[2].messages||[];_staffMsgState.channels=results[3].channels||{};_staffMsgState.loaded=true;}})
-  .catch(function(e){if(requestId===_staffMsgState.requestId){_staffMsgState.error=e.message||"Could not load staff messages.";_staffMsgState.loaded=true;toast(_staffMsgState.error,"error");}})
-  .finally(function(){if(requestId===_staffMsgState.requestId){_staffMsgState.loading=false;if(state&&state.view==="staff-messages"&&state.currentUser&&state.currentUser.id===uid)renderApp();}});
-}
-function sendStaffMessage(){
-  var subject=(document.getElementById("sm-subject")||{}).value||"", body=(document.getElementById("sm-body")||{}).value||"";
-  var all=!!((document.getElementById("sm-all-staff")||{}).checked), select=document.getElementById("sm-recipients");
-  var recipientIds=select?Array.prototype.filter.call(select.options,function(o){return o.selected;}).map(function(o){return o.value;}):[];
-  if(!all&&!recipientIds.length){toast("Select at least one staff recipient.","warn");return;}
-  var channels=Array.prototype.filter.call(document.querySelectorAll(".sm-channel"),function(c){return c.checked;}).map(function(c){return c.value;});
-  fetch("/.netlify/functions/staff-messages",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"send",audience:all?"ALL_STAFF":undefined,recipientIds:recipientIds,subject:subject,body:body,channels:channels})})
-  .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not send message.");return j;});})
-  .then(function(j){
-    var extra=Object.keys(j.delivery||{}).filter(function(c){return c!=="IN_APP";}).map(function(c){var x=j.delivery[c];return c+": "+(x.SENT||0)+" sent"+(x.FAILED?", "+x.FAILED+" failed":"")+(x.QUEUED?", "+x.QUEUED+" waiting":"");});
-    toast("Delivered in-app to "+j.recipients+" staff member(s)."+(extra.length?" "+extra.join(" · ")+".":""),(j.delivery&&Object.keys(j.delivery).some(function(c){return c!=="IN_APP"&&j.delivery[c].FAILED;}))?"warn":undefined);
-    _staffMsgState.loaded=false;loadStaffMessages();})
-  .catch(function(e){toast(e.message||"Could not send message.","error");});
-}
-function staffMessageAction(id,action){
-  fetch("/.netlify/functions/staff-messages",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:action,messageId:id})})
-  .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not update message.");return j;});})
-  .then(function(){_staffMsgState.loaded=false;loadStaffMessages();})
-  .catch(function(e){toast(e.message||"Could not update message.","error");});
-}
-function showStaffMessageDelivery(id){
-  fetch("/.netlify/functions/staff-messages?action=deliveries&messageId="+encodeURIComponent(id),{credentials:"same-origin"})
-  .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load delivery details.");return j;});})
-  .then(function(j){_staffMsgState.details=_staffMsgState.details||{};_staffMsgState.details[id]=j;if(state&&state.view==="staff-messages")renderApp();})
-  .catch(function(e){toast(e.message||"Could not load delivery details.","error");});
-}
-function retryStaffMessageDelivery(id){
-  fetch("/.netlify/functions/staff-messages",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"retry",messageId:id})})
-  .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not retry delivery.");return j;});})
-  .then(function(j){toast(j.requeued?"Retried "+j.requeued+" delivery(ies).":"Sent any waiting messages.");showStaffMessageDelivery(id);})
-  .catch(function(e){toast(e.message||"Could not retry delivery.","error");});
 }
 /* ==========================================================================
    36 - SLICE 7: SCHOOL DESIGN STUDIO

@@ -34,3 +34,13 @@ change to each phone (a small change-log table in Neon) - see the project notes.
 ## Notes
 * The cache lives in each function instance's memory; a cold instance simply reads Neon once.
 * Tests: `npm test` (includes traffic.test.js) and `npm run test:data` (real browsers).
+
+## Round 3: per-function caches and the gzip copy (Dec 2026)
+**Cause (from code; confirm with logs):** `state-get`, `state-save` and `state-changes` are separate Netlify functions with separate
+in-memory caches, so every save makes each function/instance re-read the whole ~1 MB record from Neon. Signed-out page loads did too.
+* `_state-store.js` - single full-record reader: memory -> gzip copy (`school_state_gz`, ~65 KB) -> full JSONB. The copy is used only
+  when its revision AND updated_at equal `school_state`; a failed copy write never fails a save (savepoint). `STATE_GZ_COPY=off` disables it.
+* `state-get` answers the signed-out login screen with one tiny query.
+* Save debounce 500 ms -> 1500 ms (hiding the tab still saves at once).
+* Every full read logs `[neon-read] <endpoint> source=memory|gz|full bytes=N` (filter Netlify function logs on `[neon-read]`).
+* Migration `0020_state_compressed_copy.sql` (additive, NOT applied; needs verified backup + explicit approval). Without it the gzip step is skipped.

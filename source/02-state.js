@@ -754,7 +754,7 @@ function sessionExpired(){
 function scheduleSave(){
   if (_saveInFlight) _editedDuringFlight = true;
   if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(function(){ saveTimer = null; persistNow(); }, 500);
+  saveTimer = setTimeout(function(){ saveTimer = null; persistNow(); }, 1500);
 }
 
 function scheduleRetry(){

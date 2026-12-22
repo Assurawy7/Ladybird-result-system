@@ -63,7 +63,7 @@ const touchedLedger = () => db.queries.some((q) => /(FROM|INTO)\s+sync_ops_appli
   t("A3 the ledger table was never queried (no column-does-not-exist failure possible)", !touchedLedger());
   r = await save("admin-1", { school: { name: "S", motto: "m2" } }, "operation-0002");
   t("A4 a second opId save also succeeds", r.status === 200 && db.revision === 3);
-  const schemaChecksA = db.queries.filter((q) => /information_schema/.test(q)).length;
+  const schemaChecksA = db.queries.filter((q) => /information_schema/.test(q) && !/school_state_gz/.test(q)).length;
   t("A5 negative readiness result is cached briefly (not re-queried on every save)", schemaChecksA === 1);
   r = await save("admin-1", { school: { name: "S", motto: "legacy" } }, null);
   t("A6 an older client with no opId still works", r.status === 200 && db.state.school.motto === "legacy");
@@ -79,7 +79,7 @@ const touchedLedger = () => db.queries.some((q) => /(FROM|INTO)\s+sync_ops_appli
   t("B3 same opId with a different request is rejected 409, state unchanged", r.status === 409 && db.state.school.motto === "b1");
   r = await save("admin-2", { school: { name: "S", motto: "b1" } }, "operation-0001", 1);
   t("B4 same opId from another user is rejected 409", r.status === 409);
-  const checksB = db.queries.filter((q) => /information_schema/.test(q)).length;
+  const checksB = db.queries.filter((q) => /information_schema/.test(q) && !/school_state_gz/.test(q)).length;
   t("B5 once the schema is confirmed ready it is not re-checked", checksB === 1);
 
   // --- C. the guard itself ---

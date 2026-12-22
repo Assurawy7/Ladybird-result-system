@@ -4,7 +4,7 @@ const { query } = require("./_db");
 const { getAuthedUser, getUserIdForToken, parseCookies, SESSION_COOKIE } = require("./_auth");
 const { stateForClient } = require("./_scope");
 const { respond } = require("./_http");
-const stateCache = require("./_cache");
+const { readFullState } = require("./_state-store");
 const { enabled, changeFeedReady, requiresSnapshot, buildProjectedPatch } = require("./_change-feed-schema");
 
 exports.handler = async (event) => {
@@ -42,13 +42,9 @@ exports.handler = async (event) => {
       // client receives 401 rather than a misleading unchanged response.
     }
 
-    let state = stateCache.getState(revision, revRes.rows[0].updated_at);
-    if (!state) {
-      const full = await query("SELECT state, revision, updated_at FROM school_state WHERE id=1");
-      if (!full.rows[0]) return json(500, { ok: false, error: "School state is unavailable." });
-      state = full.rows[0].state || {};
-      stateCache.setState(full.rows[0].revision, full.rows[0].updated_at, state);
-    }
+    const got = await readFullState({ query }, revision, revRes.rows[0].updated_at, "state-changes");
+    if (!got) return json(500, { ok: false, error: "School state is unavailable." });
+    const state = got.state || {};
 
     const auth = await getAuthedUser(event, state);
     if (!auth) return json(401, { ok: false, error: "Not signed in." });
