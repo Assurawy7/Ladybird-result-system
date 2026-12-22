@@ -17,3 +17,19 @@ checks.push(
  ["timetable editor has extra mobile bottom clearance",/tt-manager-stack/.test(source)]
 );
 let fail=0;checks.forEach(([n,ok])=>{console.log((ok?"PASS ":"FAIL ")+n);if(!ok)fail++;});console.log((checks.length-fail)+" passed, "+fail+" failed");process.exit(fail?1:0);
+
+
+const timetableSource = fs.readFileSync(path.join(R,"source/34-timetable.js"),"utf8");
+const timetableService = fs.readFileSync(path.join(R,"netlify/functions/_timetable-service.js"),"utf8");
+const stylesheet = fs.readFileSync(path.join(R,"styles.css"),"utf8");
+const extra=[
+ ["guided timetable builds one class at a time",/Build timetable class by class/.test(timetableSource)&&/saveTimetableClass/.test(timetableSource)],
+ ["guided builder creates Monday–Thursday eight-period and Friday six-period grids",/\{day:1,name:"Monday",periods:8\}/.test(timetableSource)&&/\{day:4,name:"Thursday",periods:8\}/.test(timetableSource)&&/\{day:5,name:"Friday",periods:6\}/.test(timetableSource)],
+ ["saving one class retains the other classes already in the draft",/_ttBuilderSavedSlots\.filter\(function\(s\){return s\.classArmId!==classId;}\)\.concat\(slots\)/.test(timetableSource)],
+ ["Form Teachers can switch to their class timetable",/My class timetable/.test(timetableSource)&&/formTeacherAssignments/.test(timetableSource)],
+ ["Subject Teachers can switch to their assigned teaching periods",/My subject timetable/.test(timetableSource)&&/s\.teacherId===user\.id/.test(timetableSource)],
+ ["admins can see all classes and filter the whole-school timetable",/All classes — whole-school timetable/.test(timetableSource)],
+ ["server accepts the 570-period timetable for 15 classes",/input\.slots\.length > 1000/.test(timetableService)],
+ ["navigation drawer supports vertical touch scrolling",/\.sidebar\{[^}]*overflow-y:auto[^}]*touch-action:pan-y/s.test(stylesheet)&&/height:calc\(100dvh - var\(--topbar-h\)\)/.test(stylesheet)]
+];
+extra.forEach(([name,ok])=>{console.log((ok?"PASS ":"FAIL ")+name);if(!ok)fail++;});
