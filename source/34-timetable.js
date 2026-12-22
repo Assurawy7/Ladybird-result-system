@@ -136,7 +136,7 @@ function renderTimetableClassBuilder(){
   var lookup={};existing.forEach(function(s){lookup[s.dayOfWeek+":"+s.periodNo]=s;});
   var html='<div class="tt-builder-days">';
   TT_BUILDER_DAYS.forEach(function(day){
-    html+='<section class="tt-builder-day"><h4>'+day.name+' <span>'+day.periods+' periods</span></h4><div class="table-wrap"><table class="data-table tt-builder-table"><thead><tr><th>Period</th><th>Time</th><th>Subject</th><th>Teacher</th><th>Room (optional)</th></tr></thead><tbody>';
+    html+='<section class="tt-builder-day"><h4>'+day.name+' <span>'+day.periods+' periods</span></h4><div class="table-wrap tt-builder-scroll" tabindex="0" role="region" aria-label="Scrollable '+day.name+' timetable periods"><table class="data-table tt-builder-table"><thead><tr><th>Period</th><th>Time</th><th>Subject</th><th>Teacher</th><th>Room (optional)</th></tr></thead><tbody>';
     for(var p=1;p<=day.periods;p++){
       var key=day.day+":"+p,s=lookup[key]||{},time=timetableBuilderDefaultTime(p);
       html+='<tr data-ttb-row="'+key+'"><td><strong>'+p+'</strong></td><td><div class="tt-time-pair"><input aria-label="'+day.name+' period '+p+' start" type="time" data-ttb="start" value="'+escapeHtml(s.startsAt||time.start)+'"><input aria-label="'+day.name+' period '+p+' end" type="time" data-ttb="end" value="'+escapeHtml(s.endsAt||time.end)+'"></div></td>'+
