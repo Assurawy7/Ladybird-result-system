@@ -138,8 +138,7 @@ async function publish(actor,input) {
     if(v.rows[0].status!=="DRAFT") throw new FeesError(409,"Only a draft timetable can be published.","NOT_DRAFT");
     const count=await c.query("SELECT count(*)::int AS n FROM tt_slots WHERE version_id=$1",[input.versionId]);
     if(!count.rows[0].n) throw bad("Add at least one timetable period before publishing.");
-    const current = await c.query("SELECT id FROM tt_versions WHERE status='PUBLISHED' AND id<>$1 FOR UPDATE", [input.versionId]);
-    if (current.rows.length) await c.query("UPDATE tt_versions SET status='ARCHIVED' WHERE id=$1", [current.rows[0].id]);
+    await c.query("UPDATE tt_versions SET status='ARCHIVED' WHERE status='PUBLISHED' AND id<>$1", [input.versionId]);
     await c.query("UPDATE tt_versions SET status='PUBLISHED',published_at=NOW() WHERE id=$1",[input.versionId]);
     await c.query("INSERT INTO audit_events(actor_id,actor_role,category,action,subject,details) VALUES($1,$2,'TIMETABLE','PUBLISHED',$3,'{}'::jsonb)",[actor.id,actor.role,input.versionId]);
     return {versionId:input.versionId,status:"PUBLISHED",slots:count.rows[0].n};
