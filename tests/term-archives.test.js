@@ -121,12 +121,16 @@ assert.strictEqual(restoredState.terms.some(x=>x.id==="term-1"), true);
 console.log("Term archive slice and class filtering tests passed.");
 
 
-// Re-archiving contract: a restored snapshot stays immutable, while a fresh
-// archive ID may be created for the same term after its prior restore.
+// Re-archiving contract: restored snapshots remain immutable and a new
+// snapshot may be created for the same term after the previous one is restored.
 const archiveHandlerSource = fs.readFileSync(path.join(__dirname, "../netlify/functions/term-archives.js"), "utf8");
 const rearchiveMigration = fs.readFileSync(path.join(__dirname, "../db/migrations/0018_term_archive_rearchive.sql"), "utf8");
-assert.match(archiveHandlerSource, /NOT EXISTS\s*\(SELECT 1 FROM term_archive_restores r WHERE r\.archive_id=a\.id\)/);
-assert.match(archiveHandlerSource, /SELECT archive_id FROM term_archive_restores WHERE archive_id=\$1/);
-assert.match(rearchiveMigration, /DROP CONSTRAINT IF EXISTS term_archives_session_id_term_id_key/);
-assert.doesNotMatch(rearchiveMigration, /DROP TABLE|TRUNCATE|DELETE FROM term_archives/i);
+assert.match(archiveHandlerSource, /NOT EXISTS\s*\(SELECT 1 FROM term_archive_snapshot_restores r WHERE r\.snapshot_id=a\.id\)/);
+assert.match(archiveHandlerSource, /SELECT snapshot_id FROM term_archive_snapshot_restores WHERE snapshot_id=\$1/);
+assert.match(archiveHandlerSource, /INSERT INTO term_archive_snapshot_restores/);
+assert.match(rearchiveMigration, /CREATE TABLE IF NOT EXISTS term_archive_snapshots/);
+assert.match(rearchiveMigration, /CREATE TABLE IF NOT EXISTS term_archive_snapshot_restores/);
+assert.match(rearchiveMigration, /INSERT INTO term_archive_snapshots[\s\S]*FROM term_archives[\s\S]*ON CONFLICT \(id\) DO NOTHING/);
+assert.match(rearchiveMigration, /INSERT INTO term_archive_snapshot_restores[\s\S]*FROM term_archive_restores[\s\S]*ON CONFLICT \(snapshot_id\) DO NOTHING/);
+assert.doesNotMatch(rearchiveMigration, /DROP TABLE|TRUNCATE|DELETE FROM|DROP CONSTRAINT/i);
 console.log("Term archive re-archive contract tests passed.");
