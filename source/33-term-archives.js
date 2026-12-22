@@ -47,7 +47,7 @@ function renderTermArchiveList(){
       return '<tr><td>'+escapeHtml(a.session_name)+'</td><td>'+escapeHtml(a.term_name)+'</td>'+
         '<td>'+escapeHtml(new Date(a.archived_at).toLocaleDateString())+'</td>'+
         '<td>'+count+' key records</td><td>'+(a.restored?'<span class="status-badge status-active">Restored · editable</span>':'<span class="status-badge status-inactive">Read-only</span>')+
-        ' <button class="btn btn-sm btn-secondary" onclick="viewArchivedClassResults(\\''+a.id+'\\')">View results</button>'+
+        ' <button class="btn btn-sm btn-secondary" onclick="viewArchivedClassResults(\''+a.id+'\\')">View results</button>'+
         (a.restored?'':' <button class="btn btn-sm btn-primary" onclick="restoreTermArchive(\''+a.id+'\')">Restore / Reopen</button>')+
         ' <button class="btn btn-sm btn-secondary" onclick="printArchivedClass(\''+a.id+'\')">Print PDF</button></td></tr>';
     }).join("")+'</tbody></table></div>';
