@@ -230,7 +230,17 @@ function seedState(){
       { id: uid("rt"), name:"Primary Child-Friendly", sectionIds:[sectionPrimary], style:"sunburst-orange", showPhoto:true, showAttendance:true, showAffective:true, showFees:true, isDefault:true, active:true },
       { id: uid("rt"), name:"Primary Forest Green", sectionIds:[sectionPrimary], style:"forest-green", showPhoto:true, showAttendance:true, showAffective:true, showFees:true, isDefault:false, active:true },
       { id: uid("rt"), name:"Nursery Early Learning", sectionIds:[sectionNursery], style:"minimal-mono", showPhoto:true, showAttendance:false, showAffective:true, showFees:true, isDefault:true, active:true },
-      { id: uid("rt"), name:"Nursery Elegant Maroon", sectionIds:[sectionNursery], style:"double-frame-formal", showPhoto:true, showAttendance:false, showAffective:true, showFees:true, isDefault:false, active:true }
+      { id: uid("rt"), name:"Nursery Elegant Maroon", sectionIds:[sectionNursery], style:"double-frame-formal", showPhoto:true, showAttendance:false, showAffective:true, showFees:true, isDefault:false, active:true },
+      { id: uid("rt"), name:"SS Premium Onyx & Gold", sectionIds:[sectionSS], style:"luxury-onyx-gold", showPhoto:true, showAttendance:true, showAffective:true, showFees:true, showPosition:true, isDefault:false, active:true },
+      { id: uid("rt"), name:"SS Imperial Emerald", sectionIds:[sectionSS], style:"luxury-imperial-emerald", showPhoto:true, showAttendance:true, showAffective:true, showFees:true, showPosition:true, isDefault:false, active:true },
+      { id: uid("rt"), name:"SS Sapphire Regal", sectionIds:[sectionSS], style:"luxury-sapphire-regal", showPhoto:true, showAttendance:true, showAffective:true, showFees:true, showPosition:true, isDefault:false, active:true },
+      { id: uid("rt"), name:"JSS Burgundy Royal", sectionIds:[sectionJSS], style:"luxury-burgundy-royal", showPhoto:true, showAttendance:true, showAffective:true, showFees:true, showPosition:true, isDefault:false, active:true },
+      { id: uid("rt"), name:"JSS Platinum Silver", sectionIds:[sectionJSS], style:"luxury-platinum-silver", showPhoto:true, showAttendance:true, showAffective:true, showFees:true, showPosition:true, isDefault:false, active:true },
+      { id: uid("rt"), name:"JSS Midnight Champagne", sectionIds:[sectionJSS], style:"luxury-midnight-champagne", showPhoto:true, showAttendance:true, showAffective:true, showFees:true, showPosition:true, isDefault:false, active:true },
+      { id: uid("rt"), name:"Primary Ivory & Gold", sectionIds:[sectionPrimary], style:"luxury-ivory-gold", showPhoto:true, showAttendance:true, showAffective:true, showFees:true, showPosition:true, isDefault:false, active:true },
+      { id: uid("rt"), name:"Primary Rosewood Prestige", sectionIds:[sectionPrimary], style:"luxury-rosewood", showPhoto:true, showAttendance:true, showAffective:true, showFees:true, showPosition:true, isDefault:false, active:true },
+      { id: uid("rt"), name:"Nursery Arabesque Emerald", sectionIds:[sectionNursery], style:"luxury-arabesque-emerald", showPhoto:true, showAttendance:false, showAffective:true, showFees:true, showPosition:true, isDefault:false, active:true },
+      { id: uid("rt"), name:"Nursery Obsidian Copper", sectionIds:[sectionNursery], style:"luxury-obsidian-copper", showPhoto:true, showAttendance:false, showAffective:true, showFees:true, showPosition:true, isDefault:false, active:true }
     ],
     customFieldDefs: [], // {id,name,type,required,sectionIds,order,active}
     auditLog: [],
@@ -276,6 +286,41 @@ function addAudit(state, action, details){
 
 var state = null;
 var saveTimer = null;
+var _ladybirdNavStack = [];
+var _ladybirdBackReady = false;
+var _ladybirdBackListenerReady = false;
+
+function initLadybirdBackNavigation(){
+  if(_ladybirdBackReady || !state || !state.currentUser || !window.history || !window.history.pushState) return;
+  var initial={view:state.view||"dashboard",params:JSON.parse(JSON.stringify(state.viewParams||{}))};
+  _ladybirdNavStack=[initial];
+  try{
+    window.history.replaceState({ladybird:true,view:initial.view,params:initial.params},"");
+    window.history.pushState({ladybirdBackGuard:true},"");
+    _ladybirdBackReady=true;
+  }catch(e){ return; }
+  if(!_ladybirdBackListenerReady && window.addEventListener){
+    _ladybirdBackListenerReady=true;
+    window.addEventListener("popstate",function(){
+      if(!state || !state.currentUser){
+        try{window.history.pushState({ladybirdBackGuard:true},"");}catch(e){}
+        return;
+      }
+      if(_ladybirdNavStack.length>1){
+        _ladybirdNavStack.pop();
+        var previous=_ladybirdNavStack[_ladybirdNavStack.length-1];
+        state.view=previous.view;
+        state.viewParams=JSON.parse(JSON.stringify(previous.params||{}));
+        renderApp();
+        if(window.scrollTo) window.scrollTo(0,0);
+      }else{
+        // Keep one in-app history entry at the root so Android Back cannot
+        // immediately close the installed app or leave the school website.
+        try{window.history.pushState({ladybirdBackGuard:true},"");}catch(e){}
+      }
+    });
+  }
+}
 var _mediaCache = {};
 var _mediaUnloaded = {};   // photos the school HAS but this device has not managed to load yet
 var _mediaLoading = false;
@@ -320,6 +365,19 @@ function apiGetSession(){
 }
 function apiGetState(since){
   return apiCall("/state-get?since=" + encodeURIComponent(since), { method:"GET" });
+}
+var _incrementalSyncDisabledUntil = 0;
+function apiGetStateChanges(since){
+  if (Date.now() < _incrementalSyncDisabledUntil) return Promise.resolve(null);
+  return apiCall("/state-changes?since=" + encodeURIComponent(since), { method:"GET" }).then(function(res){
+    if (res && (res._httpStatus === 404 || res.reason === "feed-schema-unavailable")){
+      // Keep old deployments and schools without migration 0016 on the
+      // proven snapshot path without paying for a second request every poll.
+      _incrementalSyncDisabledUntil = Date.now() + 60000;
+      return null;
+    }
+    return res;
+  });
 }
 /* The last version of the shared school record this device received from the server
    (photos as "@media" markers). Saves send only the difference from it - see 02b-delta.js.
@@ -653,10 +711,14 @@ function loadState(callback){
         _serverBase = deltaClone(incoming);   // what the server has, BEFORE photos are filled in
         rehydrateMediaFields(incoming);
         state = incoming;
+        if (typeof ensureBuiltInLuxuryTemplates === "function" && ensureBuiltInLuxuryTemplates(state)) scheduleSave();
         state.currentUser = authedUser;
         state.view = "dashboard";
         state.viewParams = {};
         cacheStateLocally();
+        if (typeof ladybirdSaveOfflineSnapshot === "function"){
+          ladybirdSaveOfflineSnapshot(_lastKnownRev, deltaClone(incoming)).catch(function(err){ console.warn("Private offline snapshot was not updated.", err); });
+        }
         startLiveSync();
         // Resume durable work after a refresh/restart, but only after the
         // server has authenticated this same user and loaded the school scope.
@@ -695,7 +757,8 @@ function loadState(callback){
       if (callback) callback();
       setTimeout(function(){ toast("Offline sign-in only. School records stay locked until the server verifies your session.", "warn"); }, 300);
     } else {
-      alert("Could not connect to the school server. Check your internet connection, then reload this page.");
+      if (typeof showBootConnectionError === "function") showBootConnectionError();
+      else alert("Could not connect to the school server. Check your internet connection, then reload this page.");
     }
   });
 }
@@ -719,11 +782,15 @@ function refreshFullStateAfterLogin(authedUser, expectedGeneration){
       var keepView = state ? state.view : "dashboard";
       var keepParams = state ? state.viewParams : {};
       state = incoming;
+      if (typeof ensureBuiltInLuxuryTemplates === "function" && ensureBuiltInLuxuryTemplates(state)) scheduleSave();
       state.currentUser = authedUser;
       state.view = keepView;
       state.viewParams = keepParams;
       _lastKnownRev = res.revision;
       cacheStateLocally();
+      if (typeof ladybirdSaveOfflineSnapshot === "function"){
+        ladybirdSaveOfflineSnapshot(_lastKnownRev, deltaClone(incoming)).catch(function(err){ console.warn("Private offline snapshot was not updated.", err); });
+      }
       startLiveSync();
       if (typeof ladybirdNextQueuedOperation === "function" && navigator.onLine !== false){
         ladybirdNextQueuedOperation().then(function(op){
@@ -831,6 +898,22 @@ function hasUnsavedLocalWork(){
 document.addEventListener("input", function(){ _lastInputAt = Date.now(); }, true);
 document.addEventListener("change", function(){ _lastInputAt = Date.now(); }, true);
 
+function applyIncrementalRootPatch(base, patch){
+  if (!base || typeof base !== "object" || !patch || patch.v !== 1 ||
+      !patch.o || typeof patch.o !== "object" || Array.isArray(patch.o)) return null;
+  var next;
+  try { next = deltaClone(base); } catch (e) { return null; }
+  var keys = Object.keys(patch.o);
+  for (var i = 0; i < keys.length; i++){
+    var node = patch.o[keys[i]];
+    // The first protocol version intentionally supports root replacement
+    // only. Unknown patch operations always recover through a full snapshot.
+    if (!node || typeof node !== "object" || !Object.prototype.hasOwnProperty.call(node, "=")) return null;
+    try { next[keys[i]] = deltaClone(node["="]); } catch (e) { return null; }
+  }
+  return next;
+}
+
 function pollOnce(){
   if (_pollInFlight && Date.now() - _pollStartedAt < 20000) return;
   // Don't even ask the server while there is unsaved work: it saves a full
@@ -841,9 +924,37 @@ function pollOnce(){
   _lastPollAt = Date.now();
   if (!_mediaLoading && Date.now() - _mediaLastTry > 60000 && Object.keys(_mediaUnloaded).length) loadMediaInBackground();
   _pollInFlight = true; _pollStartedAt = Date.now();
-  apiGetState(_lastKnownRev).then(function(res){
-    if (!res.ok){
-      if (res._httpStatus === 401){ sessionExpired(); }
+
+  function snapshotFallback(){
+    return apiGetState(-1).then(function(res){ return { response:res, fullSnapshot:true }; });
+  }
+
+  apiGetStateChanges(_lastKnownRev).then(function(change){
+    if (!change) return apiGetState(_lastKnownRev).then(function(res){ return { response:res, fullSnapshot:true }; });
+    if (!change.ok){
+      if (change._httpStatus === 401) return { response:change };
+      if (change._networkError) return { skip:true };
+      return snapshotFallback();
+    }
+    if (change.mode === "unchanged") return { skip:true };
+    if (change.mode === "snapshot-required") return snapshotFallback();
+    if (change.mode !== "patch" || change.fromRevision !== _lastKnownRev ||
+        !Number.isSafeInteger(Number(change.revision)) || Number(change.revision) <= _lastKnownRev) return snapshotFallback();
+
+    var keys = change.patch && change.patch.o ? Object.keys(change.patch.o) : [];
+    if (!keys.length){
+      // A no-op save may advance the revision without changing any state.
+      _lastKnownRev = Number(change.revision);
+      return { skip:true };
+    }
+    var patched = applyIncrementalRootPatch(_serverBase, change.patch);
+    if (!patched) return snapshotFallback();
+    return { response:{ ok:true, changed:true, state:patched, revision:Number(change.revision) }, fullSnapshot:false };
+  }).then(function(result){
+    if (!result || result.skip) return;
+    var res = result.response;
+    if (!res || !res.ok){
+      if (res && res._httpStatus === 401){ sessionExpired(); }
       return;
     }
     if (res.authenticated === false){ sessionExpired(); return; }
@@ -859,7 +970,7 @@ function pollOnce(){
       state.currentUser = keepUser; state.view = keepView; state.viewParams = keepParams;
       _lastKnownRev = res.revision;
       cacheStateLocally();
-      toast("Updated from another device.");
+      toast(result.fullSnapshot ? "Updated from another device." : "Changes synced from another device.");
       renderApp();
     });
   }).catch(function(){ /* transient network hiccup - next poll will retry */ })
@@ -1077,6 +1188,10 @@ function persistNow(){
       renderApp();
     }
     cacheStateLocally();
+    if (typeof ladybirdSaveOfflineSnapshot === "function"){
+      var savedSnapshot = result.state || sendPayload;
+      ladybirdSaveOfflineSnapshot(_lastKnownRev, deltaClone(savedSnapshot)).catch(function(err){ console.warn("Private offline snapshot was not updated.", err); });
+    }
     if (_pendingSave){ _pendingSave = false; setSaveIndicator("Saving…"); persistNow(); }
     else {
       if (!saveTimer) setSaveIndicator("All changes saved");
@@ -1234,10 +1349,16 @@ function toast(msg, kind){
 }
 
 function goto(view, params){
+  if(state && state.currentUser && !_ladybirdBackReady) initLadybirdBackNavigation();
   state.view = view;
   state.viewParams = params || {};
+  if(_ladybirdBackReady && window.history && window.history.pushState){
+    var entry={view:view,params:JSON.parse(JSON.stringify(state.viewParams||{}))};
+    _ladybirdNavStack.push(entry);
+    try{window.history.pushState({ladybird:true,view:entry.view,params:entry.params},"");}catch(e){}
+  }
   renderApp();
-  window.scrollTo(0,0);
+  if(window.scrollTo) window.scrollTo(0,0);
 }
 /* ==========================================================================
    02a - PERSISTENT OFFLINE QUEUE (Slice 5)
@@ -1411,12 +1532,21 @@ function ladybirdSaveOfflineSnapshot(revision, snapshot){
   var identity = ladybirdSyncIdentity();
   if (!identity) return Promise.resolve(false);
   var scopeKey = identity.tenantId + ":" + identity.userId;
+  var authGeneration = typeof _authGeneration === "number" ? _authGeneration : null;
   return ladybirdSyncTransaction(["snapshots","meta"], "readwrite", function(tx){
+    // A snapshot save can outlive the request that started it. Re-check both
+    // the authenticated scope and auth generation immediately before writing,
+    // so a delayed callback cannot recreate private data after logout/account switch.
+    var current = ladybirdSyncIdentity();
+    if (!current || current.userId !== identity.userId || current.tenantId !== identity.tenantId ||
+        (authGeneration !== null && authGeneration !== _authGeneration)) return false;
+    var savedAt = Date.now(), safeRevision = Number(revision);
+    if (!Number.isFinite(safeRevision) || safeRevision < 0) safeRevision = 0;
     tx.objectStore("snapshots").put({
       scopeKey:scopeKey, userId:identity.userId, tenantId:identity.tenantId,
-      revision:Number(revision)||0, savedAt:Date.now(), state:snapshot
+      revision:safeRevision, savedAt:savedAt, state:snapshot
     });
-    tx.objectStore("meta").put({ key:"last-snapshot:" + scopeKey, at:Date.now(), revision:Number(revision)||0 });
+    tx.objectStore("meta").put({ key:"last-snapshot:" + scopeKey, at:savedAt, revision:safeRevision });
     return true;
   });
 }
@@ -1428,9 +1558,35 @@ function ladybirdLoadOfflineSnapshot(){
   return ladybirdSyncTransaction(["snapshots"], "readonly", function(tx){
     return new Promise(function(resolve,reject){
       var req = tx.objectStore("snapshots").get(scopeKey);
-      req.onsuccess = function(){ resolve(req.result || null); };
+      req.onsuccess = function(){
+        var item = req.result;
+        var current = ladybirdSyncIdentity();
+        // Never surface expired, malformed, or cross-scope snapshots.
+        var age = item && Number.isFinite(Number(item.savedAt)) ? Date.now() - Number(item.savedAt) : Infinity;
+        if (!item || !current || item.userId !== identity.userId || item.tenantId !== identity.tenantId ||
+            current.userId !== identity.userId || current.tenantId !== identity.tenantId ||
+            age < 0 || age > 7*24*60*60*1000 ||
+            !item.state || typeof item.state !== "object" || Array.isArray(item.state)) {
+          resolve(null); return;
+        }
+        resolve(item);
+      };
       req.onerror = function(){ reject(req.error || new Error("Could not load offline snapshot.")); };
     });
+  });
+}
+
+/* Explicit sign-out removes the private read snapshot but deliberately leaves
+   queued operations intact. Session expiry does not call this: the same user
+   may authenticate again and recover their pending work. */
+function ladybirdClearOfflineSnapshot(){
+  var identity = ladybirdSyncIdentity();
+  if (!identity) return Promise.resolve(false);
+  var scopeKey = identity.tenantId + ":" + identity.userId;
+  return ladybirdSyncTransaction(["snapshots","meta"], "readwrite", function(tx){
+    tx.objectStore("snapshots").delete(scopeKey);
+    tx.objectStore("meta").delete("last-snapshot:" + scopeKey);
+    return true;
   });
 }
 
@@ -1718,6 +1874,9 @@ function logout(){
   _authGeneration++;
   stopLiveSync();
   apiLogout().catch(function(){ /* privacy cleanup must still happen */ });
+  if (typeof ladybirdClearOfflineSnapshot === "function"){
+    ladybirdClearOfflineSnapshot().catch(function(err){ console.warn("Could not clear the signed-out offline snapshot.", err); });
+  }
   clearPrivateStateAfterAuthLoss();
   renderApp();
 }
@@ -1746,12 +1905,13 @@ function canAccessClassArm(user, classArmId){
   return myFormClassArmIds(user.id).indexOf(classArmId) > -1;
 }
 
-function canEnterScores(user, subjectId, classArmId){
+function canEnterScores(user, subjectId, classArmId, sessionId, termId){
   if (!user) return false;
   if (isWholeSchoolRole(user.role)) return true;
   var mine = mySubjectAssignments(user.id);
   for (var i=0;i<mine.length;i++){
-    if (mine[i].subjectId===subjectId && mine[i].classArmId===classArmId) return true;
+    if (mine[i].subjectId===subjectId && mine[i].classArmId===classArmId &&
+        (sessionId==null || mine[i].sessionId===sessionId) && (termId==null || mine[i].termId===termId)) return true;
   }
   return false;
 }
@@ -2217,12 +2377,26 @@ function ICONS(name){
     plus:'<path d="M12 5v14M5 12h14"/>',
     camera:'<path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="14" r="3.5"/>',
     trash:'<path d="M4 7h16M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2M6 7l1 13a1 1 0 001 1h8a1 1 0 001-1l1-13"/>',
-    x:'<path d="M5 5l14 14M19 5L5 19"/>'
+    x:'<path d="M5 5l14 14M19 5L5 19"/>',
+    shield:'<path d="M12 3l8 3v5c0 5-3.4 8.5-8 10-4.6-1.5-8-5-8-10V6z"/><path d="M8.5 12l2.2 2.2 4.8-5"/>',
+    graduation:'<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3.5 2.5 8.5 2.5 12 0v-5M22 9v6"/>',
+    heart:'<path d="M20.8 8.8c0 5.2-8.8 11-8.8 11S3.2 14 3.2 8.8A4.8 4.8 0 0112 6.2a4.8 4.8 0 018.8 2.6z"/>',
+    message:'<path d="M20 11.5a7.5 7.5 0 01-7.5 7.5H5l-1-4.5A7.5 7.5 0 1112.5 19"/><path d="M8 11h8M8 14h5"/>',
   };
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="icon">'+(paths[name]||'')+'</svg>';
 }
 
+function schoolBrandSubtitle(){
+  var name=String(state&&state.school&&state.school.name||"").toLowerCase();
+  return name.indexOf("ladybird")>-1 ? "Audu Bako Memorial College" : String(state&&state.school&&state.school.motto||"Result Management");
+}
+function schoolLoginSubtitle(){
+  var name=String(state&&state.school&&state.school.name||"").toLowerCase();
+  return name.indexOf("ladybird")>-1 ? "Audu Bako Memorial College" : String(state&&state.school&&state.school.motto||"");
+}
+
 function renderApp(){
+  if (state && state.currentUser && typeof initLadybirdBackNavigation === "function") initLadybirdBackNavigation();
   try { if (state && state.school && state.school.name) document.title = state.school.name + " - Results"; } catch (e) { /* title is cosmetic */ }
   if (typeof applyLadybirdDesign === "function" && state && state.school) applyLadybirdDesign(state.school.designTokens);
   var root = el("app-root");
@@ -2251,7 +2425,7 @@ function renderShell(){
     .map(function(id){
       var n = NAV_ITEMS.filter(function(x){return x.id===id;})[0];
       var active = state.view===id ? " active" : "";
-      return '<button class="mnav-item'+active+'" data-action="goto" data-view="'+id+'">'+ICONS(n.icon)+'<span>'+n.label+'</span></button>';
+      return '<button class="mnav-item'+active+'" data-action="goto" data-view="'+id+'">'+ICONS(id==="staff-messages"?"message":n.icon)+'<span>'+(id==="staff-messages"?"Messages":n.label)+'</span></button>';
     }).join("");
 
   var sessionOptions = state.sessions.map(function(s){
@@ -2266,8 +2440,8 @@ function renderShell(){
     '<div class="topbar-left">'+
       '<button class="icon-btn hide-desktop" data-action="toggle-sidebar" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>'+
       '<div class="brand">'+
-        (state.school.logo ? '<img src="'+state.school.logo+'" class="brand-logo" data-pk="logo" decoding="async"/>' : '<div class="brand-logo brand-logo-fallback" data-pk="logo">'+escapeHtml((state.school.name||"L")[0])+'</div>')+
-        '<div class="brand-text"><strong>'+escapeHtml(state.school.name)+'</strong><span>Result Management</span></div>'+
+        (state.school.logo ? '<img src="'+state.school.logo+'" class="brand-logo" data-pk="logo" decoding="async" alt="School crest"/>' : '<img src="icons/icon-192.png" class="brand-logo" data-pk="logo" decoding="async" alt="School crest or app icon"/>')+
+        '<div class="brand-text"><strong>'+escapeHtml(state.school.name)+'</strong><span class="brand-subtitle">'+escapeHtml(schoolBrandSubtitle())+'</span></div>'+
       '</div>'+
     '</div>'+
     '<div class="topbar-right">'+
@@ -2357,8 +2531,15 @@ var GLOBAL_ACTIONS = {
     if (typeof ladybirdGetSyncStatus !== "function") return;
     ladybirdGetSyncStatus().then(function(status){
       if (status.failed){
-        if (!window.confirm("Resume offline synchronization? There are " + status.failed + " failed save(s). Pending work is processed oldest-first; each retry preserves its original change and operation ID.")) return;
-        return ladybirdRetryFailedOperations().then(function(){ toast("Retry started. Checking the school server…"); ladybirdRefreshSyncStatus(); });
+        var failedItems=(status.items||[]).filter(function(op){return op.status==="failed";}).sort(function(a,b){return a.createdAt-b.createdAt;});
+        var details=failedItems.slice(0,8).map(function(op,index){
+          return (index+1)+". "+String(op.type||"save")+" / "+String(op.recordId||"record")+" — "+String(op.lastError||"Server rejected this change.");
+        }).join("\n");
+        var prompt="There are "+status.failed+" failed save(s). Review the reasons before retrying:\n\n"+details+
+          (status.failed>8?"\n… and "+(status.failed-8)+" more.":"")+
+          "\n\nRetry the oldest failed save only? Its original operation ID and change will be preserved.";
+        if (!window.confirm(prompt)) return;
+        return ladybirdRetryFailedOperations().then(function(){ toast("One failed save queued for retry. Checking the school server…"); ladybirdRefreshSyncStatus(); });
       }
       if (status.pending){ _pendingSave = true; persistNow(); toast("Pending changes are being synchronized."); }
       else toast("There are no pending offline changes.");
@@ -2396,16 +2577,6 @@ function closeModal(){
   document.body.style.overflow = "";
 }
 /* ==========================================================================
-   06 - LOGIN VIEW
-   ========================================================================== */
-
-/* ==========================================================================
-   06 - LOGIN VIEW: role-aware entry points on one school website.
-   ========================================================================== */
-/* ==========================================================================
-   06 - LOGIN VIEW: role-aware entry points on one school website.
-   ========================================================================== */
-/* ==========================================================================
    06 - LOGIN VIEW: role-aware entry points on one school website.
    ========================================================================== */
 var LOGIN_PORTAL = "ADMIN";
@@ -2423,6 +2594,12 @@ function selectLoginPortal(portal){
   LOGIN_PORTAL = portal==="STAFF" ? "STAFF" : "ADMIN";
   renderApp();
 }
+function loginSchoolSubtitle(){
+  var school=state&&state.school||{};
+  var name=String(school.name||"").toLowerCase();
+  return name.indexOf("ladybird")>-1 ? "Audu Bako Memorial College" : String(school.motto||"");
+}
+
 function renderLoginView(){
   var showDemo = !!(state.publicInfo && state.publicInfo.demo);
   var selected = LOGIN_PORTAL || "ADMIN";
@@ -2430,17 +2607,17 @@ function renderLoginView(){
     return '<button class="demo-account" data-action="fill-demo" data-username="'+a.u+'"><strong>'+a.u+'</strong><span>'+a.label+'</span></button>';
   }).join("");
   var cards = [
-    {id:"ADMIN",title:"Admin Portal",desc:"School leadership and administration",mark:"A"},
-    {id:"STAFF",title:"Staff Portal",desc:"Teachers and authorized staff members",mark:"S"},
-    {id:"PARENT",title:"Parent Portal",desc:"Parents and guardians",mark:"P"}
+    {id:"ADMIN",title:"Admin Portal",desc:"School leadership and administration",icon:"shield"},
+    {id:"STAFF",title:"Staff Portal",desc:"Teachers and authorized staff members",icon:"graduation"},
+    {id:"PARENT",title:"Parent Portal",desc:"Parents and guardians",icon:"heart"}
   ].map(function(c){
-    return '<button type="button" class="login-portal-card'+(selected===c.id?' selected':'')+'" data-login-portal="'+c.id+'"><span class="login-portal-mark">'+c.mark+'</span><span><strong>'+c.title+'</strong><small>'+c.desc+'</small></span><span class="login-portal-arrow">›</span></button>';
+    return '<button type="button" class="login-portal-card'+(selected===c.id?' selected':'')+'" data-login-portal="'+c.id+'"><span class="login-portal-mark">'+ICONS(c.icon)+'</span><span><strong>'+c.title+'</strong><small>'+c.desc+'</small></span><span class="login-portal-arrow">›</span></button>';
   }).join("");
   return ''+
   '<div class="login-screen"><div class="login-card">'+
     '<div class="login-brand">'+
-      (state.school.logo ? '<img src="'+state.school.logo+'" class="login-logo" data-pk="logo" decoding="async"/>' : '<div class="login-logo login-logo-fallback" data-pk="logo">'+escapeHtml((state.school.name||"L")[0])+'</div>')+
-      '<h1>'+escapeHtml(state.school.name)+'</h1><p>'+escapeHtml(state.school.motto||"")+'</p>'+
+      (state.school.logo ? '<img src="'+state.school.logo+'" class="login-logo" data-pk="logo" decoding="async" alt="School crest"/>' : '<img src="icons/icon-192.png" class="login-logo" data-pk="logo" decoding="async" alt="School crest or app icon"/>')+
+      '<h1>'+escapeHtml(state.school.name)+'</h1><p class="login-school-subtitle">'+escapeHtml(loginSchoolSubtitle())+'</p>'+
     '</div>'+
     '<div class="login-portal-choices">'+cards+'</div>'+
     '<form id="login-form">'+
@@ -2497,13 +2674,34 @@ function bindLoginEvents(){
   if(toggle)toggle.addEventListener("click",function(){var pw=el("login-password"),showing=pw.type==="text";pw.type=showing?"password":"text";this.textContent=showing?"Show":"Hide";});
   qsa(".demo-account").forEach(function(btn){btn.addEventListener("click",function(){el("login-username").value=btn.dataset.username;el("login-password").value="demo123";});});
 }
-
 /* ==========================================================================
    07 - DASHBOARDS (role-specific)
    ========================================================================== */
 
 function statCard(label, value, tone){
   return '<div class="stat-card'+(tone?(' tone-'+tone):'')+'"><div class="stat-value">'+value+'</div><div class="stat-label">'+label+'</div></div>';
+}
+
+function renderLadybirdWelcome(user){
+  user=user||state.currentUser||{};
+  var now=new Date(),hour=now.getHours();
+  var greeting=hour<12?"Good morning":hour<17?"Good afternoon":"Good evening";
+  var name=String(user.name||user.username||"there").trim().split(/\s+/)[0]||"there";
+  var username=String(user.username||"").trim();
+  var role=ROLE_LABELS[user.role]||String(user.role||"User").replace(/_/g," ");
+  var wishes={
+    ADMIN:"Wishing you a focused day and successful school operations.",
+    SUPER_ADMIN:"Wishing you clarity, progress and excellent results today.",
+    TEACHER:"Wishing you a rewarding day of teaching and inspiring learners.",
+    ACCOUNTANT:"Wishing you an accurate, productive and successful workday.",
+    PROPRIETOR:"Wishing you continued growth and success for your school.",
+    PARENT:"Wishing your child a happy and successful learning day."
+  };
+  var date=now.toLocaleDateString("en-NG",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+  return '<section class="dashboard-welcome card" aria-label="Personal welcome">'+
+    '<div class="dashboard-welcome-copy"><span class="dashboard-welcome-eyebrow">'+escapeHtml(greeting)+'</span>'+
+    '<h2>Welcome, '+escapeHtml(name)+'!</h2><p>'+escapeHtml(wishes[user.role]||"Wishing you a positive and productive day.")+'</p></div>'+
+    '<div class="dashboard-welcome-meta"><span class="dashboard-role-pill">'+escapeHtml(role)+'</span>'+(username?'<span class="dashboard-welcome-username">@'+escapeHtml(username)+'</span>':'')+'<time>'+escapeHtml(date)+'</time></div></section>';
 }
 
 function renderDashboard(){
@@ -2522,7 +2720,7 @@ function renderDashboard(){
     '<div class="dashboard-period-controls">'+
       '<label><span>Academic year</span><select class="pill-select" data-action="change-session" aria-label="Academic year">'+sessionOptions+'</select></label>'+
       '<label><span>Term</span><select class="pill-select" data-action="change-term" aria-label="Academic term">'+termOptions+'</select></label>'+
-    '</div></section>'+dashboard;
+    '</div></section>'+renderLadybirdWelcome(user)+dashboard;
 }
 
 /* Proprietor / Accountant landing page (counts only; richer dashboards arrive with the dashboard module). */
@@ -2534,8 +2732,7 @@ function renderOversightDashboard(){
   var cards = (ladybirdDashboardWidgetVisible(user.role,"students") ? statCard("Active students", activeStudents) : "") +
     (user.role==="PROPRIETOR" && ladybirdDashboardWidgetVisible("PROPRIETOR","staff") ? statCard("Teaching staff", teachers) : "") +
     (ladybirdDashboardWidgetVisible(user.role,"classes") ? statCard("Classes", classes) : "");
-  return '<div class="page-header"><h2>Welcome, '+escapeHtml(user.name.split(" ")[0])+'</h2><p>'+ROLE_LABELS[user.role]+' &middot; '+escapeHtml(sessionName(state.currentSessionId))+' &middot; '+escapeHtml(termName(state.currentTermId))+'</p></div>'+
-    '<div class="stat-grid">'+cards+'</div>';
+  return '<div class="stat-grid">'+cards+'</div>';
 }
 
 function renderAdminDashboard(){
@@ -2569,11 +2766,12 @@ function renderAdminDashboard(){
       });
     });
   });
+  var gradeMax = Math.max.apply(null, Object.values(gradeDist).concat([1]));
   var gradeBars = Object.keys(gradeDist).sort().map(function(g){
-    var max = Math.max.apply(null, Object.values(gradeDist).concat([1]));
-    var pct = Math.round((gradeDist[g]/max)*100);
-    return '<div class="bar-row"><span class="bar-label">'+g+'</span><div class="bar-track"><div class="bar-fill" style="width:'+pct+'%"></div></div><span class="bar-value">'+gradeDist[g]+'</span></div>';
-  }).join("") || '<div class="empty-inline">No scores entered yet this term.</div>';
+    var count = gradeDist[g];
+    var pct = Math.round((count/gradeMax)*100);
+    return '<div class="bar-row" role="listitem"><span class="bar-label" aria-hidden="true">'+escapeHtml(g)+'</span><div class="bar-track" role="progressbar" aria-label="Grade '+escapeHtml(g)+' distribution" aria-valuemin="0" aria-valuemax="'+gradeMax+'" aria-valuenow="'+count+'" aria-valuetext="'+count+' results"><div class="bar-fill" style="width:'+pct+'%"></div></div><span class="bar-value">'+count+'</span></div>';
+  }).join("") || '<div class="empty-inline" role="status">No scores entered yet this term.</div>';
 
   var classArmRows = state.classArms.filter(function(c){return c.active;}).map(function(ca){
     var ov = computeClassOverview(ca.id, sessionId, termId);
@@ -2591,7 +2789,7 @@ function renderAdminDashboard(){
   }).join("");
 
   return ''+
-  '<div class="page-header"><h2>Welcome back, '+escapeHtml(user.name.split(" ")[0])+'</h2><p>'+ROLE_LABELS[user.role]+' &middot; '+escapeHtml(sessionName(sessionId))+' &middot; '+escapeHtml(termName(termId))+'</p></div>'+
+  ''+
   (ladybirdDashboardWidgetVisible("ADMIN","summary") ? '<div class="stat-grid">'+
     statCard("Total Students", totalStudents)+
     statCard("Total Teachers", totalTeachers)+
@@ -2608,7 +2806,7 @@ function renderAdminDashboard(){
     '</div>' : '')+
     (ladybirdDashboardWidgetVisible("ADMIN","grades") ? '<div class="card">'+
       '<div class="card-header"><h3>Grade Distribution (this term)</h3></div>'+
-      '<div class="bar-chart">'+gradeBars+'</div>'+
+      '<div class="bar-chart" role="list" aria-label="Grade distribution for the current term">'+gradeBars+'</div>'+
     '</div>' : '')+
   '</div>';
 }
@@ -2623,7 +2821,7 @@ function ensureStaffDashSchedule(){
   fetch("/.netlify/functions/timetable",{credentials:"same-origin"})
     .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load today's timetable.");return j;});})
     .then(function(j){if(requestId===_staffDashScheduleRequestId&&state.currentUser&&state.currentUser.id===uid)_staffDashSchedule=j;})
-    .catch(function(){if(requestId===_staffDashScheduleRequestId&&state.currentUser&&state.currentUser.id===uid)_staffDashSchedule={version:null,slots:[]};})
+    .catch(function(){if(requestId===_staffDashScheduleRequestId&&state.currentUser&&state.currentUser.id===uid)_staffDashSchedule={version:null,slots:[],loadError:true};})
     .finally(function(){if(requestId===_staffDashScheduleRequestId){_staffDashScheduleLoading=false;if(state&&state.view==="dashboard"&&state.currentUser&&state.currentUser.id===uid)renderApp();}});
 }
 function renderStaffWorkspace(){
@@ -2643,7 +2841,9 @@ function renderStaffWorkspace(){
     '<button class="btn btn-secondary btn-sm" data-action="goto" data-view="reports">My reports</button></div>'+
     '<h4>Today&#39;s timetable</h4>'+
     (today.length?'<div class="table-wrap"><table class="data-table"><thead><tr><th>Time</th><th>Subject</th><th>Class</th><th>Room</th></tr></thead><tbody>'+rows+'</tbody></table></div>':
-      '<p class="muted">'+(_staffDashScheduleLoading?'Loading today&#39;s timetable…':(_staffDashSchedule&&_staffDashSchedule.version?'No periods assigned for today.':'No published timetable yet.'))+'</p>')+
+      (_staffDashScheduleLoading?'<div class="lb-skeleton-list" role="status" aria-label="Loading today&#39;s timetable" aria-busy="true"><span class="lb-skeleton lb-skeleton-line"></span><span class="lb-skeleton lb-skeleton-line"></span><span class="lb-skeleton lb-skeleton-line"></span><span class="sr-only">Loading today&#39;s timetable</span></div>':
+       (_staffDashSchedule&&_staffDashSchedule.loadError?'<div class="lb-inline-error" role="alert">Unable to load today&#39;s timetable. Check your connection and try again later.</div>':
+        '<p class="muted">'+(_staffDashSchedule&&_staffDashSchedule.version?'No periods assigned for today.':'No published timetable yet.')+'</p>')))+
     '</div>';
 }
 
@@ -2690,7 +2890,7 @@ function renderTeacherDashboard(){
   }).join("");
 
   return ''+
-  '<div class="page-header"><h2>Welcome back, '+escapeHtml(user.name.split(" ")[0])+'</h2><p>'+escapeHtml(sessionName(sessionId))+' &middot; '+escapeHtml(termName(termId))+'</p></div>'+
+  ''+
   (ladybirdDashboardWidgetVisible("TEACHER","workspace")?renderStaffWorkspace():"")+
   (ladybirdDashboardWidgetVisible("TEACHER","classes") ? formCards : '')+
   (ladybirdDashboardWidgetVisible("TEACHER","workload")?'<div class="card">'+
@@ -2730,6 +2930,19 @@ function accessibleClassArmIds(user){
   return myFormClassArmIds(user.id);
 }
 
+function sortStudentsMaleFemaleAlphabetically(students){
+  return (students||[]).slice().sort(function(a,b){
+    function rank(g){
+      var v = String(g||"").trim().toLowerCase();
+      if (v==="male" || v==="m") return 0;
+      if (v==="female" || v==="f") return 1;
+      return 2;
+    }
+    var diff = rank(a.gender)-rank(b.gender);
+    return diff || String(a.name||"").localeCompare(String(b.name||""), undefined, {sensitivity:"base"});
+  });
+}
+
 function studentMissingFields(stu){
   var missing = [];
   REQUIRED_CORE_FIELDS.forEach(function(f){
@@ -2741,6 +2954,39 @@ function studentMissingFields(stu){
     if (!stu.customFields[cf.id] || String(stu.customFields[cf.id]).trim()==="") missing.push(cf.name);
   });
   return missing;
+}
+
+/* Keep a durable, readable record whenever a student enters a new session or
+   changes class. Legacy history rows remain intact and are normalized only
+   when displayed. A class change is deliberately not labelled a promotion:
+   the school must decide whether it was promotion, transfer or repetition. */
+function appendStudentEnrollmentEvent(stu, enrollment, options){
+  options = options || {};
+  var history = Array.isArray(stu.enrollmentHistory) ? stu.enrollmentHistory.slice() : [];
+  var sessionId = enrollment.sessionId || state.currentSessionId || "";
+  var previous = history.length ? history[history.length-1] : null;
+  var moved = !!(previous && previous.classArmId!==enrollment.classArmId);
+  var sameSessionEntry = history.some(function(item){
+    return item && item.sessionId===sessionId && item.classArmId===enrollment.classArmId;
+  });
+  if (moved || !sameSessionEntry){
+    var actor = state.currentUser || {};
+    history.push({
+      sessionId:sessionId,
+      classArmId:enrollment.classArmId,
+      sectionId:enrollment.sectionId,
+      departmentId:enrollment.departmentId || null,
+      transitionType:options.transitionType || (moved ? "CLASS_CHANGE" : (history.length ? "SESSION_ENROLLMENT" : "ADMISSION")),
+      fromClassArmId:moved ? previous.classArmId : null,
+      toClassArmId:enrollment.classArmId,
+      at:Number(options.at || Date.now()),
+      by:actor.id || null,
+      byName:actor.name || actor.username || "",
+      reason:String(options.reason || (moved ? "Class changed" : (history.length ? "New academic session" : "Initial admission")))
+    });
+  }
+  stu.enrollmentHistory = history.slice(-100);
+  return stu.enrollmentHistory;
 }
 
 function renderStudentsView(){
@@ -2766,7 +3012,7 @@ function renderStudentsView(){
     var q = search.toLowerCase();
     students = students.filter(function(s){ return s.name.toLowerCase().indexOf(q)>-1 || s.admissionNo.toLowerCase().indexOf(q)>-1; });
   }
-  students = students.sort(function(a,b){ return a.name.localeCompare(b.name); });
+  students = sortStudentsMaleFemaleAlphabetically(students);
 
   var sectionOptions = '<option value="">All Sections</option>' + state.sections.map(function(s){
     return '<option value="'+s.id+'"'+(filterSection===s.id?' selected':'')+'>'+escapeHtml(s.name)+'</option>';
@@ -2794,6 +3040,7 @@ function renderStudentsView(){
       '<td>'+(missing.length===0 ? '<span class="chip chip-good">Complete</span>' : '<span class="chip chip-warn">'+missing.length+' field'+(missing.length>1?'s':'')+' missing</span>')+'</td>'+
       '<td class="actions-cell">'+
         '<button class="btn btn-sm btn-ghost" onclick="viewStudentProfile(\''+stu.id+'\')">View</button>'+
+        (canGenerateParentRegistrationForm(user, stu.classArmId) ? '<button class="btn btn-sm btn-secondary" onclick="generateParentRegistrationForm(\''+stu.id+'\')">Parent Form</button>' : '')+
         (canEdit ? '<button class="btn btn-sm btn-ghost" onclick="openStudentForm(\''+stu.id+'\')">Edit</button>' : '')+
         (canEdit ? '<button class="btn btn-sm btn-ghost" style="color:#8E2A3B" onclick="deleteStudent(\''+stu.id+'\')">Delete</button>' : '')+
       '</td>'+
@@ -2812,7 +3059,7 @@ function renderStudentsView(){
     '<select onchange="updateStudentFilter(\'filterSection\', this.value)">'+sectionOptions+'</select>'+
     '<select onchange="updateStudentFilter(\'filterClass\', this.value)">'+classOptions+'</select>'+
     '<select onchange="updateStudentFilter(\'filterStatus\', this.value)">'+'<option value="">All Statuses</option>'+statusOptions+'</select>'+
-    '<select onchange="updateStudentFilter(\'filterReli\', this.value)"><option value="">All Religious Studies</option><option value="CRK"'+(filterReli==="CRK"?' selected':'')+'>CRK students only</option><option value="ISLAMIC"'+(filterReli==="ISLAMIC"?' selected':'')+'>Islamic Studies students only</option></select>'+
+    '<select onchange="updateStudentFilter(\'filterReli\', this.value)"><option value="">All Religion Groups</option><option value="CRK"'+(filterReli==="CRK"?' selected':'')+'>CRK students only</option><option value="ISLAMIC"'+(filterReli==="ISLAMIC"?' selected':'')+'>Islamic Studies students only</option></select>'+
     '<input type="search" placeholder="Search name or admission no." value="'+escapeHtml(search)+'" oninput="updateStudentFilter(\'search\', this.value)"/>'+
   '</div>'+
   '<div class="card">'+
@@ -2893,6 +3140,7 @@ function openStudentForm(studentId){
       '<div><label class="field-label">Status</label><select class="field-input" id="f-status">'+
         ["Active","Inactive","Graduated","Transferred","Repeated"].map(function(s){return '<option value="'+s+'"'+(stu&&stu.status===s?' selected':(!stu&&s==="Active"?' selected':''))+'>'+s+'</option>';}).join("")+
       '</select></div>'+
+      (stu ? '<div><label class="field-label">Class change type</label><select class="field-input" id="f-transition-type"><option value="CLASS_CHANGE">General class change</option><option value="PROMOTION">Promotion</option><option value="TRANSFER">Transfer</option><option value="REPETITION">Repetition</option><option value="CORRECTION">Record correction</option></select></div>' : '')+
       '<div class="span-2"><label class="field-label">Address *</label><input class="field-input" id="f-address" value="'+escapeHtml(stu?stu.address:'')+'"/></div>'+
     '</div>'+
     '<div id="f-subjects-wrap">'+renderSubjectChecklistFor(section, stu?stu.departmentId:null, stu?stu.subjectIds:undefined)+'</div>'+
@@ -3042,12 +3290,16 @@ function saveStudentForm(studentId){
 
   if (studentId){
     var stu = byId(state.students, studentId);
-    var moved = stu.classArmId !== classArmId;
+    var previousClassArmId = stu.classArmId;
     Object.assign(stu, data);
+    var transitionTypeField = el("f-transition-type");
+    appendStudentEnrollmentEvent(stu, { sessionId:state.currentSessionId, classArmId:classArmId, sectionId:ca.sectionId, departmentId:data.departmentId }, {
+      transitionType:previousClassArmId!==classArmId && transitionTypeField ? transitionTypeField.value : undefined,
+      reason:previousClassArmId!==classArmId && transitionTypeField ? transitionTypeField.options[transitionTypeField.selectedIndex].text : undefined
+    });
     if (_pendingPhotoDataUrl==="REMOVE"){ stu.photo=""; }
     else if (_pendingPhotoDataUrl){ stu.photo = _pendingPhotoDataUrl; }
-    if (moved){
-      stu.enrollmentHistory.push({ sessionId: state.currentSessionId, classArmId: classArmId, sectionId: ca.sectionId, departmentId: data.departmentId });
+    if (previousClassArmId !== classArmId){
       addAudit(state, "Student moved", stu.name+" -> "+ca.name);
     }
     addAudit(state, "Student edited", stu.name);
@@ -3055,8 +3307,9 @@ function saveStudentForm(studentId){
   } else {
     var newStu = Object.assign({
       id: uid("stu"), customFields:{}, createdAt: Date.now(),
-      enrollmentHistory: [{ sessionId: state.currentSessionId, classArmId: classArmId, sectionId: ca.sectionId, departmentId: data.departmentId }]
+      enrollmentHistory: []
     }, data);
+    appendStudentEnrollmentEvent(newStu, { sessionId:state.currentSessionId, classArmId:classArmId, sectionId:ca.sectionId, departmentId:data.departmentId });
     if (_pendingPhotoDataUrl && _pendingPhotoDataUrl!=="REMOVE") newStu.photo = _pendingPhotoDataUrl; else newStu.photo="";
     state.students.push(newStu);
     addAudit(state, "Student created", newStu.name);
@@ -3131,14 +3384,15 @@ function confirmBulkImport(){
 function finishBulkImport(validRows, nums, classArmId, ca){
   var count = 0;
   validRows.forEach(function(r, i){
-    state.students.push({
+    var importedStudent = {
       id: uid("stu"), admissionNo: nums ? nums[i] : legacyAdmissionNo(),
       name:r.name, gender:r.gender, dob:r.dob, photo:"",
       sectionId: ca.sectionId, classArmId: classArmId, departmentId:null,
       status:"Active", guardianPhone:r.guardianPhone, address:r.address, customFields:{},
-      enrollmentHistory:[{ sessionId: state.currentSessionId, classArmId: classArmId, sectionId: ca.sectionId, departmentId:null }],
-      createdAt: Date.now()
-    });
+      enrollmentHistory:[], createdAt: Date.now()
+    };
+    appendStudentEnrollmentEvent(importedStudent, { sessionId:state.currentSessionId, classArmId:classArmId, sectionId:ca.sectionId, departmentId:null });
+    state.students.push(importedStudent);
     count++;
   });
   addAudit(state, "Bulk student import", count+" students into "+ca.name);
@@ -3147,6 +3401,45 @@ function finishBulkImport(validRows, nums, classArmId, ca){
 }
 
 /* ---------- Student profile / academic history page ---------- */
+function canGenerateParentRegistrationForm(user, classArmId){
+  return ["ADMIN","SUPER_ADMIN"].indexOf(user.role)>-1 || isFormTeacherOf(user, classArmId);
+}
+function generateParentRegistrationForm(studentId){
+  var user = state.currentUser;
+  var stu = byId(state.students, studentId);
+  if (!stu) { toast("Student record not found.", "error"); return; }
+  assertPermission(canAccessClassArm(user, stu.classArmId), "You cannot access this student's records.");
+  if (!canGenerateParentRegistrationForm(user, stu.classArmId)) {
+    toast("Only Admin and the assigned Form Teacher can generate this form.", "error"); return;
+  }
+  var school = state.school || {};
+  var ca = byId(state.classArms, stu.classArmId);
+  var logo = school.logo ? '<img src="'+school.logo+'" style="width:76px;height:76px;object-fit:contain"/>' : '';
+  var photo = stu.photo ? '<img src="'+stu.photo+'" style="width:112px;height:132px;object-fit:cover;border:1px solid #cbd5e1;border-radius:8px"/>' : '<div style="width:112px;height:132px;border:1px dashed #94a3b8;border-radius:8px;display:grid;place-items:center;color:#64748b">Student Photo</div>';
+  var fields = [
+    ["Student Full Name",stu.name],["Admission Number",stu.admissionNo],["Class / Arm",ca?ca.name:"—"],
+    ["Section",sectionName(stu.sectionId)],["Department",stu.departmentId?departmentName(stu.departmentId):"—"],
+    ["Gender",stu.gender],["Date of Birth",stu.dob],["Religious Studies",stu.religiousTrack||"—"],
+    ["Parent / Guardian Phone",stu.guardianPhone],["Home Address",stu.address]
+  ];
+  var rows = fields.map(function(x){return '<tr><th>'+escapeHtml(x[0])+'</th><td>'+escapeHtml(x[1]||"—")+'</td></tr>';}).join("");
+  var custom = Object.keys(stu.customFields||{}).map(function(id){
+    var def=byId(state.customFieldDefs,id); return def?'<tr><th>'+escapeHtml(def.name)+'</th><td>'+escapeHtml(stu.customFields[id]||"—")+'</td></tr>':"";
+  }).join("");
+  var doc = '<!doctype html><html><head><meta charset="utf-8"><title>Parent Registration Form - '+escapeHtml(stu.name)+'</title><style>'+
+    '@page{size:A4;margin:14mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#17243b;margin:0;font-size:12px}.head{display:flex;align-items:center;gap:16px;border-bottom:3px solid #c39a45;padding-bottom:12px}.head h1{margin:0;color:#142b4a;font-size:21px}.muted{color:#64748b;margin:5px 0}.title{text-align:center;margin:18px 0 12px;color:#142b4a;font-size:17px;text-transform:uppercase;letter-spacing:.7px}.student{display:flex;justify-content:space-between;gap:18px;margin:12px 0}table{width:100%;border-collapse:collapse}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left}th{width:34%;background:#f1f5f9;color:#243b5a}.section{font-weight:bold;color:#142b4a;margin:16px 0 7px;border-bottom:1px solid #c39a45;padding-bottom:5px}.declaration{line-height:1.65;margin-top:14px}.signatures{display:grid;grid-template-columns:1fr 1fr;gap:35px;margin-top:42px}.signatures div{border-top:1px solid #334155;padding-top:7px;text-align:center}.foot{margin-top:20px;border-top:1px solid #cbd5e1;padding-top:7px;color:#64748b;font-size:10px}@media print{button{display:none}}</style></head><body>'+
+    '<div class="head">'+logo+'<div><h1>'+escapeHtml(school.name||"School Name")+'</h1><p class="muted">'+escapeHtml(school.motto||"")+'</p><p class="muted">'+escapeHtml(school.address||"")+'</p><p class="muted">'+escapeHtml(school.phone||"")+(school.email?" · "+escapeHtml(school.email):"")+'</p></div></div>'+
+    '<h2 class="title">Student Registration & Parent Information Form</h2><div class="student"><div style="flex:1"><div class="section">Student Details</div><table>'+rows+custom+'</table></div>'+photo+'</div>'+
+    '<div class="section">Parent / Guardian Confirmation</div><p class="declaration">I confirm that the information supplied above is correct and complete. I agree to provide the school with updated contact details and to support the student in complying with the school rules, attendance requirements and academic expectations.</p>'+
+    '<table><tr><th>Parent / Guardian Full Name</th><td style="height:34px"></td></tr><tr><th>Relationship to Student</th><td></td></tr><tr><th>Alternative Phone Number</th><td></td></tr><tr><th>Parent Email (optional)</th><td></td></tr></table>'+
+    '<div class="signatures"><div>Parent / Guardian Signature & Date</div><div>School Official / Form Teacher & Date</div></div>'+
+    '<div class="foot">'+escapeHtml(school.website||"")+' · Generated from the school student management system.</div>'+
+    '<script>window.addEventListener("load",function(){setTimeout(function(){window.focus();window.print();},400)});</script></body></html>';
+  var win = window.open("", "_blank");
+  if (!win) { toast("Allow pop-ups to generate the printable form.", "error"); return; }
+  win.document.open(); win.document.write(doc); win.document.close();
+}
+
 function renderStudentProfile(){
   var user = state.currentUser;
   var stu = byId(state.students, (state.viewParams||{}).studentId);
@@ -3155,19 +3448,31 @@ function renderStudentProfile(){
 
   var missing = studentMissingFields(stu);
   var ca = byId(state.classArms, stu.classArmId);
-  var historyRows = stu.enrollmentHistory.slice().reverse().map(function(h){
+  var enrollmentHistory = Array.isArray(stu.enrollmentHistory) ? stu.enrollmentHistory : [];
+  var historyRows = enrollmentHistory.slice().reverse().map(function(h){
     var hca = byId(state.classArms, h.classArmId);
-    return '<tr><td>'+escapeHtml(sessionName(h.sessionId))+'</td><td>'+escapeHtml(hca?hca.name:"—")+'</td><td>'+escapeHtml(sectionName(h.sectionId))+'</td><td>'+escapeHtml(departmentName(h.departmentId))+'</td></tr>';
+    var from = h.fromClassArmId ? (byId(state.classArms,h.fromClassArmId)||{}).name : "";
+    var transition = h.transitionType || (h.fromClassArmId ? "CLASS_CHANGE" : "ENROLLMENT");
+    var actor = h.byName || (h.by && (byId(state.users,h.by)||{}).name) || "—";
+    var date = h.at ? new Date(h.at).toLocaleDateString() : "—";
+    return '<tr><td>'+escapeHtml(sessionName(h.sessionId))+'</td><td>'+escapeHtml(transition.replace(/_/g," "))+'</td><td>'+escapeHtml(from||"—")+' → '+escapeHtml(hca?hca.name:"—")+'</td><td>'+escapeHtml(sectionName(h.sectionId))+'</td><td>'+escapeHtml(departmentName(h.departmentId))+'</td><td>'+escapeHtml(date)+'</td><td>'+escapeHtml(actor)+'</td><td>'+escapeHtml(h.reason||"—")+'</td></tr>';
   }).join("");
 
-  var termResultsHtml = state.terms.filter(function(t){return t.sessionId===state.currentSessionId;}).map(function(t){
-    var overall = computeStudentOverall(stu.id, stu.classArmId, state.currentSessionId, t.id);
+  var termResultsHtml = state.terms.slice().sort(function(a,b){
+    var ai=(state.sessions||[]).findIndex(function(x){return x.id===a.sessionId;});
+    var bi=(state.sessions||[]).findIndex(function(x){return x.id===b.sessionId;});
+    return ai===bi ? a.order-b.order : ai-bi;
+  }).map(function(t){
+    var historicalScore = (state.scores||[]).find(function(x){return x.studentId===stu.id && x.termId===t.id && (!x.sessionId || x.sessionId===t.sessionId);});
+    var history = (stu.enrollmentHistory||[]).filter(function(x){return x.sessionId===t.sessionId;})[0];
+    var resultClassArmId = historicalScore && historicalScore.classArmId || (history && history.classArmId) || stu.classArmId;
+    var overall = computeStudentOverall(stu.id, resultClassArmId, t.sessionId, t.id);
     var rows = overall.subjectRows.map(function(r){
       var display = r.calc.hasAbsent ? "ABSENT" : r.calc.hasExcused ? "EXCUSED" : (r.calc.isComplete ? r.calc.total : "—");
       return '<tr><td>'+escapeHtml(r.subject.name)+'</td><td>'+display+'</td><td>'+r.grade+'</td></tr>';
     }).join("");
     return '<div class="card">'+
-      '<div class="card-header"><h3>'+escapeHtml(t.name)+'</h3>'+(overall.average!==null?'<span class="chip chip-good">Average: '+overall.average+'%</span>':'<span class="chip">Incomplete</span>')+'</div>'+
+      '<div class="card-header"><h3>'+escapeHtml(sessionName(t.sessionId))+' · '+escapeHtml(t.name)+'</h3>'+(overall.average!==null?'<span class="chip chip-good">Average: '+overall.average+'%</span>':'<span class="chip">Incomplete</span>')+'</div>'+
       (rows ? '<div class="table-wrap"><table class="data-table"><thead><tr><th>Subject</th><th>Score</th><th>Grade</th></tr></thead><tbody>'+rows+'</tbody></table></div>' : '<div class="empty-inline">No scores recorded.</div>')+
     '</div>';
   }).join("");
@@ -3184,6 +3489,7 @@ function renderStudentProfile(){
     '</div>'+
     (canEdit ? '<button class="btn btn-primary" onclick="openStudentForm(\''+stu.id+'\')">Edit Profile</button>' : '')+
     (canEdit ? '<button class="btn btn-ghost" style="color:#8E2A3B" onclick="deleteStudent(\''+stu.id+'\')">Delete Student</button>' : '')+
+    (canGenerateParentRegistrationForm(user, stu.classArmId) ? '<button class="btn btn-secondary" onclick="generateParentRegistrationForm(\''+stu.id+'\')">Parent Registration Form · PDF</button>' : '')+
   '</div>'+
   (missing.length ? '<div class="banner banner-warn">Profile incomplete — missing: '+missing.join(", ")+'</div>' : '')+
   '<div class="grid-2">'+
@@ -3198,7 +3504,7 @@ function renderStudentProfile(){
     '</div>'+
     '<div class="card">'+
       '<div class="card-header"><h3>Academic History</h3></div>'+
-      (historyRows ? '<div class="table-wrap"><table class="data-table"><thead><tr><th>Session</th><th>Class</th><th>Section</th><th>Department</th></tr></thead><tbody>'+historyRows+'</tbody></table></div>' : '<div class="empty-inline">No history yet.</div>')+
+      (historyRows ? '<div class="table-wrap"><table class="data-table"><thead><tr><th>Session</th><th>Transition</th><th>From → To</th><th>Section</th><th>Department</th><th>Date</th><th>Recorded by</th><th>Reason</th></tr></thead><tbody>'+historyRows+'</tbody></table></div>' : '<div class="empty-inline">No history yet.</div>')+
     '</div>'+
   '</div>'+
   '<h3 class="section-title">Results — '+escapeHtml(sessionName(state.currentSessionId))+'</h3>'+
@@ -3223,22 +3529,53 @@ function renderTeachersView(){
   return '<div class="page-header"><h2>Teachers &amp; Assignments</h2><p>Manage teacher accounts and their class/subject assignments.</p></div>'+
     '<div class="tab-bar">'+tabHtml+'</div>'+ body;
 }
-function switchTeacherTab(t){ state.viewParams = { tab: t }; renderApp(); }
-
+function switchTeacherTab(t){ goto("teachers",{ tab: t }); }
+function filterTeacherStatus(value){ state.viewParams = Object.assign({},state.viewParams||{},{teacherStatusFilter:value}); renderApp(); }
+function filterAssignmentSession(value){
+  var terms=state.terms.filter(function(t){return value==="all" || t.sessionId===value;});
+  state.viewParams=Object.assign({},state.viewParams||{},{assignmentSessionId:value,assignmentTermId:value==="all"?"all":(terms.length?terms[0].id:"all")});
+  renderApp();
+}
+function filterAssignmentTerm(value){ state.viewParams=Object.assign({},state.viewParams||{},{assignmentTermId:value}); renderApp(); }
+function previousAssignmentTerm(sessionId,termId){
+  var terms=state.terms.filter(function(t){return t.sessionId===sessionId;});
+  var index=terms.findIndex(function(t){return t.id===termId;});
+  return index>0?terms[index-1]:null;
+}
+function openTeacherProfile(teacherId){
+  var t=byId(state.users,teacherId); if(!t) return;
+  var subjects=state.teacherAssignments.filter(function(a){return a.teacherId===teacherId;});
+  var forms=state.formTeacherAssignments.filter(function(a){return a.teacherId===teacherId;});
+  var activeSubjects=subjects.filter(function(a){return a.active && a.sessionId===state.currentSessionId && a.termId===state.currentTermId;});
+  var activeClasses=new Set(activeSubjects.map(function(a){return a.classArmId;})).size;
+  var activeForms=forms.filter(function(a){return a.active && a.sessionId===state.currentSessionId;}).length;
+  var rows=subjects.map(function(a){return '<tr><td>'+escapeHtml(subjectName(a.subjectId))+'</td><td>'+escapeHtml(classArmName(a.classArmId))+'</td><td>'+escapeHtml(sessionName(a.sessionId)||"Legacy")+'</td><td>'+escapeHtml(termName(a.termId)||"—")+'</td><td>'+(a.active?'Active':'Historical')+'</td></tr>';}).join("");
+  var formRows=forms.map(function(a){return '<tr><td>'+escapeHtml(classArmName(a.classArmId))+'</td><td>'+escapeHtml(sessionName(a.sessionId)||"Legacy")+'</td><td>'+(a.active?'Active':'Historical')+'</td></tr>';}).join("");
+  var html='<div class="modal-header"><h3>'+escapeHtml(t.name)+' — Teacher Profile</h3><button class="icon-btn" onclick="closeModal()">'+ICONS("x")+'</button></div>'+
+    '<div class="modal-body"><p><strong>Username:</strong> '+escapeHtml(t.username)+' · <strong>Status:</strong> '+(t.active!==false?'Active':'Inactive')+'</p><div class="stats-grid"><div><strong>'+activeSubjects.length+'</strong><span>Active subject assignments</span></div><div><strong>'+activeClasses+'</strong><span>Classes taught</span></div><div><strong>'+activeForms+'</strong><span>Form classes</span></div></div>'+
+    '<h4>Subject assignment history ('+subjects.length+')</h4><div class="table-wrap"><table class="data-table"><thead><tr><th>Subject</th><th>Class</th><th>Session</th><th>Term</th><th>Status</th></tr></thead><tbody>'+(rows||'<tr><td colspan="5">No subject assignments.</td></tr>')+'</tbody></table></div>'+
+    '<h4>Form-class history ('+forms.length+')</h4><div class="table-wrap"><table class="data-table"><thead><tr><th>Class</th><th>Session</th><th>Status</th></tr></thead><tbody>'+(formRows||'<tr><td colspan="3">No form assignments.</td></tr>')+'</tbody></table></div></div>';
+  openModal(html,{wide:true});
+}
 function renderTeacherList(){
-  var teachers = state.users.filter(function(u){ return u.role==="TEACHER"; });
+  var filter = (state.viewParams||{}).teacherStatusFilter || "all";
+  var teachers = state.users.filter(function(u){ return u.role==="TEACHER" && (filter==="all" || (filter==="active" ? u.active!==false : u.active===false)); });
+  var activeTeacherCount=(state.users||[]).filter(function(u){return u.role==="TEACHER" && u.active!==false;}).length;
+  var activeSubjectAssignments=(state.teacherAssignments||[]).filter(function(a){return a.active && a.sessionId===state.currentSessionId && a.termId===state.currentTermId;}).length;
+  var activeFormAssignments=(state.formTeacherAssignments||[]).filter(function(a){return a.active && a.sessionId===state.currentSessionId;}).length;
+  var workloadHtml='<div class="card"><div class="stats-grid"><div><strong>'+activeTeacherCount+'</strong><span>Active teachers</span></div><div><strong>'+activeSubjectAssignments+'</strong><span>Subject assignments</span></div><div><strong>'+activeFormAssignments+'</strong><span>Form-class assignments</span></div></div></div>';
   var rows = teachers.map(function(t){
-    var subjCount = state.teacherAssignments.filter(function(a){return a.teacherId===t.id && a.active;}).length;
-    var formCount = state.formTeacherAssignments.filter(function(a){return a.teacherId===t.id && a.active;}).length;
+    var subjCount = state.teacherAssignments.filter(function(a){return a.teacherId===t.id && a.active && a.sessionId===state.currentSessionId && a.termId===state.currentTermId;}).length;
+    var formCount = state.formTeacherAssignments.filter(function(a){return a.teacherId===t.id && a.active && a.sessionId===state.currentSessionId;}).length;
     return '<tr><td><span class="avatar-sm">'+escapeHtml(t.name.split(" ").map(function(w){return w[0];}).slice(0,2).join(""))+'</span> '+escapeHtml(t.name)+'</td>'+
       '<td>'+escapeHtml(t.username)+'</td><td>'+subjCount+' subject assignment(s)</td><td>'+formCount+' form class(es)</td>'+
-      '<td><span class="status-badge status-'+(t.active?'active':'inactive')+'">'+(t.active?'Active':'Inactive')+'</span></td>'+
-      '<td class="actions-cell"><button class="btn btn-sm btn-ghost" onclick="openTeacherForm(\''+t.id+'\')">Edit</button><button class="btn btn-sm btn-ghost" onclick="openStaffContactForm(\''+t.id+'\')">Contact</button>'+
+      '<td><span class="status-badge status-'+(t.active!==false?'active':'inactive')+'">'+(t.active!==false?'Active':'Inactive')+'</span></td>'+
+      '<td class="actions-cell"><button class="btn btn-sm btn-ghost" onclick="openTeacherProfile(\''+t.id+'\')">Profile</button><button class="btn btn-sm btn-ghost" onclick="openTeacherForm(\''+t.id+'\')">Edit</button><button class="btn btn-sm btn-ghost" onclick="openStaffContactForm(\''+t.id+'\')">Contact</button>'+
         '<button class="btn btn-sm btn-ghost" onclick="toggleTeacherActive(\''+t.id+'\')">'+(t.active?'Deactivate':'Activate')+'</button>'+
-        '<button class="btn btn-sm btn-ghost" style="color:#8E2A3B" onclick="deleteTeacher(\''+t.id+'\')">Delete</button></td></tr>';
+        '<span class="muted small">History retained</span></td></tr>';
   }).join("");
-  return '<div class="card">'+
-    '<div class="card-header"><h3>All Teachers</h3><button class="btn btn-primary btn-sm" onclick="openTeacherForm(null)">'+ICONS("plus")+' Add Teacher</button></div>'+
+  return workloadHtml+'<div class="card">'+
+    '<div class="card-header"><h3>Teachers</h3><div class="header-actions"><select class="field-input field-input-sm" onchange="filterTeacherStatus(this.value)"><option value="all"'+(filter==="all"?" selected":"")+'>All teachers</option><option value="active"'+(filter==="active"?" selected":"")+'>Active</option><option value="inactive"'+(filter==="inactive"?" selected":"")+'>Inactive</option></select><button class="btn btn-primary btn-sm" onclick="openTeacherForm(null)">'+ICONS("plus")+' Add Teacher</button></div></div>'+
     (rows ? '<div class="table-wrap"><table class="data-table"><thead><tr><th>Name</th><th>Username</th><th>Subjects</th><th>Form Class</th><th>Status</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>' : '<div class="empty-state"><h3>No teachers yet</h3></div>')+
     '</div>';
 }
@@ -3251,7 +3588,7 @@ function openTeacherForm(teacherId){
     '<div class="form-grid">'+
       '<div><label class="field-label">Full Name *</label><input class="field-input" id="t-name" value="'+escapeHtml(t?t.name:'')+'"/></div>'+
       '<div><label class="field-label">Username *</label><input class="field-input" id="t-username" value="'+escapeHtml(t?t.username:'')+'" '+(t?'disabled':'')+'/></div>'+
-      '<div><label class="field-label">Password '+(t?'(leave blank to keep unchanged)':'*')+'</label><input class="field-input" type="text" id="t-password" placeholder="'+(t?'unchanged':'e.g. demo123')+'"/></div>'+
+      '<div><label class="field-label">Password '+(t?'(leave blank to keep unchanged)':'*')+'</label><input class="field-input" type="password" autocomplete="new-password" id="t-password" placeholder="'+(t?'unchanged':'e.g. demo123')+'"/></div>'+
     '</div>'+
   '</div>'+
   '<div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal()">Cancel</button>'+
@@ -3284,128 +3621,261 @@ function toggleTeacherActive(teacherId){
   scheduleSave(); renderApp();
 }
 function deleteTeacher(teacherId){
-  var t = byId(state.users, teacherId);
-  if (!t) return;
-  var subjCount = state.teacherAssignments.filter(function(a){return a.teacherId===teacherId && a.active;}).length;
-  var formCount = state.formTeacherAssignments.filter(function(a){return a.teacherId===teacherId && a.active;}).length;
-  var warn = (subjCount || formCount) ? " This will also remove their "+subjCount+" subject assignment(s) and "+formCount+" form-class assignment(s)." : "";
-  if (!window.confirm("Permanently delete "+t.name+"'s account?"+warn+" This cannot be undone.")) return;
-  state.users = state.users.filter(function(u){return u.id!==teacherId;});
-  state.teacherAssignments = state.teacherAssignments.filter(function(a){return a.teacherId!==teacherId;});
-  state.formTeacherAssignments = state.formTeacherAssignments.filter(function(a){return a.teacherId!==teacherId;});
-  addAudit(state, "Teacher deleted", t.name);
-  toast("Teacher deleted.");
-  scheduleSave(); renderApp();
+  var t=byId(state.users,teacherId); if(!t) return;
+  if(!window.confirm("Deactivate "+t.name+"'s account? Historical scores and assignments will be retained.")) return;
+  if(t.active!==false) toggleTeacherActive(teacherId);
 }
 
+function openSubjectTeacherAssignments(teacherId,sessionId,termId){
+  var teacher=byId(state.users,teacherId); if(!teacher) return;
+  var assignments=state.teacherAssignments.filter(function(a){
+    return a.teacherId===teacherId && (sessionId==="all" || a.sessionId===sessionId) && (termId==="all" || a.termId===termId);
+  }).sort(function(a,b){
+    return String(subjectName(a.subjectId)).localeCompare(String(subjectName(b.subjectId))) || String(classArmName(a.classArmId)).localeCompare(String(classArmName(b.classArmId)));
+  });
+  var rows=assignments.map(function(a){
+    var su=byId(state.subjects,a.subjectId), ca=byId(state.classArms,a.classArmId), term=byId(state.terms,a.termId);
+    return '<tr><td>'+escapeHtml(su?su.name:"—")+'</td><td>'+escapeHtml(ca?ca.name:"—")+'</td><td>'+escapeHtml(term?term.name:"—")+'</td><td>'+escapeHtml(sessionName(a.sessionId)||"Legacy")+'</td><td><span class="status-badge status-'+(a.active?'active':'inactive')+'">'+(a.active?'Active':'Paused / unassigned')+'</span></td><td class="actions-cell">'+
+      '<button class="btn btn-sm btn-ghost" onclick="toggleAssignment(\''+a.id+'\',\'subject\');openSubjectTeacherAssignments(\''+teacherId+'\',\''+sessionId+'\',\''+termId+'\')">'+(a.active?'Pause':'Reactivate')+'</button>'+
+      '<button class="btn btn-sm btn-ghost" onclick="removeAssignment(\''+a.id+'\',\'subject\');openSubjectTeacherAssignments(\''+teacherId+'\',\''+sessionId+'\',\''+termId+'\')">Unassign</button></td></tr>';
+  }).join("");
+  openModal('<div class="modal-header"><div><h3>'+escapeHtml(teacher.name)+' — Subject Assignments</h3><p class="muted small">'+assignments.length+' assignment record(s); historical records are retained.</p></div><button class="icon-btn" onclick="closeModal()">'+ICONS("x")+'</button></div><div class="modal-body"><div class="table-wrap"><table class="data-table"><thead><tr><th>Subject</th><th>Class / Arm</th><th>Term</th><th>Session</th><th>Status</th><th>Actions</th></tr></thead><tbody>'+(rows||'<tr><td colspan="6">No assignments for this period.</td></tr>')+'</tbody></table></div></div>',{wide:true});
+}
+function copyPreviousTermAssignments(){
+  assertPermission(isWholeSchoolRole(state.currentUser.role),"Only school administrators can copy subject assignments.");
+  var targetSession=state.currentSessionId, targetTerm=state.currentTermId;
+  var previous=previousAssignmentTerm(targetSession,targetTerm);
+  if(!previous){toast("There is no earlier term in this session to copy.","error");return;}
+  var source=state.teacherAssignments.filter(function(a){return a.sessionId===targetSession && a.termId===previous.id && a.active!==false;});
+  if(!source.length){toast("The previous term has no active subject assignments to copy.","warn");return;}
+  if(!window.confirm("Copy the previous term's active subject assignments into "+termName(targetTerm)+"? Existing assignments will be kept and duplicates skipped.")) return;
+  var created=0,skipped=0,conflicts=0,invalid=0;
+  var invalidReasons={teacher:0,subject:0,classArm:0,section:0};
+  source.forEach(function(a){
+    var teacher=byId(state.users,a.teacherId),su=byId(state.subjects,a.subjectId),ca=byId(state.classArms,a.classArmId);
+    if(!teacher || teacher.role!=="TEACHER" || teacher.active===false){invalid++;invalidReasons.teacher++;return;}
+    if(!su || su.active===false){invalid++;invalidReasons.subject++;return;}
+    if(!ca || ca.active===false){invalid++;invalidReasons.classArm++;return;}
+    if((su.sectionIds||[]).indexOf(ca.sectionId)<0){invalid++;invalidReasons.section++;return;}
+    var existing=state.teacherAssignments.filter(function(x){return x.sessionId===targetSession && x.termId===targetTerm && x.subjectId===a.subjectId && x.classArmId===a.classArmId;});
+    if(existing.some(function(x){return x.teacherId===a.teacherId;})){skipped++;return;}
+    var activeExisting=existing.filter(function(x){return x.active!==false;});
+    if(activeExisting.length && !a.coTeaching){conflicts++;return;}
+    if(activeExisting.length) activeExisting.forEach(function(x){x.coTeaching=true;});
+    state.teacherAssignments.push({id:uid("ta"),teacherId:a.teacherId,subjectId:a.subjectId,classArmId:a.classArmId,sessionId:targetSession,termId:targetTerm,active:true,coTeaching:!!a.coTeaching || !!activeExisting.length});
+    created++;
+  });
+  addAudit(state,"Previous term assignments copied",termName(previous.id)+" → "+termName(targetTerm)+": "+created+" created, "+skipped+" skipped, "+conflicts+" conflict(s), "+invalid+" invalid");
+  var invalidDetail=invalid?" Invalid: "+invalidReasons.teacher+" teacher, "+invalidReasons.subject+" subject, "+invalidReasons.classArm+" class, "+invalidReasons.section+" section mismatch.":"";
+  toast(created+" assignment(s) copied"+(skipped?", "+skipped+" already existed":"")+(conflicts?", "+conflicts+" conflict(s) blocked":"")+(invalid?", "+invalid+" invalid assignment(s) skipped.":"")+(invalidDetail?invalidDetail:""));
+  scheduleSave(); renderApp();
+}
 function renderSubjectAssignments(){
-  var teachers = state.users.filter(function(u){return u.role==="TEACHER";});
-  var rows = state.teacherAssignments.filter(function(a){return a.sessionId===state.currentSessionId;}).map(function(a){
-    var t = byId(state.users, a.teacherId), su = byId(state.subjects, a.subjectId), ca = byId(state.classArms, a.classArmId), term = byId(state.terms, a.termId);
-    return '<tr><td>'+escapeHtml(t?t.name:"—")+'</td><td>'+escapeHtml(su?su.name:"—")+'</td><td>'+escapeHtml(ca?ca.name:"—")+'</td><td>'+escapeHtml(term?term.name:"—")+'</td>'+
-      '<td><span class="status-badge status-'+(a.active?'active':'inactive')+'">'+(a.active?'Active':'Inactive')+'</span></td>'+
-      '<td class="actions-cell"><button class="btn btn-sm btn-ghost" onclick="toggleAssignment(\''+a.id+'\',\'subject\')">'+(a.active?'Pause':'Reactivate')+'</button>'+
-      '<button class="btn btn-sm btn-ghost" style="color:#8E2A3B" onclick="removeAssignment(\''+a.id+'\',\'subject\')">'+ICONS("trash")+' Unassign</button></td></tr>';
+  var selectedSession=(state.viewParams||{}).assignmentSessionId || state.currentSessionId;
+  var selectedTerm=(state.viewParams||{}).assignmentTermId || (selectedSession===state.currentSessionId?state.currentTermId:"all");
+  var visibleAssignments=state.teacherAssignments.filter(function(a){
+    return (selectedSession==="all" || a.sessionId===selectedSession) && (selectedTerm==="all" || a.termId===selectedTerm);
+  });
+  var teacherIds=Array.from(new Set(visibleAssignments.map(function(a){return a.teacherId;})));
+  var rows=teacherIds.map(function(teacherId){
+    var teacher=byId(state.users,teacherId);
+    var records=visibleAssignments.filter(function(a){return a.teacherId===teacherId;});
+    var activeCount=records.filter(function(a){return a.active!==false;}).length;
+    return '<div class="card sa-teacher-assignment-card"><div class="card-header"><div><strong>'+escapeHtml(teacher?teacher.name:"Unknown teacher")+'</strong><p class="muted small">'+records.length+' assignment(s) · '+activeCount+' active</p></div><button class="btn btn-sm btn-secondary" onclick="openSubjectTeacherAssignments(\''+teacherId+'\',\''+selectedSession+'\',\''+selectedTerm+'\')">View assignments</button></div></div>';
   }).join("");
-
-  var teacherOptions = teachers.map(function(t){return '<option value="'+t.id+'">'+escapeHtml(t.name)+'</option>';}).join("");
-  var subjectChecks = state.subjects.filter(function(s){return s.active;}).map(function(s){
-    return '<label class="check-chip"><input type="checkbox" class="sa-subject-check" value="'+s.id+'"/> '+escapeHtml(s.name)+'</label>';
+  var teachers=state.users.filter(function(u){return u.role==="TEACHER" && u.active!==false;});
+  var teacherOptions=teachers.map(function(t){return '<option value="'+t.id+'">'+escapeHtml(t.name)+'</option>';}).join("");
+  var subjectChecks=state.sections.map(function(section){
+    var subjects=state.subjects.filter(function(s){return s.active!==false && (s.sectionIds||[]).indexOf(section.id)>-1;});
+    var checks=subjects.map(function(s){return '<label class="check-chip"><input type="checkbox" class="sa-subject-check" value="'+s.id+'"/> '+escapeHtml(s.name)+'</label>';}).join("");
+    return '<div class="sa-section-subject-group"><h4>'+escapeHtml(section.name)+'</h4><div class="check-chip-group">'+(checks||'<span class="muted small">No subjects for this section.</span>')+'</div></div>';
   }).join("");
-  var classChecks = state.classArms.filter(function(c){return c.active;}).map(function(c){
-    return '<label class="check-chip"><input type="checkbox" class="sa-class-check" value="'+c.id+'"/> '+escapeHtml(c.name)+'</label>';
-  }).join("");
-  var termChecks = state.terms.filter(function(t){return t.sessionId===state.currentSessionId;}).map(function(t){
-    return '<label class="check-chip"><input type="checkbox" class="sa-term-check" value="'+t.id+'" '+(t.id===state.currentTermId?'checked':'')+'/> '+escapeHtml(t.name)+'</label>';
-  }).join("");
-
+  var classChecks=state.classArms.filter(function(c){return c.active!==false;}).map(function(c){return '<label class="check-chip"><input type="checkbox" class="sa-class-check" value="'+c.id+'"/> '+escapeHtml(c.name)+'</label>';}).join("");
+  var sessionTerms=state.terms.filter(function(t){return selectedSession==="all" || t.sessionId===selectedSession;});
+  var termOptions=sessionTerms.map(function(t){return '<option value="'+t.id+'"'+(selectedTerm===t.id?' selected':'')+'>'+escapeHtml(termName(t.id)||t.name)+' · '+escapeHtml(sessionName(t.sessionId)||"")+'</option>';}).join("");
+  var previous=selectedSession===state.currentSessionId && selectedTerm===state.currentTermId?previousAssignmentTerm(state.currentSessionId,state.currentTermId):null;
+  var copyButton=previous?'<button class="btn btn-secondary btn-sm" onclick="copyPreviousTermAssignments()">Copy previous term assignments</button>':'';
   return '<div class="card">'+
-    '<div class="card-header"><h3>Assign Teacher &rarr; Subject(s) &rarr; Class(es) &rarr; Term(s)</h3></div>'+
-    '<p class="muted small">Select one teacher, then any combination of subjects/classes/terms - every combination gets its own assignment in one click.</p>'+
+    '<div class="card-header"><h3>Assign Teacher → Subject(s) → Class(es) → Term(s)</h3><div class="header-actions"><select class="field-input field-input-sm" aria-label="Assignment session" onchange="filterAssignmentSession(this.value)">'+state.sessions.map(function(x){return '<option value="'+x.id+'"'+(selectedSession===x.id?" selected":"")+'>'+escapeHtml(x.name)+'</option>';}).join("")+'<option value="all"'+(selectedSession==="all"?" selected":"")+' >All sessions</option></select>'+
+    '<select class="field-input field-input-sm" aria-label="Assignment term" onchange="filterAssignmentTerm(this.value)"><option value="all"'+(selectedTerm==="all"?" selected":"")+'>All terms</option>'+termOptions+'</select>'+copyButton+'</div></div>'+
+    '<p class="muted small">Choose a session and term to review assignments for that period. Copying brings active assignments from the immediately previous term into the current term; existing records are not overwritten.</p>'+
     '<label class="field-label">Teacher</label><select class="field-input" id="sa-teacher">'+teacherOptions+'</select>'+
-    '<label class="field-label" style="margin-top:12px">Subject(s)</label><div class="check-chip-group">'+subjectChecks+'</div>'+
+    '<label class="field-label" style="margin-top:12px">Subject(s), grouped by section</label><div class="sa-section-subject-list">'+subjectChecks+'</div>'+
     '<label class="field-label" style="margin-top:12px">Class(es)/Arm(s)</label><div class="check-chip-group">'+classChecks+'</div>'+
-    '<label class="field-label" style="margin-top:12px">Term(s)</label><div class="check-chip-group">'+termChecks+'</div>'+
+    '<label class="field-label" style="margin-top:12px">Term(s) to assign in the current session</label><div class="check-chip-group">'+state.terms.filter(function(t){return t.sessionId===state.currentSessionId;}).map(function(t){return '<label class="check-chip"><input type="checkbox" class="sa-term-check" value="'+t.id+'" '+(t.id===state.currentTermId?'checked':'')+'/> '+escapeHtml(t.name)+'</label>';}).join("")+'</div><label class="checkbox-row"><input type="checkbox" id="sa-coteach"/> Allow co-teaching where this subject/class already has an assigned teacher</label>'+
     '<button class="btn btn-primary" style="margin-top:14px" onclick="addSubjectAssignment()">Assign</button>'+
-    (rows ? '<div class="table-wrap" style="margin-top:20px"><table class="data-table"><thead><tr><th>Teacher</th><th>Subject</th><th>Class</th><th>Term</th><th>Status</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>' : '<div class="empty-state"><h3>No assignments yet</h3></div>')+
+    (rows?'<div style="margin-top:20px"><h3>Teacher assignment list</h3>'+rows+'</div>':'<div class="empty-state"><h3>No assignments for this session and term</h3></div>')+
   '</div>';
 }
 function addSubjectAssignment(){
   var teacherId = el("sa-teacher").value;
-  var subjectIds = qsa(".sa-subject-check:checked").map(function(c){return c.value;});
+  var teacher = byId(state.users, teacherId);
+  var subjectIds = Array.from(new Set(qsa(".sa-subject-check:checked").map(function(c){return c.value;})));
   var classArmIds = qsa(".sa-class-check:checked").map(function(c){return c.value;});
   var termIds = qsa(".sa-term-check:checked").map(function(c){return c.value;});
-  if (!subjectIds.length || !classArmIds.length || !termIds.length){
-    toast("Select at least one subject, one class, and one term.", "error"); return;
-  }
-  var created = 0, skipped = 0;
+  var allowCoTeaching = !!(el("sa-coteach") && el("sa-coteach").checked);
+  if (!teacher || teacher.role!=="TEACHER" || teacher.active===false){ toast("Choose an active teacher.","error"); return; }
+  if (!subjectIds.length || !classArmIds.length || !termIds.length){ toast("Select at least one subject, one class, and one term.","error"); return; }
+  var invalid = [];
+  subjectIds.forEach(function(subjectId){
+    var su=byId(state.subjects,subjectId);
+    if(!su || su.active===false) invalid.push("Inactive or missing subject");
+    classArmIds.forEach(function(classArmId){
+      var ca=byId(state.classArms,classArmId);
+      if(!ca || !ca.active){ invalid.push("Inactive or missing class"); return; }
+      if(ca.departmentId){var dept=byId(state.departments,ca.departmentId);if(!dept || dept.sectionId!==ca.sectionId) invalid.push(ca.name+" has a department outside its section");}
+      if(su && (su.sectionIds||[]).indexOf(ca.sectionId)<0) invalid.push((su.name||"Subject")+" does not apply to "+ca.name);
+      // Department-specific subjects are assigned to the class as a whole; student department membership filters visibility within mixed classes.
+    });
+  });
+  termIds.forEach(function(termId){
+    var term=byId(state.terms,termId);
+    if(!term || term.sessionId!==state.currentSessionId) invalid.push("Selected term does not belong to the current session");
+  });
+  if(invalid.length){ toast(Array.from(new Set(invalid)).slice(0,2).join("; "),"error"); return; }
+  var created=0, skipped=0, conflicts=0;
   subjectIds.forEach(function(subjectId){
     classArmIds.forEach(function(classArmId){
       termIds.forEach(function(termId){
-        var dup = state.teacherAssignments.some(function(a){
-          return a.active && a.subjectId===subjectId && a.classArmId===classArmId && a.termId===termId && a.sessionId===state.currentSessionId;
-        });
-        if (dup){ skipped++; return; }
-        state.teacherAssignments.push({ id: uid("ta"), teacherId:teacherId, subjectId:subjectId, classArmId:classArmId, sessionId: state.currentSessionId, termId:termId, active:true });
+        var existing=state.teacherAssignments.filter(function(a){return a.active && a.subjectId===subjectId && a.classArmId===classArmId && a.sessionId===state.currentSessionId && a.termId===termId;});
+        if(existing.some(function(a){return a.teacherId===teacherId;})){skipped++;return;}
+        if(existing.length && !allowCoTeaching){conflicts++;return;}
+        if(existing.length) existing.forEach(function(a){a.coTeaching=true;});
+        state.teacherAssignments.push({id:uid("ta"),teacherId:teacherId,subjectId:subjectId,classArmId:classArmId,sessionId:state.currentSessionId,termId:termId,active:true,coTeaching:!!existing.length || allowCoTeaching});
         created++;
       });
     });
   });
-  addAudit(state, "Bulk teacher assignment", userName(teacherId)+" -> "+created+" assignment(s) created"+(skipped?", "+skipped+" skipped (already assigned)":""));
-  toast(created+" assignment(s) created"+(skipped?", "+skipped+" already existed and were skipped":"")+".");
+  addAudit(state,"Bulk teacher assignment",userName(teacherId)+" -> "+created+" assignment(s) created"+(conflicts?", "+conflicts+" conflict(s) blocked":""));
+  toast(created+" assignment(s) created"+(skipped?", "+skipped+" duplicate(s) skipped":"")+(conflicts?", "+conflicts+" conflict(s) blocked":"")+".");
   scheduleSave(); renderApp();
 }
 function toggleAssignment(id, kind){
   var arr = kind==="subject" ? state.teacherAssignments : state.formTeacherAssignments;
-  var a = byId(arr, id); a.active = !a.active;
+  var a = byId(arr, id); if(!a) return;
+  if(!a.active){
+    var teacher=byId(state.users,a.teacherId), cls=byId(state.classArms,a.classArmId);
+    if(!teacher || teacher.active===false || !cls || cls.active===false){toast("Cannot reactivate: the teacher or class is inactive or missing.","error");return;}
+    if(kind==="subject"){
+      var su=byId(state.subjects,a.subjectId), term=byId(state.terms,a.termId);
+      if(!su || !su.active || !term || term.sessionId!==a.sessionId || (su.sectionIds||[]).indexOf(cls.sectionId)<0){toast("Cannot reactivate: the subject, class section or academic period is no longer valid.","error");return;}
+      var conflict=state.teacherAssignments.some(function(x){return x.id!==a.id && x.active && x.subjectId===a.subjectId && x.classArmId===a.classArmId && x.sessionId===a.sessionId && x.termId===a.termId && x.teacherId!==a.teacherId;});
+      if(conflict && !a.coTeaching){toast("Another teacher already owns this subject/class/term. Enable co-teaching or resolve the conflict first.","error");return;}
+    }
+  }
+  a.active = !a.active;
   addAudit(state, "Assignment "+(a.active?"activated":"deactivated"), id);
   scheduleSave(); renderApp();
 }
 function removeAssignment(id, kind){
-  if (!window.confirm("Remove this assignment?")) return;
-  if (kind==="subject") state.teacherAssignments = state.teacherAssignments.filter(function(a){return a.id!==id;});
-  else state.formTeacherAssignments = state.formTeacherAssignments.filter(function(a){return a.id!==id;});
-  addAudit(state, "Assignment removed", id);
+  var arr = kind==="subject" ? state.teacherAssignments : state.formTeacherAssignments;
+  var a = byId(arr,id); if(!a) return;
+  if(!window.confirm("Deactivate this assignment? Its historical record will be retained.")) return;
+  a.active=false;
+  addAudit(state,"Assignment unassigned",id);
   scheduleSave(); renderApp();
 }
 
 function renderFormAssignments(){
-  var teachers = state.users.filter(function(u){return u.role==="TEACHER";});
-  var rows = state.formTeacherAssignments.filter(function(a){return a.sessionId===state.currentSessionId;}).map(function(a){
+  var teachers = state.users.filter(function(u){return u.role==="TEACHER" && u.active!==false;});
+  var selectedSession = (state.viewParams||{}).formAssignmentSessionId || state.currentSessionId;
+  var rows = state.formTeacherAssignments.filter(function(a){return selectedSession==="all" || a.sessionId===selectedSession;}).map(function(a){
     var t = byId(state.users, a.teacherId), ca = byId(state.classArms, a.classArmId);
     return '<tr><td>'+escapeHtml(t?t.name:"—")+'</td><td>'+escapeHtml(ca?ca.name:"—")+'</td>'+
-      '<td><span class="status-badge status-'+(a.active?'active':'inactive')+'">'+(a.active?'Active':'Inactive')+'</span></td>'+
+      '<td>'+escapeHtml(sessionName(a.sessionId)||"Legacy")+'</td><td><span class="status-badge status-'+(a.active?'active':'inactive')+'">'+(a.active?'Active':'Inactive')+'</span></td>'+
       '<td class="actions-cell"><button class="btn btn-sm btn-ghost" onclick="toggleAssignment(\''+a.id+'\',\'form\')">'+(a.active?'Deactivate':'Activate')+'</button>'+
-      '<button class="btn btn-sm btn-ghost" onclick="removeAssignment(\''+a.id+'\',\'form\')">'+ICONS("trash")+'</button></td></tr>';
+      '<span class="muted small">History retained</span></td></tr>';
   }).join("");
   var teacherOptions = teachers.map(function(t){return '<option value="'+t.id+'">'+escapeHtml(t.name)+'</option>';}).join("");
   var classOptions = state.classArms.filter(function(c){return c.active;}).map(function(c){return '<option value="'+c.id+'">'+escapeHtml(c.name)+'</option>';}).join("");
   return '<div class="card">'+
-    '<div class="card-header"><h3>Assign Form Teacher &rarr; Class</h3></div>'+
+    '<div class="card-header"><h3>Assign Form Teacher &rarr; Class</h3><select class="field-input field-input-sm" onchange="state.viewParams=Object.assign({},state.viewParams||{},{formAssignmentSessionId:this.value});renderApp()">'+state.sessions.map(function(x){return '<option value="'+x.id+'"'+(selectedSession===x.id?" selected":"")+'>'+escapeHtml(x.name)+'</option>';}).join("")+'<option value="all"'+(selectedSession==="all"?" selected":"")+'>All sessions</option></select></div>'+
     '<div class="form-grid form-grid-3">'+
       '<div><label class="field-label">Teacher</label><select class="field-input" id="fa-teacher">'+teacherOptions+'</select></div>'+
       '<div><label class="field-label">Class/Arm</label><select class="field-input" id="fa-class">'+classOptions+'</select></div>'+
       '<div style="display:flex;align-items:flex-end"><button class="btn btn-primary btn-block" onclick="addFormAssignment()">Assign</button></div>'+
     '</div>'+
-    (rows ? '<div class="table-wrap" style="margin-top:16px"><table class="data-table"><thead><tr><th>Teacher</th><th>Class</th><th>Status</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>' : '<div class="empty-state"><h3>No form teacher assignments yet</h3></div>')+
+    (rows ? '<div class="table-wrap" style="margin-top:16px"><table class="data-table"><thead><tr><th>Teacher</th><th>Class</th><th>Session</th><th>Status</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>' : '<div class="empty-state"><h3>No form teacher assignments yet</h3></div>')+
   '</div>';
 }
 function addFormAssignment(){
   var teacherId = el("fa-teacher").value, classArmId = el("fa-class").value;
+  var teacher=byId(state.users,teacherId), cls=byId(state.classArms,classArmId);
+  if(!teacher || teacher.role!=="TEACHER" || teacher.active===false || !cls || cls.active===false){toast("Choose an active teacher and active class.","error");return;}
   var dup = state.formTeacherAssignments.some(function(a){ return a.active && a.classArmId===classArmId && a.sessionId===state.currentSessionId; });
-  if (dup){
-    if (!window.confirm("This class already has an active Form Teacher. Assign an additional one?")) return;
-  }
+  if (dup && !window.confirm("This class already has an active Form Teacher. Assign an additional one?")) return;
   state.formTeacherAssignments.push({ id: uid("fta"), teacherId:teacherId, classArmId:classArmId, sessionId: state.currentSessionId, active:true });
   addAudit(state, "Form Teacher assigned", userName(teacherId)+" -> "+classArmName(classArmId));
-  toast("Form Teacher assigned.");
-  scheduleSave(); renderApp();
+  toast("Form Teacher assigned."); scheduleSave(); renderApp();
 }
 /* ==========================================================================
    10 - SCORE ENTRY (Subject Teacher)
    Score inputs update only their own row's total/grade cells directly in the
    DOM (no full re-render) so fast keyboard/tab entry never loses focus.
    ========================================================================== */
+
+/* Immediate, user/school-scoped browser draft for score edits. This closes
+   the short gap before the debounced IndexedDB/server save is queued. The
+   server remains authoritative: only a draft newer than its score record is
+   restored, and stale/equal drafts are discarded. */
+function scoreDraftStorageKey(){
+  var user = state && state.currentUser, school = state && state.school || {};
+  if (!user || !user.id || typeof localStorage === "undefined") return null;
+  return "ladybird:score-drafts:" + encodeURIComponent(String(school.id || school.schoolId || school.slug || "default")) +
+    ":" + encodeURIComponent(String(user.id));
+}
+
+function persistScoreDraft(rec){
+  var storageKey = scoreDraftStorageKey();
+  if (!storageKey || !rec) return false;
+  var key = [rec.sessionId,rec.termId,rec.classArmId,rec.subjectId,rec.studentId].join("::");
+  try {
+    var drafts = JSON.parse(localStorage.getItem(storageKey) || "{}");
+    drafts[key] = {
+      sessionId:rec.sessionId,termId:rec.termId,classArmId:rec.classArmId,
+      subjectId:rec.subjectId,studentId:rec.studentId,
+      components:Object.assign({},rec.components || {}),
+      attendanceState:rec.attendanceState || null,
+      updatedAt:Number(rec.updatedAt) || Date.now()
+    };
+    localStorage.setItem(storageKey,JSON.stringify(drafts));
+    return true;
+  } catch (e) {
+    console.warn("Could not persist the immediate score draft on this device.",e);
+    return false;
+  }
+}
+
+function restoreScoreDrafts(subjectId,classArmId,sessionId,termId,eligibleStudents){
+  var storageKey = scoreDraftStorageKey();
+  if (!storageKey) return 0;
+  var restored = 0, changed = false, drafts;
+  try { drafts = JSON.parse(localStorage.getItem(storageKey) || "{}"); }
+  catch (e) { return 0; }
+  Object.keys(drafts || {}).forEach(function(key){
+    var draft = drafts[key];
+    if (!draft || !draft.studentId) { delete drafts[key]; changed=true; return; }
+    if (draft.sessionId!==sessionId || draft.termId!==termId || draft.classArmId!==classArmId || draft.subjectId!==subjectId) return;
+    var student = byId(state.students,draft.studentId);
+    var eligible = student && student.classArmId===classArmId && (!eligibleStudents || eligibleStudents.some(function(item){return item.id===draft.studentId;}));
+    if (!eligible){ delete drafts[key]; changed=true; return; }
+    var rec = getScoreRecord(draft.studentId,subjectId,classArmId,sessionId,termId);
+    if (!rec) rec = ensureScoreRecord(draft.studentId,subjectId,classArmId,sessionId,termId);
+    if (Number(draft.updatedAt)>Number(rec.updatedAt||0)){
+      rec.components = Object.assign({},draft.components||{});
+      rec.attendanceState = draft.attendanceState || null;
+      rec.updatedAt = Number(draft.updatedAt);
+      restored++;
+    } else {
+      delete drafts[key];
+      changed=true;
+    }
+  });
+  if (changed) {
+    try { localStorage.setItem(storageKey,JSON.stringify(drafts)); } catch (e) {}
+  }
+  return restored;
+}
 
 function renderScoreEntryView(){
   var user = state.currentUser;
@@ -3417,7 +3887,7 @@ function renderScoreEntryView(){
   // A subject the admin has switched off for a class this term is not offered.
   myAssigns = myAssigns.filter(function(a){
     var su0 = byId(state.subjects, a.subjectId);
-    return !!su0 && !subjectOffForClass(su0, a.classArmId, termId);
+    return !!su0 && su0.active!==false && !subjectOffForClass(su0, a.classArmId, termId);
   });
 
   if (!myAssigns.length){
@@ -3428,7 +3898,7 @@ function renderScoreEntryView(){
   var classArmId = vp.classArmId || myAssigns[0].classArmId;
   var validPair = myAssigns.some(function(a){return a.subjectId===subjectId && a.classArmId===classArmId;});
   if (!validPair){ subjectId = myAssigns[0].subjectId; classArmId = myAssigns[0].classArmId; }
-  assertPermission(canEnterScores(user, subjectId, classArmId), "You are not assigned to this subject/class.");
+  assertPermission(canEnterScores(user, subjectId, classArmId, state.currentSessionId, state.currentTermId), "You are not assigned to this subject/class.");
 
   var pairOptions = myAssigns.map(function(a){
     var label = subjectName(a.subjectId)+" — "+classArmName(a.classArmId);
@@ -3442,6 +3912,11 @@ function renderScoreEntryView(){
   var scheme = getAssessmentScheme(subject, classArm);
   var grading = getGradingScheme(subject, classArm);
   var students = studentsForSubject(subject, classArmId, termId).sort(function(a,b){return a.name.localeCompare(b.name);});
+  var recoveredDrafts = restoreScoreDrafts(subjectId,classArmId,sessionId,termId,students);
+  if (recoveredDrafts){
+    setSaveIndicator("Recovered "+recoveredDrafts+" unsaved score draft(s) — saving…");
+    scheduleSave();
+  }
   var statusKey = [classArmId, subjectId, sessionId, termId].join("::");
   var currentStatus = state.classSubjectStatus[statusKey] || "PENDING";
   var locked = ["PUBLISHED","LOCKED"].indexOf(currentStatus) > -1;
@@ -3557,6 +4032,7 @@ function handleScoreInput(input, subjectId, classArmId){
     rec.components[componentId] = num;
   }
   rec.updatedAt = Date.now();
+  persistScoreDraft(rec);
   var indicator = el("save-indicator");
   if (indicator) indicator.textContent = "Saving…";
   refreshScoreRow(studentId, subjectId, classArmId);
@@ -3570,6 +4046,8 @@ function handleAttendanceState(select, subjectId, classArmId){
   var studentId = select.dataset.student;
   var rec = ensureScoreRecord(studentId, subjectId, classArmId, state.currentSessionId, state.currentTermId);
   rec.attendanceState = select.value || null;
+  rec.updatedAt = Date.now();
+  persistScoreDraft(rec);
   scheduleSave(); renderApp();
 }
 
@@ -3595,7 +4073,7 @@ function refreshProgressUi(subjectId, classArmId){
    complete - this just records the progress so the Form Teacher can see it. */
 function submitSubjectProgress(subjectId, classArmId){
   var user = state.currentUser;
-  assertPermission(canEnterScores(user, subjectId, classArmId), "You are not assigned to this subject/class.");
+  assertPermission(canEnterScores(user, subjectId, classArmId, state.currentSessionId, state.currentTermId), "You are not assigned to this subject/class.");
   var subject = byId(state.subjects, subjectId), classArm = byId(state.classArms, classArmId);
   var p = computeSubjectProgress(classArmId, subjectId, state.currentSessionId, state.currentTermId);
   if (p.percentRecorded <= 0){
@@ -3618,7 +4096,7 @@ function submitSubjectProgress(subjectId, classArmId){
 
 function submitSubjectResults(subjectId, classArmId){
   var user = state.currentUser;
-  assertPermission(canEnterScores(user, subjectId, classArmId), "You are not assigned to this subject/class.");
+  assertPermission(canEnterScores(user, subjectId, classArmId, state.currentSessionId, state.currentTermId), "You are not assigned to this subject/class.");
   var classArm = byId(state.classArms, classArmId);
   var subject = byId(state.subjects, subjectId);
   var scheme = getAssessmentScheme(subject, classArm);
@@ -3759,7 +4237,9 @@ function approveSubjectResult(classArmId, subjectId){
 }
 function approveClass(classArmId){
   var key = [classArmId, state.currentSessionId, state.currentTermId].join("::");
-  state.classApproval[key] = { status:"FORM_APPROVED", reviewedBy: state.currentUser.id, reviewedAt: Date.now() };
+  var now = Date.now();
+  var current = Object.assign({}, state.classApproval[key] || {}, { status:"FORM_APPROVED", reviewedBy:state.currentUser.id, reviewedAt:now });
+  state.classApproval[key] = appendClassApprovalEvent(current, { action:"Form Teacher approval", status:"FORM_APPROVED", by:state.currentUser.id, at:now });
   // move all approved subjects into ADMIN_REVIEW so principal/admin queue picks them up
   subjectsForClassArm(byId(state.classArms, classArmId), state.currentTermId).forEach(function(su){
     var k = [classArmId, su.id, state.currentSessionId, state.currentTermId].join("::");
@@ -4579,6 +5059,43 @@ function aiSave(){
    12 - ADMIN / PRINCIPAL APPROVAL QUEUE
    ========================================================================== */
 
+/* Keep a compact, durable lifecycle trail alongside the current approval state.
+   Older records without history remain readable through legacyApprovalEvents(). */
+function appendClassApprovalEvent(approval, event){
+  var next = Object.assign({}, approval || {});
+  var history = Array.isArray(next.history) ? next.history.slice() : [];
+  history.push({
+    action: String(event.action || "Status updated"),
+    status: String(event.status || next.status || "IN_PROGRESS"),
+    by: event.by || null,
+    at: Number(event.at || Date.now()),
+    reason: event.reason ? String(event.reason).trim() : ""
+  });
+  next.history = history.slice(-30);
+  return next;
+}
+
+function legacyApprovalEvents(approval){
+  var a = approval || {}, events = [];
+  if (a.reviewedAt) events.push({action:"Form Teacher approval",status:"FORM_APPROVED",by:a.reviewedBy,at:a.reviewedAt});
+  if (a.publishedAt) events.push({action:"Results published",status:"PUBLISHED",by:a.publishedBy,at:a.publishedAt});
+  if (a.reopenedAt) events.push({action:"Results reopened",status:"FORM_APPROVED",by:a.reopenedBy,at:a.reopenedAt,reason:a.reopenReason||""});
+  return (Array.isArray(a.history) ? a.history : []).length ? a.history : events;
+}
+
+function showClassApprovalHistory(classArmId){
+  var key = [classArmId, state.currentSessionId, state.currentTermId].join("::");
+  var approval = (state.classApproval || {})[key] || {};
+  var events = legacyApprovalEvents(approval).slice().reverse();
+  var rows = events.map(function(item){
+    var actor = (state.users || []).find(function(u){return u.id===item.by;});
+    var when = item.at ? new Date(item.at).toLocaleString() : "—";
+    return '<tr><td>'+escapeHtml(when)+'</td><td>'+escapeHtml(item.action)+'</td><td>'+escapeHtml(statusLabel(item.status))+'</td><td>'+escapeHtml(actor ? actor.name : (item.by || "—"))+'</td><td>'+escapeHtml(item.reason || "—")+'</td></tr>';
+  }).join("");
+  openModal('<div class="modal-header"><h3>Approval History — '+escapeHtml(classArmName(classArmId))+'</h3><button class="icon-btn" onclick="closeModal()">'+ICONS("x")+'</button></div>'+
+    '<div class="modal-body">'+(rows ? '<div class="table-wrap"><table class="data-table"><thead><tr><th>Date</th><th>Action</th><th>Status</th><th>By</th><th>Reason</th></tr></thead><tbody>'+rows+'</tbody></table></div>' : '<div class="empty-state"><h3>No approval activity yet</h3><p>New approval actions will appear here.</p></div>')+'</div>',{wide:true});
+}
+
 function renderApprovalsView(){
   var user = state.currentUser;
   assertPermission(isWholeSchoolRole(user.role), "Only Admin/Principal can access approvals.");
@@ -4607,6 +5124,7 @@ function renderApprovalsView(){
       '<td>'+(r.ov.classAverage!==null?r.ov.classAverage+"%":"—")+'</td>'+
       '<td><span class="status-badge status-'+r.approval.status.toLowerCase()+'">'+statusLabel(r.approval.status)+'</span></td>'+
       '<td class="actions-cell">'+
+        '<button class="btn btn-sm btn-ghost" onclick="showClassApprovalHistory(\''+r.ca.id+'\')">History</button>'+
         '<button class="btn btn-sm btn-ghost" onclick="goto(\'form-review\',{classArmId:\''+r.ca.id+'\'})">View</button>'+
         (canPublishRow ? '<button class="btn btn-sm btn-primary" onclick="publishClass(\''+r.ca.id+'\')">Publish</button>' : '')+
         (canReopen ? '<button class="btn btn-sm btn-secondary" onclick="reopenClass(\''+r.ca.id+'\')">Reopen</button>' : '')+
@@ -4620,7 +5138,7 @@ function renderApprovalsView(){
       '<button class="btn btn-primary" onclick="publishAllEligible()">Publish All Eligible ('+eligibleCount+')</button>'+
     '</div>' : '')+
   '<div class="card">'+
-    '<div class="table-wrap"><table class="data-table"><thead><tr><th></th><th>Class</th><th>Students</th><th>Class Avg</th><th>Status</th><th></th></tr></thead><tbody>'+tableRows+'</tbody></table></div>'+
+    '<div class="table-wrap"><table class="data-table"><thead><tr><th></th><th>Class</th><th>Students</th><th>Class Avg</th><th>Status</th><th>History / Actions</th></tr></thead><tbody>'+tableRows+'</tbody></table></div>'+
   '</div>';
 }
 
@@ -4629,7 +5147,9 @@ function renderApprovalsView(){
 function publishClassCore(classArmId){
   var user = state.currentUser;
   var key = [classArmId, state.currentSessionId, state.currentTermId].join("::");
-  state.classApproval[key] = Object.assign(state.classApproval[key]||{}, { status:"PUBLISHED", publishedBy:user.id, publishedAt: Date.now() });
+  var now = Date.now();
+  var current = Object.assign({}, state.classApproval[key] || {}, { status:"PUBLISHED", publishedBy:user.id, publishedAt:now });
+  state.classApproval[key] = appendClassApprovalEvent(current, { action:"Results published", status:"PUBLISHED", by:user.id, at:now });
   subjectsForClassArm(byId(state.classArms, classArmId), state.currentTermId).forEach(function(su){
     var k = [classArmId, su.id, state.currentSessionId, state.currentTermId].join("::");
     if (state.classSubjectStatus[k]==="ADMIN_REVIEW") state.classSubjectStatus[k] = "PUBLISHED";
@@ -4677,8 +5197,10 @@ function reopenClass(classArmId){
   if (!reason){ toast("A reason is required to reopen results.", "error"); return; }
   var key = [classArmId, state.currentSessionId, state.currentTermId].join("::");
   var prev = state.classApproval[key];
-  state.classApproval[key] = Object.assign({}, prev, { status:"FORM_APPROVED", reopenedBy:user.id, reopenedAt: Date.now(), reopenReason: reason,
-    previousStatus: prev ? prev.status : null });
+  var now = Date.now();
+  var reopened = Object.assign({}, prev || {}, { status:"FORM_APPROVED", reopenedBy:user.id, reopenedAt:now, reopenReason:reason,
+    previousStatus:prev ? prev.status : null });
+  state.classApproval[key] = appendClassApprovalEvent(reopened, { action:"Results reopened", status:"FORM_APPROVED", by:user.id, at:now, reason:reason });
   subjectsForClassArm(byId(state.classArms, classArmId), state.currentTermId).forEach(function(su){
     var k = [classArmId, su.id, state.currentSessionId, state.currentTermId].join("::");
     if (state.classSubjectStatus[k]==="PUBLISHED") state.classSubjectStatus[k] = "ADMIN_REVIEW";
@@ -4708,7 +5230,7 @@ function renderReportsView(){
   if (!classArmId) return '<div class="page-header"><h2>Report Cards</h2></div><div class="empty-state"><h3>No accessible class</h3></div>';
 
   var classOptions = arms.map(function(c){return '<option value="'+c.id+'"'+(c.id===classArmId?' selected':'')+'>'+escapeHtml(c.name)+'</option>';}).join("");
-  var students = studentsInClassArm(classArmId).sort(function(a,b){return a.name.localeCompare(b.name);});
+  var students = sortStudentsMaleFemaleAlphabetically(studentsInClassArm(classArmId));
   var classArm = byId(state.classArms, classArmId);
 
   var sectionTemplates = state.reportTemplates.filter(function(t){return t.active && t.sectionIds.indexOf(classArm.sectionId)>-1;});
@@ -4841,6 +5363,7 @@ function generateReportCardHtml(studentId, classArmId, sessionId, termId, forced
     var sameMax = perSubject.every(function(p){ return !p.comps[i] || p.comps[i].maxScore === c.maxScore; });
     return '<th>'+escapeHtml(c.name)+(sameMax && c.maxScore ? '<small>'+escapeHtml(String(c.maxScore))+'</small>' : '')+'</th>';
   }).join("");
+  var showPosition = rcTemplateSectionEnabled(template,"showPosition");
   var showRemark = overall.subjectRows.some(function(r){
     return r.remark && String(r.remark).toLowerCase() !== String(r.grade).toLowerCase();
   });
@@ -4861,10 +5384,10 @@ function generateReportCardHtml(studentId, classArmId, sessionId, termId, forced
     return '<tr><td class="rc-subject-name">'+escapeHtml(r.subject.name)+'</td>'+compCells+
       '<td class="rc-total'+(failed?' rc-fail':'')+'"><strong>'+display+'</strong></td><td class="rc-grade'+(failed?' rc-fail':'')+'">'+escapeHtml(r.grade)+'</td>'+
       '<td>'+(stat.classAverage!==null?stat.classAverage:"—")+'</td>'+
-      '<td>'+(stat.position?ordinal(stat.position):"—")+'</td>'+
+      (showPosition ? '<td>'+(stat.position?ordinal(stat.position):"—")+'</td>' : '')+
       (showRemark ? '<td class="rc-remark">'+escapeHtml(r.remark||"")+'</td>' : '')+'</tr>';
   }).join("");
-  var colCount = 1 + (hideComps?0:headerComps.length) + 4 + (showRemark?1:0);
+  var colCount = 1 + (hideComps?0:headerComps.length) + (showPosition?4:3) + (showRemark?1:0);
   if (!subjectRows) subjectRows = '<tr><td colspan="'+colCount+'" class="rc-empty-row">No subjects recorded for this term.</td></tr>';
 
   /* ---- grading key ---- */
@@ -4894,7 +5417,8 @@ function generateReportCardHtml(studentId, classArmId, sessionId, termId, forced
   var nStudents = classOv.students.length;
   var posText = myPosRow && myPosRow.position ? ordinal(myPosRow.position) : "—";
   var ftName = rcFormTeacherName(classArmId, formTeacherSig);
-  var deptName = classArm.departmentId ? departmentName(classArm.departmentId) : "";
+  var deptId = stu.departmentId || classArm.departmentId || null;
+  var deptName = deptId ? departmentName(deptId) : "";
   var sectionLabel = sectionName(classArm.sectionId) + (deptName ? " — " + deptName : "");
   var contact = [state.school.phone ? 'Tel: '+state.school.phone : '', state.school.email||'', state.school.website||''].filter(Boolean).map(escapeHtml).join(' &nbsp;&bull;&nbsp; ');
 
@@ -4908,7 +5432,7 @@ function generateReportCardHtml(studentId, classArmId, sessionId, termId, forced
   var perfTiles =
     tile("Total Score", (overall.allComplete ? overall.grandTotal : "—")) +
     tile("Average", (overall.average!==null ? overall.average+"%" : "—")) +
-    tile("Position", posText, "rc-tile-hero") +
+    (showPosition ? tile("Position", posText, "rc-tile-hero") : "") +
     tile("In Class", nStudents);
   var attTiles = template.showAttendance ?
     tile("Days Open", attVal(attendance.totalDays), "rc-tile-att") +
@@ -4958,7 +5482,7 @@ function generateReportCardHtml(studentId, classArmId, sessionId, termId, forced
           cell("Section", escapeHtml(sectionLabel||"—"), 4)+
         '</div>'+
         (rcTemplateSectionEnabled(template,"showSummary") ? '<div class="rc-summary"><div class="rc-tiles rc-tiles-perf">'+perfTiles+'</div>'+(attTiles?'<div class="rc-tiles rc-tiles-att">'+attTiles+'</div>':'')+'</div>' : '')+
-        (rcTemplateSectionEnabled(template,"showResults") ? '<div class="rc-results"><table class="rc-subject-table"><thead><tr><th class="rc-subject-head">Subject</th>'+compHeaderCols+'<th>Total</th><th>Grade</th><th>Class Avg</th><th>Position</th>'+(showRemark?'<th>Remark</th>':'')+'</tr></thead><tbody>'+subjectRows+'</tbody></table></div>' : '')+
+        (rcTemplateSectionEnabled(template,"showResults") ? '<div class="rc-results"><table class="rc-subject-table"><thead><tr><th class="rc-subject-head">Subject</th>'+compHeaderCols+'<th>Total</th><th>Grade</th><th>Class Avg</th>'+(showPosition?'<th>Position</th>':'')+(showRemark?'<th>Remark</th>':'')+'</tr></thead><tbody>'+subjectRows+'</tbody></table></div>' : '')+
         (rcTemplateSectionEnabled(template,"showGradingKey") && gradingLegend ? '<div class="rc-legend">'+gradingLegend+'</div>' : '')+
         (rcTemplateSectionEnabled(template,"showDomains") ? domainsHtml : '')+
         (rcTemplateSectionEnabled(template,"showComments") ? '<div class="rc-comments">'+
@@ -5099,14 +5623,31 @@ function printBulkReports(classArmId){
   printReportsNow(ids, classArmId);
 }
 function printWholeClass(classArmId){
-  var ids = studentsInClassArm(classArmId).map(function(s){return s.id;});
+  var ids = sortStudentsMaleFemaleAlphabetically(studentsInClassArm(classArmId)).map(function(s){return s.id;});
   printReportsNow(ids, classArmId);
 }
-function printReportsNow(studentIds, classArmId){
+async function printReportsNow(studentIds, classArmId){
   var templateId = selectedTemplateId();
+  /* Build in small browser turns. A whole 300–400 student class can otherwise
+     monopolise a mid-range phone while every card's calculations and HTML run. */
+  studentIds = Array.from(new Set((studentIds || []).filter(Boolean)));
+  if (!studentIds.length) { toast("There are no valid students to print.", "warn"); return; }
+  var parts = [], batchSize = 20;
+  for (var start = 0; start < studentIds.length; start += batchSize) {
+    var batch = studentIds.slice(start, start + batchSize);
+    parts.push(batch.map(function(id){
+      return generateReportCardHtml(id, classArmId, state.currentSessionId, state.currentTermId, templateId);
+    }).join(""));
+    if (start + batchSize < studentIds.length) {
+      await new Promise(function(resolve){
+        if (typeof requestAnimationFrame === "function") requestAnimationFrame(function(){ resolve(); });
+        else setTimeout(resolve, 0);
+      });
+    }
+  }
   /* No separator <div>s between cards: the stylesheet starts each card after
      the first on a new page, so there is never a blank page before or after. */
-  var html = studentIds.map(function(id){ return generateReportCardHtml(id, classArmId, state.currentSessionId, state.currentTermId, templateId); }).join("");
+  var html = parts.join("");
   /* heads-up (never a block): AI-written comments the user has not approved yet */
   var unapproved = studentIds.filter(function(id){
     var c = state.studentComments[[id, state.currentSessionId, state.currentTermId].join("::")] || {};
@@ -5136,8 +5677,39 @@ function renderAnalyticsView(){
   assertPermission(isWholeSchoolRole(user.role) || user.role==="PROPRIETOR", "Only Admin/Principal/Proprietor can view analytics.");   // Proprietor: read-only oversight (upgrade)
   var sessionId = state.currentSessionId, termId = state.currentTermId;
 
+  // Build a single class-by-class view of score completion and the approval pipeline.
+  var classStats = [];
+  var totals = { subjects:0, complete:0, unassigned:0, pending:0, returned:0, submitted:0, review:0, published:0, formApproved:0 };
+  state.classArms.filter(function(ca){return ca.active;}).forEach(function(ca){
+    var overview = computeClassOverview(ca.id, sessionId, termId);
+    var counts = { complete:0, unassigned:0, pending:0, returned:0, submitted:0, review:0, published:0 };
+    overview.subjectStatuses.forEach(function(item){
+      totals.subjects++;
+      if (item.complete) { counts.complete++; totals.complete++; }
+      if (item.status === "UNASSIGNED") { counts.unassigned++; totals.unassigned++; }
+      else if (item.status === "PENDING") { counts.pending++; totals.pending++; }
+      else if (item.status === "RETURNED") { counts.returned++; totals.returned++; }
+      else if (item.status === "SUBMITTED") { counts.submitted++; totals.submitted++; }
+      else if (item.status === "APPROVED" || item.status === "ADMIN_REVIEW") { counts.review++; totals.review++; }
+      else if (item.status === "PUBLISHED" || item.status === "LOCKED") { counts.published++; totals.published++; }
+    });
+    var approvalKey = [ca.id, sessionId, termId].join("::");
+    var approval = (state.classApproval || {})[approvalKey] || {};
+    if (approval.status === "FORM_APPROVED") totals.formApproved++;
+    classStats.push({ classArm:ca, students:overview.students.length, average:overview.classAverage,
+      counts:counts, approval:approval.status || "IN_PROGRESS", total:overview.subjectStatuses.length });
+  });
+  var classCompletionRows = classStats.map(function(row){
+    var c = row.counts;
+    return '<tr><td>'+escapeHtml(row.classArm.name)+'</td><td>'+row.students+'</td>'+
+      '<td>'+c.complete+' / '+row.total+'</td><td>'+c.unassigned+'</td><td>'+c.pending+'</td>'+
+      '<td>'+c.returned+'</td><td>'+c.submitted+'</td><td>'+c.review+'</td><td>'+c.published+'</td>'+
+      '<td>'+(row.average===null?'—':row.average+'%')+'</td><td><span class="status-badge status-'+String(row.approval).toLowerCase()+'">'+statusLabel(row.approval)+'</span></td></tr>';
+  }).join("");
+  var completionPct = totals.subjects ? Math.round(totals.complete / totals.subjects * 100) : 0;
+
   var subjectStats = {};
-  state.classArms.forEach(function(ca){
+  state.classArms.filter(function(ca){return ca.active;}).forEach(function(ca){
     subjectsForClassArm(ca, termId).forEach(function(su){
       var res = computeSubjectClassResults(ca.id, su.id, sessionId, termId);
       var complete = res.rows.filter(function(r){return r.calc.isComplete && !r.calc.hasAbsent && !r.calc.hasExcused;});
@@ -5175,6 +5747,21 @@ function renderAnalyticsView(){
 
   return ''+
   '<div class="page-header"><h2>Analytics</h2><p>'+escapeHtml(sessionName(sessionId))+' &middot; '+escapeHtml(termName(termId))+'</p></div>'+
+  '<div class="stat-grid">'+
+    statCard("Subjects fully scored", totals.complete+" / "+totals.subjects, totals.complete===totals.subjects && totals.subjects ? "good" : "info")+
+    statCard("Completion rate", completionPct+"%", completionPct===100 && totals.subjects ? "good" : "warn")+
+    statCard("Unassigned", totals.unassigned, totals.unassigned ? "warn" : "good")+
+    statCard("Awaiting submission", totals.pending+totals.returned, totals.pending+totals.returned ? "warn" : "good")+
+    statCard("In review", totals.submitted+totals.review, "info")+
+    statCard("Published subjects", totals.published, "good")+
+  '</div>'+
+  '<div class="card analytics-completion-card"><div class="card-header"><div><h3>Overall result completion</h3><p class="muted small">Share of active class-subject combinations with complete scores.</p></div><strong class="analytics-completion-value">'+completionPct+'%</strong></div>'+
+    '<div class="analytics-completion-track" role="progressbar" aria-label="Overall result completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+completionPct+'" aria-valuetext="'+totals.complete+' of '+totals.subjects+' class-subject combinations complete"><span style="width:'+completionPct+'%"></span></div>'+
+    '<p class="muted small">'+totals.complete+' of '+totals.subjects+' class-subject combinations complete</p>'+
+  '</div>'+
+  '<div class="card"><div class="card-header"><h3>Class Completion &amp; Approval Pipeline</h3><span class="muted">Fully scored subjects are counted separately from workflow status.</span></div>'+
+    (classCompletionRows ? '<div class="table-wrap"><table class="data-table"><thead><tr><th>Class</th><th>Students</th><th>Scores complete</th><th>Unassigned</th><th>Pending</th><th>Returned</th><th>Submitted</th><th>Admin review</th><th>Published</th><th>Class avg</th><th>Class stage</th></tr></thead><tbody>'+classCompletionRows+'</tbody></table></div>' : '<div class="empty-inline">No active classes.</div>')+
+  '</div>'+
   '<div class="grid-2">'+
     '<div class="card"><div class="card-header"><h3>Subject Performance</h3></div>'+
       (subjectRows ? '<div class="table-wrap"><table class="data-table"><thead><tr><th>Subject</th><th>Results</th><th>Average</th><th>Pass Rate</th></tr></thead><tbody>'+subjectRows+'</tbody></table></div>' : '<div class="empty-inline">No complete results yet.</div>')+
@@ -5263,14 +5850,16 @@ function renderStructureSettings(){
     return '<tr><td>'+escapeHtml(d.name)+'</td><td>'+escapeHtml(sectionName(d.sectionId))+'</td>'+
       '<td><span class="status-badge status-'+(d.active?'active':'inactive')+'">'+(d.active?'Active':'Inactive')+'</span></td>'+
       '<td class="actions-cell"><button class="btn btn-sm btn-ghost" onclick="renameEntity(\'departments\',\''+d.id+'\')">Rename</button>'+
-      '<button class="btn btn-sm btn-ghost" onclick="toggleActive(\'departments\',\''+d.id+'\')">'+(d.active?'Deactivate':'Activate')+'</button></td></tr>';
+      '<button class="btn btn-sm btn-ghost" onclick="toggleActive(\'departments\',\''+d.id+'\')">'+(d.active?'Deactivate':'Activate')+'</button>'+
+      '<button class="btn btn-sm btn-ghost" style="color:#8E2A3B" onclick="deleteEntity(\'departments\',\''+d.id+'\')">Delete</button></td></tr>';
   }).join("");
 
   var classRows = state.classArms.map(function(c){
     return '<tr><td>'+escapeHtml(c.name)+'</td><td>'+escapeHtml(sectionName(c.sectionId))+'</td><td>'+escapeHtml(departmentName(c.departmentId))+'</td>'+
       '<td><span class="status-badge status-'+(c.active?'active':'inactive')+'">'+(c.active?'Active':'Inactive')+'</span></td>'+
       '<td class="actions-cell"><button class="btn btn-sm btn-ghost" onclick="renameEntity(\'classArms\',\''+c.id+'\')">Rename</button>'+
-      '<button class="btn btn-sm btn-ghost" onclick="toggleActive(\'classArms\',\''+c.id+'\')">'+(c.active?'Deactivate':'Activate')+'</button></td></tr>';
+      '<button class="btn btn-sm btn-ghost" onclick="toggleActive(\'classArms\',\''+c.id+'\')">'+(c.active?'Deactivate':'Activate')+'</button>'+
+      '<button class="btn btn-sm btn-ghost" style="color:#8E2A3B" onclick="deleteEntity(\'classArms\',\''+c.id+'\')">Delete</button></td></tr>';
   }).join("");
 
   var sectionOptionsForClass = state.sections.map(function(s){return '<option value="'+s.id+'">'+escapeHtml(s.name)+'</option>';}).join("");
@@ -5343,9 +5932,29 @@ function renameEntity(collection, id){
   scheduleSave(); renderApp();
 }
 function deleteEntity(collection, id){
-  if (!window.confirm("Delete this? This cannot be undone if nothing depends on it.")) return;
+  var item = byId(state[collection], id);
+  if (!item) return;
+  var blockers = [];
+  if (collection === "sections") {
+    if (state.classArms.some(function(x){return x.sectionId===id;})) blockers.push("classes");
+    if (state.departments.some(function(x){return x.sectionId===id;})) blockers.push("departments");
+    if (state.subjects.some(function(x){return (x.sectionIds||[]).indexOf(id)>-1;})) blockers.push("subjects");
+  } else if (collection === "departments") {
+    if (state.classArms.some(function(x){return x.departmentId===id;})) blockers.push("classes");
+    if (state.students.some(function(x){return x.departmentId===id;})) blockers.push("students");
+    if (state.subjects.some(function(x){return (x.departmentIds||[]).indexOf(id)>-1;})) blockers.push("subjects");
+  } else if (collection === "classArms") {
+    if (state.students.some(function(x){return x.classArmId===id;})) blockers.push("students");
+    if (state.scores.some(function(x){return x.classArmId===id;})) blockers.push("scores");
+    if (state.teacherAssignments.some(function(x){return x.classArmId===id;})) blockers.push("teacher assignments");
+    if (state.formTeacherAssignments.some(function(x){return x.classArmId===id;})) blockers.push("form-teacher assignments");
+  } else if (collection === "customFieldDefs") {
+    if (state.students.some(function(x){return x.customFields && Object.prototype.hasOwnProperty.call(x.customFields,id);})) blockers.push("student records");
+  }
+  if (blockers.length) { toast("Cannot delete "+(item.name||"this record")+" while it is used by "+blockers.join(", ")+". Deactivate it instead.", "error"); return; }
+  if (!window.confirm("Delete "+(item.name||"this record")+"? This cannot be undone.")) return;
   state[collection] = state[collection].filter(function(x){return x.id!==id;});
-  addAudit(state, "Deleted "+collection, id);
+  addAudit(state, "Deleted "+collection, item.name||id);
   scheduleSave(); renderApp();
 }
 function toggleActive(collection, id){
@@ -5365,29 +5974,40 @@ function toggleActive(collection, id){
 
 function subjectRowHtml(su){
   var offNow = (su.notTaken || []).filter(function(x){ return x.termId === state.currentTermId; }).length;
+  var assignments = (state.teacherAssignments||[]).filter(function(a){return a.subjectId===su.id && a.active && a.sessionId===state.currentSessionId && a.termId===state.currentTermId;});
+  var classCount = Array.from(new Set(assignments.map(function(a){return a.classArmId;}))).length;
+  var teacherCount = Array.from(new Set(assignments.map(function(a){return a.teacherId;}))).length;
   var notes = (su.religiousTrack==="CRK" ? ' <span class="chip">CRK students only</span>' : (su.religiousTrack==="ISLAMIC" ? ' <span class="chip">Islamic Studies students only</span>' : ''))+
     (offNow ? ' <span class="chip chip-warn">Off for '+offNow+' class'+(offNow===1?'':'es')+' this term</span>' : '');
   return '<tr><td>'+escapeHtml(su.name)+' <span class="muted small">('+escapeHtml(su.code)+')</span>'+notes+'</td>'+
-    '<td>'+su.sectionIds.map(sectionName).join(", ")+'</td>'+
+    '<td>'+(su.sectionIds||[]).map(sectionName).join(", ")+'</td>'+
     '<td>'+(su.core?'<span class="chip chip-good">Core</span>':'<span class="chip">Elective</span>')+'</td>'+
-    '<td>'+(su.includeInAverage?"Yes":"No")+' / '+(su.includeInRanking?"Yes":"No")+'</td>'+
-    '<td><span class="status-badge status-'+(su.active?'active':'inactive')+'">'+(su.active?'Active':'Inactive')+'</span></td>'+
+    '<td class="subject-flags"><span>Average: '+(su.includeInAverage?"Yes":"No")+'</span><span>Ranking: '+(su.includeInRanking?"Yes":"No")+'</span></td><td>'+classCount+' class(es) · '+teacherCount+' teacher(s)</td>'+
+    '<td><span class="status-badge status-'+(su.active!==false?'active':'inactive')+'">'+(su.active!==false?'Active':'Inactive')+'</span></td>'+
     '<td class="actions-cell"><button class="btn btn-sm btn-ghost" onclick="openSubjectForm(\''+su.id+'\')">Edit</button>'+
-    '<button class="btn btn-sm btn-ghost" onclick="toggleActive(\'subjects\',\''+su.id+'\')">'+(su.active?'Deactivate':'Activate')+'</button>'+
+    '<button class="btn btn-sm btn-ghost" onclick="toggleActive(\'subjects\',\''+su.id+'\')">'+(su.active!==false?'Deactivate':'Activate')+'</button>'+
     '<button class="btn btn-sm btn-ghost" style="color:#8E2A3B" onclick="deleteSubject(\''+su.id+'\')">Delete</button></td></tr>';
 }
 
 function subjectGroupCard(label, sub, addDeptId, subjects){
-  var rows = subjects.sort(function(a,b){return (a.order||0)-(b.order||0);}).map(subjectRowHtml).join("");
+  var rows = subjects.slice().sort(function(a,b){return (a.order||0)-(b.order||0);}).map(subjectRowHtml).join("");
   return '<div class="card">'+
     '<div class="card-header"><div><h3>'+escapeHtml(label)+'</h3><p class="muted small">'+escapeHtml(sub)+'</p></div>'+
       '<button class="btn btn-sm btn-secondary" onclick="openSubjectForm(null,'+(addDeptId?"'"+addDeptId+"'":"null")+')">'+ICONS("plus")+' Add</button></div>'+
-    (rows ? '<div class="table-wrap"><table class="data-table"><thead><tr><th>Subject</th><th>Sections</th><th>Type</th><th>In Avg / Ranking</th><th>Status</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>'
+    (rows ? '<div class="table-wrap"><table class="data-table"><thead><tr><th>Subject</th><th>Sections</th><th>Type</th><th>Average / Ranking</th><th>Coverage</th><th>Status</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>'
       : '<div class="empty-inline">No subjects in this group yet.</div>')+
   '</div>';
 }
 
 function renderSubjectSettings(){
+  var activeSubjects = state.subjects.filter(function(su){return su.active!==false;});
+  var usedIds = new Set((state.teacherAssignments||[]).filter(function(a){return a.active && a.sessionId===state.currentSessionId && a.termId===state.currentTermId;}).map(function(a){return a.subjectId;}));
+  var assignedSubjects = activeSubjects.filter(function(su){return usedIds.has(su.id);}).length;
+  var unassignedSubjects = activeSubjects.length-assignedSubjects;
+  var coveredClasses = new Set((state.teacherAssignments||[]).filter(function(a){return a.active && a.sessionId===state.currentSessionId && a.termId===state.currentTermId;}).map(function(a){return a.classArmId;})).size;
+  var activeClassCount=(state.classArms||[]).filter(function(c){return c.active!==false;}).length;
+  var uncoveredClasses=Math.max(0,activeClassCount-coveredClasses);
+  var usageHtml = '<div class="grid-2"><div class="card"><h3>Subject usage</h3><div class="stats-grid"><div><strong>'+activeSubjects.length+'</strong><span>Active subjects</span></div><div><strong>'+assignedSubjects+'</strong><span>Assigned subjects</span></div><div><strong>'+unassignedSubjects+'</strong><span>Not yet assigned</span></div><div><strong>'+coveredClasses+'/'+activeClassCount+'</strong><span>Classes covered</span></div></div></div><div class="card"><h3>Coverage check</h3><p class="muted small">Current session and term coverage. '+uncoveredClasses+' active class(es) have no subject assignment yet.</p><strong>'+((unassignedSubjects===0 && activeSubjects.length>0 && uncoveredClasses===0)?"All active subjects and classes are covered":"Review unassigned subjects and classes")+'</strong></div></div>';
   var general = state.subjects.filter(function(su){ return !su.departmentIds || !su.departmentIds.length; });
   var groupsHtml = subjectGroupCard(
     "Compulsory / General",
@@ -5404,7 +6024,7 @@ function renderSubjectSettings(){
     );
   });
 
-  return '<div class="banner">Subjects are grouped by department. A student only sees Compulsory/General subjects plus whichever department group matches their own profile - set per student in Students &rarr; Edit Profile &rarr; Department.</div>'
+  return usageHtml+'<div class="banner">Subjects are grouped by department. A student only sees Compulsory/General subjects plus whichever department group matches their own profile - set per student in Students &rarr; Edit Profile &rarr; Department.</div>'
     + groupsHtml;
 }
 
@@ -5444,7 +6064,7 @@ function openSubjectForm(subjectId, presetDeptId){
     '<div class="form-grid">'+
       '<div><label class="field-label">Subject Name *</label><input class="field-input" id="sub-name" value="'+escapeHtml(su?su.name:'')+'"/></div>'+
       '<div><label class="field-label">Subject Code</label><input class="field-input" id="sub-code" value="'+escapeHtml(su?su.code:'')+'"/></div>'+
-      '<div><label class="field-label">Pass Mark</label><input class="field-input" type="number" id="sub-pass" value="'+(su?su.passMark:40)+'"/></div>'+
+      '<div><label class="field-label">Pass Mark</label><input class="field-input" type="number" min="0" max="100" step="0.5" id="sub-pass" value="'+(su && su.passMark!=null ? su.passMark : 40)+'"/></div>'+
       '<div><label class="field-label">Type</label><select class="field-input" id="sub-core">'+
         '<option value="true"'+((su?su.core:!presetDeptId)?' selected':'')+'>Core (compulsory)</option>'+
         '<option value="false"'+((su?!su.core:!!presetDeptId)?' selected':'')+'>Elective</option>'+
@@ -5473,9 +6093,18 @@ function saveSubjectForm(subjectId){
   var sectionIds = qsa(".subj-section-check:checked").map(function(c){return c.value;});
   if (!sectionIds.length){ toast("Select at least one applicable section.", "error"); return; }
   var departmentIds = qsa(".subj-dept-check:checked").map(function(c){return c.value;});
+  var passRaw = el("sub-pass").value.trim();
+  var passMark = Number(passRaw);
+  if (passRaw==="" || !Number.isFinite(passMark) || passMark<0 || passMark>100){ toast("Pass mark must be a number from 0 to 100.","error"); return; }
+  var code = (el("sub-code").value.trim() || name.slice(0,3).toUpperCase()).toUpperCase();
+  if (state.subjects.some(function(x){return x.id!==subjectId && String(x.code||"").trim().toUpperCase()===code;})){ toast("That subject code is already in use. Choose a unique code.","error"); return; }
+  var invalidDept = departmentIds.some(function(id){var d=byId(state.departments,id);return !d || sectionIds.indexOf(d.sectionId)<0;});
+  if (invalidDept){ toast("Each selected department must belong to one of the subject's applicable sections.","error"); return; }
+  var incompatibleAssignment = (state.teacherAssignments||[]).some(function(a){if(a.subjectId!==subjectId || !a.active) return false; var c=byId(state.classArms,a.classArmId); return !c || sectionIds.indexOf(c.sectionId)<0;});
+  if (incompatibleAssignment){ toast("The section/department change conflicts with existing teacher assignments. Reassign those classes first.","error"); return; }
   var data = {
-    name:name, code: el("sub-code").value.trim() || name.slice(0,3).toUpperCase(),
-    passMark: Number(el("sub-pass").value)||0,
+    name:name, code:code,
+    passMark: passMark,
     core: el("sub-core").value==="true",
     sectionIds: sectionIds, departmentIds: departmentIds,
     religiousTrack: el("sub-reli").value,
@@ -5513,9 +6142,14 @@ function deleteSubject(subjectId){
   var su = byId(state.subjects, subjectId);
   if (!su) return;
   var hasScores = state.scores.some(function(s){return s.subjectId===subjectId;});
-  var msg = "Delete \""+su.name+"\"? This cannot be undone."+
-    (hasScores ? " Note: some scores have already been recorded for this subject - they will remain in the system but will no longer be linked to a visible subject." : "");
-  if (!window.confirm(msg)) return;
+  var hasAssignments = (state.teacherAssignments||[]).some(function(a){return a.subjectId===subjectId;});
+  var hasProgress = Object.keys(state.subjectProgress||{}).some(function(k){return k.split("::")[1]===subjectId;});
+  var hasStatus = Object.keys(state.classSubjectStatus||{}).some(function(k){return k.split("::")[1]===subjectId;});
+  if (hasScores || hasAssignments || hasProgress || hasStatus){
+    toast("This subject has historical scores, assignments or result records. Deactivate it instead; historical reports will remain linked.","error");
+    return;
+  }
+  if (!window.confirm("Delete "+su.name+"? This subject has no linked academic history.")) return;
   state.subjects = state.subjects.filter(function(s){return s.id!==subjectId;});
   addAudit(state, "Subject deleted", su.name);
   toast("Subject deleted.");
@@ -5539,7 +6173,8 @@ function renderAssessmentSettings(){
         '<input class="field-input" type="number" placeholder="Max score" style="max-width:110px" id="new-comp-max-'+sc.id+'"/>'+
         '<input class="field-input" type="number" placeholder="Weight %" style="max-width:110px" id="new-comp-weight-'+sc.id+'"/>'+
         '<button class="btn btn-primary btn-sm" onclick="addComponent(\''+sc.id+'\')">Add Component</button></div>'+
-      '<div class="card-footer"><button class="btn btn-sm btn-ghost" onclick="renameEntity(\'assessmentSchemes\',\''+sc.id+'\')">Rename Scheme</button></div>'+
+      '<div class="card-footer"><button class="btn btn-sm btn-ghost" onclick="renameEntity(\'assessmentSchemes\',\''+sc.id+'\')">Rename Scheme</button>'+
+      '<button class="btn btn-sm btn-ghost" style="color:#8E2A3B" onclick="deleteAssessmentScheme(\''+sc.id+'\')">Delete Scheme</button></div>'+
     '</div>';
   }).join("");
 
@@ -5582,6 +6217,21 @@ function removeComponent(schemeId, compId){
   sc.components = sc.components.filter(function(c){return c.id!==compId;});
   scheduleSave(); renderApp();
 }
+function deleteAssessmentScheme(schemeId){
+  var scheme = byId(state.assessmentSchemes, schemeId); if (!scheme) return;
+  var sectionIds = scheme.sectionIds || [];
+  var hasScores = (state.scores||[]).some(function(score){
+    var student = byId(state.students, score.studentId);
+    var cls = student && byId(state.classArms, student.classArmId);
+    return cls && sectionIds.indexOf(cls.sectionId)>-1 && Object.keys(score.components||{}).length>0;
+  });
+  if (hasScores){ toast("This assessment scheme is used by recorded scores. Keep it to preserve historical calculations.", "error"); return; }
+  if (!window.confirm("Delete the "+scheme.name+" assessment scheme? This cannot be undone.")) return;
+  state.assessmentSchemes = state.assessmentSchemes.filter(function(x){return x.id!==schemeId;});
+  addAudit(state, "Assessment scheme deleted", scheme.name);
+  scheduleSave(); renderApp();
+}
+
 function addAssessmentScheme(){
   var name = el("new-scheme-name").value.trim();
   var sectionIds = qsa(".new-scheme-section:checked").map(function(c){return c.value;});
@@ -5828,6 +6478,39 @@ function addDomain(key, inputId){
   scheduleSave(); renderApp();
 }
 
+/* Add the shipped luxury templates to existing schools without replacing
+   or changing any of their saved templates. New schools already receive them
+   from seedState(); style-key checks make this safe to run on every login. */
+function ensureBuiltInLuxuryTemplates(target){
+  if (!target || !Array.isArray(target.reportTemplates) || !Array.isArray(target.sections)) return false;
+  var specs = [
+    ["luxury-onyx-gold","SS Premium Onyx & Gold","Senior Secondary",true],
+    ["luxury-imperial-emerald","SS Imperial Emerald","Senior Secondary",true],
+    ["luxury-sapphire-regal","SS Sapphire Regal","Senior Secondary",true],
+    ["luxury-burgundy-royal","JSS Burgundy Royal","Junior Secondary",true],
+    ["luxury-platinum-silver","JSS Platinum Silver","Junior Secondary",true],
+    ["luxury-midnight-champagne","JSS Midnight Champagne","Junior Secondary",true],
+    ["luxury-ivory-gold","Primary Ivory & Gold","Primary",true],
+    ["luxury-rosewood","Primary Rosewood Prestige","Primary",true],
+    ["luxury-arabesque-emerald","Nursery Arabesque Emerald","Nursery",false],
+    ["luxury-obsidian-copper","Nursery Obsidian Copper","Nursery",false]
+  ];
+  var changed = false;
+  specs.forEach(function(spec){
+    if (target.reportTemplates.some(function(t){return t.style===spec[0];})) return;
+    var section = target.sections.filter(function(s){return String(s.name||"").toLowerCase()===spec[2].toLowerCase();})[0];
+    if (!section) return;
+    target.reportTemplates.push({
+      id:uid("rt"),name:spec[1],sectionIds:[section.id],style:spec[0],
+      showPhoto:true,showAttendance:spec[3],showAffective:true,showFees:true,
+      showSummary:true,showResults:true,showGradingKey:true,showDomains:true,
+      showComments:true,showPosition:true,showSignatures:true,isDefault:false,active:true
+    });
+    changed = true;
+  });
+  return changed;
+}
+
 var RC_THEMES = [
   ["classic-navy","Classic Navy (double border, gold accent)"],
   ["modern-teal","Modern Teal (clean, solid border)"],
@@ -5838,7 +6521,17 @@ var RC_THEMES = [
   ["sunburst-orange","Sunburst Orange (playful, child-friendly)"],
   ["forest-green","Forest Green (warm, natural)"],
   ["minimal-mono","Minimal Monochrome (clean, modern)"],
-  ["double-frame-formal","Double Frame Formal (ornate border)"]
+  ["double-frame-formal","Double Frame Formal (ornate border)"],
+  ["luxury-onyx-gold","Luxury Onyx & Gold (luxury report design)"],
+  ["luxury-imperial-emerald","Imperial Emerald (luxury report design)"],
+  ["luxury-sapphire-regal","Sapphire Regal (luxury report design)"],
+  ["luxury-burgundy-royal","Burgundy Royal (luxury report design)"],
+  ["luxury-platinum-silver","Platinum Silver (luxury report design)"],
+  ["luxury-midnight-champagne","Midnight Champagne (luxury report design)"],
+  ["luxury-ivory-gold","Ivory & Gold (luxury report design)"],
+  ["luxury-rosewood","Rosewood Prestige (luxury report design)"],
+  ["luxury-arabesque-emerald","Arabesque Emerald (luxury report design)"],
+  ["luxury-obsidian-copper","Obsidian Copper (luxury report design)"]
 ];
 
 function renderTemplatesSettings(){
@@ -5862,6 +6555,7 @@ function renderTemplatesSettings(){
         checkToggle(t.id,'showGradingKey','Show grading key',t.showGradingKey!==false)+
         checkToggle(t.id,'showDomains','Show skills and behaviour grids',t.showDomains!==false)+
         checkToggle(t.id,'showComments','Show teacher/principal comments',t.showComments!==false)+
+        checkToggle(t.id,'showPosition','Show student position',t.showPosition!==false)+
         checkToggle(t.id,'showSignatures','Show signature blocks',t.showSignatures!==false)+
       '</div>'+
       '<div class="form-grid" style="margin-top:12px">'+
@@ -5909,7 +6603,7 @@ function resetTemplateDefaults(templateId){
   var t = byId(state.reportTemplates, templateId); if (!t) return;
   if (!window.confirm("Restore the default sections and remove the header and footer remarks for \""+t.name+"\"? The visual theme is not changed.")) return;
   ["showPhoto","showAttendance","showAffective","showFees"].forEach(function(k){ t[k] = true; });
-  ["showSummary","showResults","showGradingKey","showDomains","showComments","showSignatures","headerNote","footerNote"].forEach(function(k){ delete t[k]; });
+  ["showSummary","showResults","showGradingKey","showDomains","showComments","showPosition","showSignatures","headerNote","footerNote"].forEach(function(k){ delete t[k]; });
   addAudit(state, "Report template restored to defaults", t.name);
   toast("Template restored to its defaults.");
   scheduleSave(); renderApp();
@@ -5932,7 +6626,7 @@ function addReportTemplate(){
   var sectionIds = qsa(".new-template-section:checked").map(function(c){return c.value;});
   if (!name || !sectionIds.length){ toast("Enter a name and select at least one section.", "error"); return; }
   state.reportTemplates.push({ id: uid("rt"), name:name, sectionIds:sectionIds, style:style,
-    showPhoto:true, showAttendance:true, showAffective:true, showFees:true, showSummary:true, showResults:true, showGradingKey:true, showDomains:true, showComments:true, isDefault:false, active:true });
+    showPhoto:true, showAttendance:true, showAffective:true, showFees:true, showSummary:true, showResults:true, showGradingKey:true, showDomains:true, showComments:true, showPosition:true, isDefault:false, active:true });
   addAudit(state, "Report template created", name);
   toast("Template created.");
   scheduleSave(); renderApp();
@@ -6025,12 +6719,15 @@ function renderSessionsSettings(){
     var termCount = state.terms.filter(function(t){return t.sessionId===s.id;}).length;
     return '<tr><td>'+escapeHtml(s.name)+'</td><td>'+termCount+' term(s)</td>'+
       '<td><span class="status-badge status-'+(s.active?'active':'inactive')+'">'+(s.active?'Active':'Inactive')+'</span></td>'+
-      '<td class="actions-cell"><button class="btn btn-sm btn-ghost" onclick="renameEntity(\'sessions\',\''+s.id+'\')">Rename</button></td></tr>';
+      '<td class="actions-cell"><button class="btn btn-sm btn-ghost" onclick="renameEntity(\'sessions\',\''+s.id+'\')">Rename</button>'+
+      '<button class="btn btn-sm btn-ghost" onclick="toggleAcademicSession(\''+s.id+'\')">'+(s.active?'Deactivate':'Activate')+'</button>'+
+      '<button class="btn btn-sm btn-ghost" style="color:#8E2A3B" onclick="deleteAcademicSession(\''+s.id+'\')">Delete</button></td></tr>';
   }).join("");
   var termRows = state.terms.filter(function(t){return t.sessionId===state.currentSessionId;}).sort(function(a,b){return a.order-b.order;}).map(function(t){
     return '<tr><td>'+escapeHtml(t.name)+'</td><td>'+t.order+'</td>'+
       '<td><input type="date" class="field-input field-input-sm" value="'+(t.nextTermStartDate||'')+'" onchange="updateTermStartDate(\''+t.id+'\',this.value)"/></td>'+
-      '<td class="actions-cell"><button class="btn btn-sm btn-ghost" onclick="renameEntity(\'terms\',\''+t.id+'\')">Rename</button></td></tr>';
+      '<td class="actions-cell"><button class="btn btn-sm btn-ghost" onclick="renameEntity(\'terms\',\''+t.id+'\')">Rename</button>'+
+      '<button class="btn btn-sm btn-ghost" style="color:#8E2A3B" onclick="deleteAcademicTerm(\''+t.id+'\')">Delete</button></td></tr>';
   }).join("");
   return '<div class="grid-2">'+
     '<div class="card"><div class="card-header"><h3>Academic Sessions</h3></div>'+
@@ -6044,6 +6741,45 @@ function renderSessionsSettings(){
     '</div>'+
   '</div>' + renderTermArchivesPanel();
 }
+
+function toggleAcademicSession(sessionId){
+  var session = byId(state.sessions, sessionId); if (!session) return;
+  if (sessionId === state.currentSessionId && session.active){
+    toast("Switch to another academic session before deactivating the current session.", "error"); return;
+  }
+  session.active = !session.active;
+  addAudit(state, session.active ? "Academic session activated" : "Academic session deactivated", session.name);
+  toast(session.active ? "Session activated." : "Session deactivated.");
+  scheduleSave(); renderApp();
+}
+function deleteAcademicSession(sessionId){
+  var session = byId(state.sessions, sessionId); if (!session) return;
+  if (sessionId === state.currentSessionId){ toast("Switch to another academic session before deleting this one.", "error"); return; }
+  if (state.terms.some(function(t){return t.sessionId===sessionId;})){ toast("This session still contains terms. Preserve its academic history or remove its terms first.", "error"); return; }
+  var archived = (typeof _termArchiveRows!=="undefined" && _termArchiveRows.some(function(x){return x.session_id===sessionId || x.sessionId===sessionId;}));
+  if (archived){ toast("This session has archived history and cannot be deleted. Deactivate it instead.", "error"); return; }
+  if (!window.confirm("Delete academic session "+session.name+"? This cannot be undone.")) return;
+  state.sessions = state.sessions.filter(function(x){return x.id!==sessionId;});
+  addAudit(state, "Academic session deleted", session.name);
+  scheduleSave(); renderApp();
+}
+function deleteAcademicTerm(termId){
+  var term = byId(state.terms, termId); if (!term) return;
+  if (termId === state.currentTermId){ toast("The currently selected term cannot be deleted.", "error"); return; }
+  var hasRows = ["scores","teacherAssignments"].some(function(key){
+    return (state[key]||[]).some(function(x){return x.termId===termId;});
+  });
+  var hasMaps = ["subjectProgress","classSubjectStatus","classApproval","studentComments","domainScores","attendance"].some(function(key){
+    return Object.keys(state[key]||{}).some(function(k){return k.indexOf(termId)>-1;});
+  });
+  var archived = (typeof _termArchiveRows!=="undefined" && _termArchiveRows.some(function(x){return x.term_id===termId || x.termId===termId;}));
+  if (hasRows || hasMaps || archived){ toast("This term has academic or archived history. Keep it for records; do not delete it.", "error"); return; }
+  if (!window.confirm("Delete "+term.name+"? This cannot be undone.")) return;
+  state.terms = state.terms.filter(function(x){return x.id!==termId;});
+  addAudit(state, "Academic term deleted", term.name);
+  scheduleSave(); renderApp();
+}
+
 function addSession(){
   var name = el("new-session-name").value.trim();
   if (!name){ toast("Enter a session name.", "error"); return; }
@@ -6241,16 +6977,64 @@ function triggerInstall(){
   });
 }
 
-window.addEventListener("DOMContentLoaded", function(){
+/* app.js is loaded dynamically by index.html so it may finish AFTER the
+   browser's DOMContentLoaded event on slower mobile connections. Listening
+   only for that event can leave the entire page blank forever. Start now
+   when parsing has already completed; otherwise wait for the event. */
+function bootEscapeHtml(value){
+  if(typeof escapeHtml==="function") return escapeHtml(value);
+  return String(value===undefined||value===null?"":value).replace(/[&<>"']/g,function(ch){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch];
+  });
+}
+
+function showBootConnectionError(){
+  var root=el("app-root");
+  if(!root)return;
+  root.innerHTML='<section class="boot-loading boot-error-screen" role="alert" aria-live="assertive">'+
+    '<div class="boot-brand"><img src="icons/icon-192.png" alt="School crest" decoding="async"/><strong>Connection problem</strong><span>Ladybird School Management</span></div>'+
+    '<div class="boot-error-card"><div class="boot-error-icon" aria-hidden="true">!</div>'+
+    '<h2>We could not connect to the school server</h2>'+
+    '<p>Check your internet connection and try again. Your school records have not been deleted or changed.</p>'+
+    '<p class="boot-network-status">'+(navigator.onLine===false?'Your device appears to be offline.':'The server may be temporarily unavailable.')+'</p>'+
+    '<button type="button" class="btn btn-primary boot-retry-btn" onclick="window.location.reload()">Try again</button>'+
+    '</div></section>';
+}
+
+function bootLadybirdApp(){
   var root = el("app-root");
-  if (root) root.innerHTML = '<div class="boot-loading"><div class="boot-spinner"></div><p>Connecting to the live school database…</p></div>';
-  loadState(function(){ restoreLocalSession(); renderApp(); });
+  if (root){
+    var splashTitle=String(document.title||"").toLowerCase().indexOf("ladybird")>-1?"Ladybird School":String(document.title||"School Portal").split(" - ")[0];
+    var splashSubtitle=splashTitle.toLowerCase().indexOf("ladybird")>-1?"Audu Bako Memorial College":"Secure academic workspace";
+    root.innerHTML = '<div class="boot-loading"><div class="boot-brand"><img src="icons/icon-192.png" alt="School crest" decoding="async"/><strong>'+bootEscapeHtml(splashTitle)+'</strong><span>'+bootEscapeHtml(splashSubtitle)+'</span></div><div class="boot-spinner"></div><p>Connecting to the live school database…</p></div>';
+  }
+  loadState(function(){
+    /* Apply the configured school identity once school settings have loaded. */
+    if (root && typeof root.querySelector === "function" && state && state.school){
+      var splashBrand=root.querySelector(".boot-brand");
+      var splashLogo=splashBrand && splashBrand.querySelector("img");
+      var splashName=splashBrand && splashBrand.querySelector("strong");
+      var splashSub=splashBrand && splashBrand.querySelector("span");
+      if (splashLogo && state.school.logo) splashLogo.src=state.school.logo;
+      if (splashLogo) splashLogo.alt="School crest";
+      if (splashName && state.school.name) splashName.textContent=state.school.name;
+      if (splashSub) splashSub.textContent=schoolBrandSubtitle();
+    }
+    restoreLocalSession();
+    renderApp();
+  });
   if ("serviceWorker" in navigator){
     navigator.serviceWorker.register("service-worker.js").catch(function(){ /* offline install optional */ });
   }
   window.addEventListener("online", function(){ toast("Back online — syncing with the live database."); });
   window.addEventListener("offline", function(){ toast("You're offline — changes will sync once you're back online.", "warn"); });
-});
+}
+
+if (document.readyState === "loading"){
+  document.addEventListener("DOMContentLoaded", bootLadybirdApp, { once:true });
+} else {
+  bootLadybirdApp();
+}
 /* ==========================================================================
    30 - SCHOOL FEES (UPGRADE, slice 3)
    Fee setup, invoices, MANUAL payments (cash / bank transfer / POS), discounts &
@@ -6265,9 +7049,11 @@ var FEES_ROLES = {
   invoice: ["SUPER_ADMIN","ADMIN","ACCOUNTANT"],
   money:   ["SUPER_ADMIN","ACCOUNTANT"],
   approve: ["SUPER_ADMIN","ADMIN"],
-  voidInv: ["SUPER_ADMIN"],
+  voidInv: ["SUPER_ADMIN","ADMIN"],
+  editInv: ["SUPER_ADMIN","ADMIN"],
   read:    ["SUPER_ADMIN","ADMIN","ACCOUNTANT"],
-  report:  ["SUPER_ADMIN","ADMIN","ACCOUNTANT","PROPRIETOR"]
+  report:  ["SUPER_ADMIN","ADMIN","ACCOUNTANT","PROPRIETOR"],
+  bulkVoid: ["SUPER_ADMIN","ADMIN","ACCOUNTANT"]
 };
 function feesCan(kind){ return !!state.currentUser && FEES_ROLES[kind].indexOf(state.currentUser.role) > -1; }
 
@@ -6349,9 +7135,13 @@ function feesSyncCtx(){
 function feesEnsure(key, loader){
   if (FEES[key] !== null || FEES.loading[key]) return;
   FEES.loading[key] = true;
-  loader().then(function(res){
-    FEES.loading[key] = false;
+  Promise.resolve().then(loader).then(function(res){
     FEES[key] = res && res.ok ? res : { error: (res && res.error) || "Could not load.", code: res && res.code };
+  }).catch(function(err){
+    console.warn("Fees data request failed:", key, err);
+    FEES[key] = { error:"We could not load this fees information. Check your connection and try again." };
+  }).finally(function(){
+    FEES.loading[key] = false;
     feesRefresh();
   });
 }
@@ -6360,8 +7150,29 @@ function feesLoadDebtors(){ feesEnsure("debtors", function(){ return feesGet("re
 function feesLoadPending(){ if (feesCan("approve") || feesCan("money")) feesEnsure("pending", function(){ return feesGet("pending-adjustments"); }); }
 function feesLoadCats(){ feesEnsure("cats", function(){ return feesGet("categories"); }); }
 function feesLoadStructs(){ feesEnsure("structs", function(){ return feesGet("structures", { sessionId: state.currentSessionId }); }); }
+function feesInvoiceQuery(offset){
+  return feesGet("invoices", { sessionId: state.currentSessionId, termId: state.currentTermId,
+    classArmId: FEES.filter.classArmId, status: FEES.filter.status, search: FEES.filter.search,
+    limit: 300, offset: offset || 0 });
+}
 function feesLoadInvoices(){
-  feesEnsure("invoices", function(){ return feesGet("invoices", { sessionId: state.currentSessionId, termId: state.currentTermId, classArmId: FEES.filter.classArmId, status: FEES.filter.status, search: FEES.filter.search, limit: 300 }); });
+  feesEnsure("invoices", function(){ return feesInvoiceQuery(0); });
+}
+function feesLoadMoreInvoices(){
+  var current = FEES.invoices;
+  if (!current || current.error || !current.hasMore || FEES.loading.more) return;
+  FEES.loading.more = true;
+  var requestedFilter = [state.currentSessionId, state.currentTermId, FEES.filter.classArmId, FEES.filter.status, FEES.filter.search].join("|");
+  feesInvoiceQuery(current.offset + current.invoices.length).then(function(res){
+    var liveFilter = [state.currentSessionId, state.currentTermId, FEES.filter.classArmId, FEES.filter.status, FEES.filter.search].join("|");
+    if (FEES.invoices !== current || liveFilter !== requestedFilter) return;
+    if (!res || !res.ok) { toast((res && res.error) || "Could not load more invoices.", "error"); return; }
+    var seen = {};
+    (current.invoices || []).forEach(function(x){ seen[x.id] = true; });
+    var next = (res.invoices || []).filter(function(x){ if (seen[x.id]) return false; seen[x.id] = true; return true; });
+    FEES.invoices = Object.assign({}, res, { invoices:(current.invoices || []).concat(next) });
+  }).catch(function(){ toast("Could not load more invoices. Check your connection and try again.", "error"); })
+    .finally(function(){ FEES.loading.more = false; feesRefresh(); });
 }
 function feesReload(keys){ keys.forEach(function(k){ FEES[k] = null; FEES.loading[k] = false; }); }
 function feesErrorBox(res){
@@ -6415,7 +7226,7 @@ function feesSwitchTab(tab){ FEES.tab = tab; renderApp(); }
 function renderFeesOverview(){
   feesLoadSummary(); feesLoadDebtors(); feesLoadPending();
   var s = FEES.summary, html = "";
-  if (!s) return '<div class="empty-state"><p>Loading&hellip;</p></div>';
+  if (!s) return '<div class="card fees-loading-card" role="status" aria-busy="true"><div class="card-header"><h3>Loading fees overview</h3></div><div class="lb-skeleton-list"><span class="lb-skeleton lb-skeleton-line"></span><span class="lb-skeleton lb-skeleton-line"></span><span class="lb-skeleton lb-skeleton-line"></span></div><span class="sr-only">Loading fees overview</span></div>';
   if (s.error) return feesErrorBox(s);
   html += '<div class="stat-grid">'+
     statCard("Total billed", feesFmt(s.billedKobo), "info") +
@@ -6448,7 +7259,8 @@ function renderFeesInvoices(){
     '<div><label class="field-label">Class</label><select class="field-input field-input-sm" onchange="feesSetFilter(\'classArmId\',this.value)">'+feesClassOptions(f.classArmId,"All classes")+'</select></div>'+
     '<div><label class="field-label">Status</label><select class="field-input field-input-sm" onchange="feesSetFilter(\'status\',this.value)">'+feesOptions([["UNPAID","Unpaid"],["PART_PAID","Part paid"],["PAID","Paid"],["VOID","Void"]], f.status, "All statuses")+'</select></div>'+
     '<div class="grow"><label class="field-label">Search</label><input class="field-input field-input-sm" type="search" id="fees-search" placeholder="Name, admission no. or invoice no." value="'+escapeHtml(f.search)+'" onkeydown="if(event.key===\'Enter\')feesSetFilter(\'search\',this.value)" onchange="feesSetFilter(\'search\',this.value)"/></div>'+
-    (feesCan("invoice") ? '<div><button class="btn btn-primary" onclick="feesOpenGenerate()">'+ICONS("plus")+' Generate invoices</button></div>' : '')+'</div>';
+    (feesCan("invoice") ? '<div><button class="btn btn-primary" onclick="feesOpenGenerate()">'+ICONS("plus")+' Generate invoices</button></div>' : '')+
+    (feesCan("bulkVoid") ? '<div><button class="btn btn-ghost" style="color:#8E2A3B" onclick="feesOpenBulkVoid()">Delete invoices</button></div>' : '')+'</div>';
   if (!inv) return bar + '<div class="empty-state"><p>Loading&hellip;</p></div>';
   if (inv.error) return bar + feesErrorBox(inv);
   if (!inv.invoices.length) return bar + '<div class="empty-state"><h3>No invoices to show</h3><p>'+(f.classArmId||f.status||f.search ? 'Nothing matches these filters.' : 'Set up the fees in the <b>Fee Setup</b> tab, then press <b>Generate invoices</b>.')+'</p></div>';
@@ -6456,10 +7268,35 @@ function renderFeesInvoices(){
     return [ '<strong>'+escapeHtml(i.studentName)+'</strong><div class="muted">'+escapeHtml(i.admissionNo)+' &middot; '+escapeHtml(i.invoiceNo)+'</div>', escapeHtml(i.classLabel), feesFmt(i.totalKobo), feesFmt(i.paidKobo),
       '<strong>'+feesFmt(i.balanceKobo)+'</strong>', feesStatusBadge(i.status), '<button class="btn btn-sm btn-secondary" onclick="feesOpenInvoice(\''+escapeHtml(i.id)+'\')">Open</button>' ];
   });
-  return bar + '<p class="muted" style="margin:6px 2px 10px">'+(inv.total>inv.invoices.length ? 'Showing the first '+inv.invoices.length+' of '+inv.total+' - narrow the filters to see others.' : inv.total+' invoice'+(inv.total===1?'':'s'))+'</p>' +
-    feesTable(["Student","Class","Billed","Paid","Balance","Status",""], rows, { num:[2,3,4] });
+  return bar + '<p class="muted" style="margin:6px 2px 10px">Showing '+inv.invoices.length+' of '+inv.total+' invoice'+(inv.total===1?'':'s')+'.</p>' +
+    feesTable(["Student","Class","Billed","Paid","Balance","Status",""], rows, { num:[2,3,4] }) +
+    (inv.hasMore ? '<div class="card-actions" style="display:flex;justify-content:center;padding:14px"><button class="btn btn-secondary" '+(FEES.loading.more?'disabled':'')+' onclick="feesLoadMoreInvoices()">'+(FEES.loading.more?'Loading…':'Load more invoices')+'</button></div>' : '');
 }
 function feesSetFilter(key, value){ FEES.filter[key] = value; feesReload(["invoices"]); renderApp(); }
+
+/* Bulk invoice deletion is an audited void, never a physical delete. The
+   selected class filter scopes the operation; an empty class means all
+   invoices in the currently selected session and term. */
+function feesOpenBulkVoid(){
+  assertPermission(feesCan("bulkVoid"),"Only Admin, Accountant or Super Admin can bulk-delete invoices.");
+  var classId=FEES.filter.classArmId||"";
+  var className=classId?(state.classArms.filter(function(c){return c.id===classId;})[0]||{}).name:"All classes";
+  openModal('<div class="modal-header"><h3>Bulk delete invoices</h3><button class="icon-btn" onclick="closeModal()">'+ICONS("x")+'</button></div>'+
+    '<div class="modal-body"><p>This will void eligible invoices for <b>'+escapeHtml(className)+'</b> in <b>'+feesContextLine()+'</b>. Paid or part-paid invoices will be skipped. Original invoice and audit records will be retained.</p>'+
+    '<label class="field-label">Reason for this bulk action *</label><textarea class="field-input" id="fbv-reason" rows="3" placeholder="Explain why these invoices are being voided"></textarea><p class="muted" id="fbv-msg" style="color:#8E2A3B"></p></div>'+
+    '<div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal()">Cancel</button><button class="btn btn-primary" id="fbv-go" style="background:#8E2A3B" onclick="feesDoBulkVoid()">Void eligible invoices</button></div>');
+}
+function feesDoBulkVoid(){
+  assertPermission(feesCan("bulkVoid"),"You cannot bulk-delete invoices.");
+  var reason=el("fbv-reason").value.trim();
+  if(reason.length<5){el("fbv-msg").textContent="Please give a reason (at least 5 characters).";return;}
+  var go=el("fbv-go");go.disabled=true;
+  feesPost({action:"invoices-bulk-void",sessionId:state.currentSessionId,termId:state.currentTermId,classArmId:FEES.filter.classArmId||"",reason:reason}).then(function(res){
+    if(!res.ok){go.disabled=false;el("fbv-msg").textContent=res.error||"Could not complete the bulk action.";return;}
+    closeModal();feesReload(["invoices","summary","debtors","pending"]);renderApp();
+    toast(res.voided+" invoice(s) voided; "+res.skippedPaid+" paid/part-paid and "+res.skippedVoid+" already void were skipped.","success");
+  }).catch(function(){go.disabled=false;el("fbv-msg").textContent="Connection problem. Please try again.";});
+}
 
 /* generate invoices */
 function feesOpenGenerate(){
@@ -6510,9 +7347,10 @@ function feesShowInvoice(){
   }), { num:[3] }) : '<p class="muted">No payments yet.</p>';
   var actions = "";
   if (i.status !== "VOID"){
+    if (feesCan("editInv") && i.paidKobo === 0) actions += '<button class="btn btn-secondary" onclick="feesOpenEditInvoice()">Edit due date</button> ';
     if (canMoney && i.balanceKobo > 0) actions += '<button class="btn btn-primary" onclick="feesOpenPayment()">Record payment</button> ';
     if (canMoney && i.balanceKobo > 0) actions += '<button class="btn btn-secondary" onclick="feesOpenAdjust()">Discount / waiver</button> ';
-    if (feesCan("voidInv")) actions += '<button class="btn btn-ghost" style="color:#8E2A3B" onclick="feesOpenVoid()">Void invoice</button>';
+    if (feesCan("voidInv")) actions += '<button class="btn btn-ghost" style="color:#8E2A3B" onclick="feesOpenVoid()">Delete invoice</button>';
   } else actions = '<span class="muted">Voided: '+escapeHtml(i.voidReason||"")+'</span>';
   openModal('<div class="modal-header"><h3>'+escapeHtml(i.studentName)+' &middot; '+escapeHtml(i.invoiceNo)+'</h3><button class="icon-btn" onclick="closeModal()">'+ICONS("x")+'</button></div>'+
     '<div class="modal-body"><p class="muted">'+escapeHtml(i.admissionNo)+' &middot; '+escapeHtml(i.classLabel)+' &middot; '+escapeHtml(i.sessionName)+' &middot; '+escapeHtml(i.termName)+(i.dueDate?' &middot; due '+feesDateNice(i.dueDate):'')+'</p>'+
@@ -6603,19 +7441,35 @@ function feesDecide(adjustmentId, approve, fromInvoice){
     if (fromInvoice) feesReopen(); else renderApp();
   });
 }
+function feesOpenEditInvoice(){
+  assertPermission(feesCan("editInv"),"Only an Administrator can edit an invoice.");
+  var i=FEES.detail.invoice;
+  if(i.paidKobo>0){toast("Invoices with payments cannot be edited.","warn");return;}
+  openModal('<div class="modal-header"><h3>Edit invoice</h3><button class="icon-btn" onclick="feesShowInvoice()">'+ICONS("x")+'</button></div>'+
+    '<div class="modal-body"><p class="muted">You can update the due date. Issued fee lines and amounts are immutable for financial audit. To correct amounts, update Fee Setup, then delete/void and regenerate the invoice.</p>'+
+    '<label class="field-label">Due date</label><input class="field-input" type="date" id="fe-due" value="'+escapeHtml(i.dueDate||"")+'"/><p class="muted" id="fe-msg"></p></div>'+
+    '<div class="modal-footer"><button class="btn btn-ghost" onclick="feesShowInvoice()">Cancel</button><button class="btn btn-primary" id="fe-save" onclick="feesSaveInvoiceEdit()">Save changes</button></div>');
+}
+function feesSaveInvoiceEdit(){
+  var dueDate=el("fe-due").value||null,button=el("fe-save");button.disabled=true;
+  feesPost({action:"invoice-edit",invoiceId:FEES.detail.invoice.id,dueDate:dueDate}).then(function(res){
+    if(res.ok){toast("Invoice updated.","success");feesReopen();}
+    else{button.disabled=false;el("fe-msg").textContent=res.error||"Could not update invoice.";}
+  });
+}
 function feesOpenVoid(){
   var i = FEES.detail.invoice;
-  openModal('<div class="modal-header"><h3>Void invoice</h3><button class="icon-btn" onclick="feesShowInvoice()">'+ICONS("x")+'</button></div>'+
-    '<div class="modal-body"><p>Void <b>'+escapeHtml(i.invoiceNo)+'</b> for '+escapeHtml(i.studentName)+'? It stays on record but no longer counts. Only possible when it has no live payments. You can then generate a corrected invoice.</p>'+
+  openModal('<div class="modal-header"><h3>Delete invoice</h3><button class="icon-btn" onclick="feesShowInvoice()">'+ICONS("x")+'</button></div>'+
+    '<div class="modal-body"><p>Delete <b>'+escapeHtml(i.invoiceNo)+'</b> for '+escapeHtml(i.studentName)+' from active use? The system will void it and preserve the original financial record for audit. Only possible when it has no live payments. To correct amounts, update Fee Setup and generate a replacement invoice.</p>'+
     '<label class="field-label">Reason *</label><textarea class="field-input" id="fv-reason"></textarea><p class="muted" id="fv-msg" style="color:#8E2A3B"></p></div>'+
-    '<div class="modal-footer"><button class="btn btn-ghost" onclick="feesShowInvoice()">Back</button><button class="btn btn-primary" id="fv-go" onclick="feesDoVoid()">Void invoice</button></div>');
+    '<div class="modal-footer"><button class="btn btn-ghost" onclick="feesShowInvoice()">Back</button><button class="btn btn-primary" id="fv-go" onclick="feesDoVoid()">Delete invoice</button></div>');
 }
 function feesDoVoid(){
   var reason = el("fv-reason").value.trim();
   if (reason.length < 5){ el("fv-msg").textContent = "Please give a reason (at least 5 characters)."; return; }
   el("fv-go").disabled = true;
   feesPost({ action:"invoice-void", invoiceId: FEES.detail.invoice.id, reason: reason }).then(function(res){
-    if (res.ok){ toast("Invoice voided.", "success"); closeModal(); feesReload(["invoices","summary","debtors"]); renderApp(); } else { el("fv-go").disabled = false; el("fv-msg").textContent = res.error || "Could not void."; }
+    if (res.ok){ toast("Invoice deleted from active use. Audit history retained.", "success"); closeModal(); feesReload(["invoices","summary","debtors"]); renderApp(); } else { el("fv-go").disabled = false; el("fv-msg").textContent = res.error || "Could not void."; }
   });
 }
 
@@ -6905,13 +7759,19 @@ function attLoadRegister(){
     ATT.edits = {}; ATT.notes = {}; ATT.reason = "";
     if (ATT.reg.students) ATT.reg.students.forEach(function(s){ if (s.status) ATT.edits[s.id] = s.status; if (s.note) ATT.notes[s.id] = s.note; });
     if (state.view === "attendance") renderApp();
+  }).catch(function(err){
+    console.warn("Attendance register request failed:",err);
+    if (ATT.classArmId + "|" + ATT.date !== key) return;
+    ATT.loadingKey = "";
+    ATT.reg = { _key:key, error:"Unable to load the attendance register. Check your connection and try again.", offline:true };
+    if (state.view === "attendance") renderApp();
   });
 }
 function renderAttRegister(classSel){
   attLoadRegister();
   var bar = '<div class="card fees-toolbar">'+classSel+'<div><label class="field-label">Date</label><input type="date" class="field-input field-input-sm" max="'+attToday()+'" value="'+ATT.date+'" onchange="attSetDate(this.value)"/></div></div>';
   var r = ATT.reg;
-  if (!r || r._key !== ATT.classArmId + "|" + ATT.date) return bar + '<div class="empty-state"><p>Loading&hellip;</p></div>';
+  if (!r || r._key !== ATT.classArmId + "|" + ATT.date) return bar + '<div class="card" role="status" aria-busy="true"><div class="card-header"><h3>Loading attendance register</h3></div><div class="lb-skeleton-list"><span class="lb-skeleton lb-skeleton-line"></span><span class="lb-skeleton lb-skeleton-line"></span><span class="lb-skeleton lb-skeleton-line"></span><span class="lb-skeleton lb-skeleton-line"></span></div><span class="sr-only">Loading attendance register</span></div>';
   if (r.error) return bar + '<div class="empty-state"><h3>Could not open the register</h3><p>'+escapeHtml(r.error)+'</p><button class="btn btn-secondary" onclick="attReload()">Try again</button></div>';
   if (!r.students.length) return bar + '<div class="empty-state"><p>There are no active students in this class.</p></div>';
   var counts = { P:0, A:0, L:0, E:0, none:0 };
@@ -7218,7 +8078,6 @@ function parSendAnnouncement(){
     else msg.textContent = res.error || "Could not send the announcement.";
   });
 }
-
 /* ==========================================================================
    33 - TERM ARCHIVES
    Immutable historical term snapshots; records stay out of the active state.
@@ -7267,9 +8126,25 @@ function renderTermArchiveList(){
       var count = Number(c.scores||0)+Number(c.attendanceRegisters||0)+Number(c.invoices||0);
       return '<tr><td>'+escapeHtml(a.session_name)+'</td><td>'+escapeHtml(a.term_name)+'</td>'+
         '<td>'+escapeHtml(new Date(a.archived_at).toLocaleDateString())+'</td>'+
-        '<td>'+count+' key records</td><td><span class="status-badge status-active">Read-only</span> <button class="btn btn-sm btn-secondary" onclick="printArchivedClass(\''+a.id+'\')">Print PDF</button></td></tr>';
+        '<td>'+count+' key records</td><td>'+(a.restored?'<span class="status-badge status-active">Restored · editable</span>':'<span class="status-badge status-inactive">Read-only</span>')+
+        (a.restored?'':' <button class="btn btn-sm btn-primary" onclick="restoreTermArchive(\''+a.id+'\')">Restore / Reopen</button>')+
+        ' <button class="btn btn-sm btn-secondary" onclick="printArchivedClass(\''+a.id+'\')">Print PDF</button></td></tr>';
     }).join("")+'</tbody></table></div>';
 }
+
+function restoreTermArchive(archiveId){
+  if (!window.confirm("Restore this completed term to the active school records? Its scores and related academic records will become editable again. The original archive snapshot will remain preserved.")) return;
+  apiCall("/term-archives", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"restore",archiveId:archiveId})}).then(function(r){
+    if (!r.ok){ toast(r.error || "The term could not be restored.", "error"); return; }
+    toast("Term restored. Its results are editable again.");
+    apiGetState(-1).then(function(sync){
+      if (sync && sync.ok && sync.state) state = Object.assign({}, state, sync.state);
+      _termArchivesLoaded = false;
+      renderApp();
+    });
+  });
+}
+
 function archiveSelectedTerm(){
   var select = el("archive-term-select");
   if (!select || !select.value){ toast("Choose a completed term first.", "error"); return; }
@@ -7336,10 +8211,11 @@ function printArchivedClass(archiveId){
   });
 }
 /* Slice 6 — timetable staff view. Server is authoritative for all access and validation. */
-var _ttData = null, _ttLoading = false, _ttEditingId = null;
+var _ttData = null, _ttLoading = false, _ttEditingId = null, _ttError = "";
 function renderTimetableView(){
-  if (!_ttData && !_ttLoading) loadTimetable();
-  if (_ttLoading) return '<div class="page-header"><h2>Timetable</h2><p>Loading the published school timetable…</p></div>';
+  if (!_ttData && !_ttLoading && !_ttError) loadTimetable();
+  if (_ttLoading) return '<div class="page-header"><h2>Timetable</h2><p>Published teaching schedule</p></div><div class="card" role="status" aria-busy="true"><div class="card-header"><h3>Loading timetable</h3></div><div class="lb-skeleton-list"><span class="lb-skeleton lb-skeleton-line"></span><span class="lb-skeleton lb-skeleton-line"></span><span class="lb-skeleton lb-skeleton-line"></span><span class="lb-skeleton lb-skeleton-line"></span></div><span class="sr-only">Loading published timetable</span></div>';
+  if (_ttError) return '<div class="page-header"><h2>Timetable</h2><p>Published teaching schedule</p></div><div class="empty-state lb-error-state" role="alert"><h3>Unable to load the timetable</h3><p>'+escapeHtml(_ttError)+'</p><button class="btn btn-secondary" type="button" onclick="retryTimetableLoad()">Try again</button></div>';
   var v = _ttData && _ttData.version, slots = (_ttData && _ttData.slots) || [];
   var days = ["","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
   var rows = slots.map(function(s){
@@ -7353,10 +8229,15 @@ function renderTimetableView(){
     (manager?renderTimetableManager():'');
 }
 function loadTimetable(){
-  _ttLoading=true;
+  _ttLoading=true;_ttError="";
   fetch("/.netlify/functions/timetable",{credentials:"same-origin"}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load timetable.");return j;});})
-  .then(function(j){_ttData=j;}).catch(function(e){toast(e.message||"Could not load timetable.","error");_ttData={version:null,slots:[]};})
+  .then(function(j){_ttData=j;}).catch(function(e){console.warn("Timetable request failed:",e);_ttData=null;_ttError="Check your connection and try again. If the problem continues, contact your school administrator.";})
   .finally(function(){_ttLoading=false;if(state&&state.view==="timetable")renderApp();});
+}
+function retryTimetableLoad(){
+  _ttData=null;_ttError="";_ttLoading=false;
+  loadTimetable();
+  if(state&&state.view==="timetable")renderApp();
 }
 function loadTimetableDrafts(){
   fetch("/.netlify/functions/timetable?action=drafts",{credentials:"same-origin"}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load drafts.");return j;});})
@@ -7389,30 +8270,70 @@ function publishTimetableDraft(id){
    class, subject, teacher assignment and clash before storing the draft. */
 function renderTimetableManager(){
   setTimeout(function(){var root=document.getElementById("tt-editor-rows");if(root&&!root.children.length)addTimetableEditorRow();},0);
-  return '<div class="card"><div class="card-header"><h3 id="tt-editor-heading">Create timetable draft</h3><span class="muted">Drafts are private until published</span></div>'+
+  return '<div class="tt-manager-stack"><div class="card"><div class="card-header"><h3 id="tt-editor-heading">Create timetable draft</h3><span class="muted">Drafts are private until published</span></div>'+
     '<label>Timetable title<input id="tt-title" class="form-control" maxlength="100" value="School timetable"></label>'+
     '<div id="tt-editor-rows"></div>'+
     '<div class="form-actions"><button class="btn btn-secondary" onclick="addTimetableEditorRow()">Add period</button> <button class="btn btn-primary" onclick="saveTimetableDraft()">Save draft</button></div></div>'+
     '<div class="card"><div class="card-header"><h3>Timetable drafts</h3><button class="btn btn-ghost btn-sm" onclick="loadTimetableDrafts()">Refresh drafts</button></div><div id="tt-drafts"><p class="muted">Load drafts to manage timetable versions.</p></div></div>'+
-    '<div class="card"><div class="card-header"><h3>Previous timetable versions</h3><button class="btn btn-ghost btn-sm" onclick="loadTimetableVersions()">Load versions</button></div><div id="tt-versions"><p class="muted">Published versions stay unchanged. Restoring one copies it into a new draft for you to review and publish.</p></div></div>'+
+    '<div class="card"><div class="card-header"><h3>Previous timetable versions</h3><button class="btn btn-ghost btn-sm" onclick="loadTimetableVersions()">Load versions</button></div><div id="tt-versions"><p class="muted">Published versions stay unchanged. Restoring one copies it into a new draft for you to review and publish.</p></div></div></div>'+
     '<script>/* rows are initialized after the page render */</script>';
 }
 function timetableOptions(items, label){
   return (items||[]).map(function(x){return '<option value="'+escapeHtml(x.id)+'">'+escapeHtml(x.name||x.fullName||x.username||x.id)+'</option>';}).join('');
 }
+var _ttDragRow=null;
+function renumberTimetableGroup(day,classId){var root=document.getElementById("tt-editor-rows");if(!root)return;var n=1;Array.prototype.forEach.call(root.querySelectorAll(".tt-editor-row"),function(row){var d=row.querySelector('[data-tt="day"]').value,c=row.querySelector('[data-tt="class"]').value;if(d===day&&c===classId)row.querySelector('[data-tt="period"]').value=n++;});}
+function ttMoveDraggedRow(target,clientY){
+  if(!_ttDragRow||!target||target===_ttDragRow)return;
+  var oldDay=_ttDragRow.querySelector('[data-tt="day"]').value,oldClass=_ttDragRow.querySelector('[data-tt="class"]').value;
+  var newDay=target.querySelector('[data-tt="day"]').value,newClass=target.querySelector('[data-tt="class"]').value;
+  var rect=target.getBoundingClientRect(),after=clientY>rect.top+rect.height/2;
+  _ttDragRow.querySelector('[data-tt="day"]').value=newDay;
+  _ttDragRow.querySelector('[data-tt="class"]').value=newClass;
+  target.parentNode.insertBefore(_ttDragRow,after?target.nextSibling:target);
+  renumberTimetableGroup(oldDay,oldClass);
+  if(oldDay!==newDay||oldClass!==newClass)renumberTimetableGroup(newDay,newClass);
+}
+function ttPointerMove(e){
+  if(!_ttDragRow)return;
+  if(e.cancelable)e.preventDefault();
+  var hit=document.elementFromPoint(e.clientX,e.clientY);
+  var target=hit&&hit.closest?hit.closest(".tt-editor-row"):null;
+  if(target)ttMoveDraggedRow(target,e.clientY);
+}
+function ttPointerEnd(){
+  if(_ttDragRow){_ttDragRow.classList.remove("tt-dragging");_ttDragRow=null;}
+  if(document.body)document.body.style.userSelect="";
+}
+var _ttPointerDragBound=false;
 function addTimetableEditorRow(initial){
   var root=document.getElementById("tt-editor-rows");if(!root)return;
-  var row=document.createElement("div");row.className="tt-editor-row card";
-  row.innerHTML='<div class="form-grid">'+
+  var nextPeriod=1;
+  Array.prototype.forEach.call(root.querySelectorAll('[data-tt="period"]'),function(field){var n=Number(field.value);if(Number.isFinite(n)&&n>=nextPeriod)nextPeriod=n+1;});
+  var row=document.createElement("div");row.className="tt-editor-row card";row.draggable=true;row.setAttribute("aria-label","Timetable period. Drag the handle to reorder or move between day and class slots.");
+  row.addEventListener("dragstart",function(e){_ttDragRow=row;row.classList.add("tt-dragging");if(e.dataTransfer){e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain","timetable-period");}});
+  row.addEventListener("dragend",function(){row.classList.remove("tt-dragging");_ttDragRow=null;});
+  row.addEventListener("dragover",function(e){if(_ttDragRow&&_ttDragRow!==row)e.preventDefault();});
+  row.addEventListener("drop",function(e){if(!_ttDragRow||_ttDragRow===row)return;e.preventDefault();ttMoveDraggedRow(row,e.clientY);});
+  row.innerHTML='<div class="tt-drag-handle" title="Drag to reorder" aria-hidden="true">⠿ Drag to reorder</div><div class="form-grid">'+
     '<label>Day<select data-tt="day"><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="7">Sunday</option></select></label>'+
-    '<label>Period<input data-tt="period" type="number" min="1" max="20" value="1"></label>'+
+    '<label>Period<input data-tt="period" type="number" min="1" max="20" value="'+(initial?escapeHtml(initial.periodNo):nextPeriod)+'"></label>'+
     '<label>Start<input data-tt="start" type="time" value="08:00"></label>'+
     '<label>End<input data-tt="end" type="time" value="08:40"></label>'+
-    '<label>Class<select data-tt="class"><option value="">Select class</option>'+timetableOptions(state.classArms)+'</select></label>'+
-    '<label>Subject<select data-tt="subject"><option value="">Select subject</option>'+timetableOptions(state.subjects)+'</select></label>'+
-    '<label>Teacher<select data-tt="teacher"><option value="">Select teacher</option>'+timetableOptions((state.users||[]).filter(function(u){return u.active&&u.role==="TEACHER";}))+'</select></label>'+
-    '<label>Room<input data-tt="room" maxlength="40" placeholder="Optional"></label></div>'+
+    '<label>Class <span class="tt-required" aria-hidden="true">*</span><select data-tt="class" required><option value="">Select class</option>'+timetableOptions(state.classArms)+'</select></label>'+
+    '<label>Subject <span class="tt-required" aria-hidden="true">*</span><select data-tt="subject" required><option value="">Select subject</option>'+timetableOptions(state.subjects)+'</select></label>'+
+    '<label>Teacher <span class="tt-required" aria-hidden="true">*</span><select data-tt="teacher" required><option value="">Select teacher</option>'+timetableOptions((state.users||[]).filter(function(u){return u.active&&u.role==="TEACHER";}))+'</select></label>'+
+    '<label>Room <span class="muted">(Optional)</span><input data-tt="room" maxlength="40" placeholder="Optional"></label></div>'+
+    '<div class="tt-row-error" role="alert" aria-live="polite"></div>'+
     '<button type="button" class="btn btn-ghost btn-sm" onclick="this.parentNode.remove()">Remove period</button>';
+  var handle=row.querySelector(".tt-drag-handle");
+  if(handle){
+    handle.addEventListener("pointerdown",function(e){
+      if(e.pointerType==="mouse"&&e.button!==0)return;
+      e.preventDefault();_ttDragRow=row;row.classList.add("tt-dragging");document.body.style.userSelect="none";
+      if(!_ttPointerDragBound){document.addEventListener("pointermove",ttPointerMove,{passive:false});document.addEventListener("pointerup",ttPointerEnd);document.addEventListener("pointercancel",ttPointerEnd);_ttPointerDragBound=true;}
+    });
+  }
   root.appendChild(row);
   if(initial){
     var values={day:initial.dayOfWeek,period:initial.periodNo,start:initial.startsAt,end:initial.endsAt,class:initial.classArmId,subject:initial.subjectId,teacher:initial.teacherId,room:initial.room||""};
@@ -7436,9 +8357,44 @@ function editTimetableDraft(id){
 function saveTimetableDraft(){
   var root=document.getElementById("tt-editor-rows"), rows=root?Array.prototype.slice.call(root.querySelectorAll(".tt-editor-row")):[];
   if(!rows.length){toast("Add at least one timetable period.","warn");return;}
-  var slots=rows.map(function(row){function val(k){var x=row.querySelector('[data-tt="'+k+'"]');return x?x.value:"";}
-    return {dayOfWeek:Number(val("day")),periodNo:Number(val("period")),startsAt:val("start"),endsAt:val("end"),classArmId:val("class"),subjectId:val("subject"),teacherId:val("teacher"),room:val("room")};
+  var slots=[], invalid=false;
+  rows.forEach(function(row,index){
+    function val(k){var x=row.querySelector('[data-tt="'+k+'"]');return x?x.value:"";}
+    var slot={dayOfWeek:Number(val("day")),periodNo:Number(val("period")),startsAt:val("start"),endsAt:val("end"),classArmId:val("class"),subjectId:val("subject"),teacherId:val("teacher"),room:val("room")};
+    var errors=[];
+    if(!Number.isInteger(slot.periodNo)||slot.periodNo<1||slot.periodNo>20)errors.push("Period number must be between 1 and 20.");
+    if(!slot.classArmId)errors.push("Select a class.");
+    if(!slot.subjectId)errors.push("Select a subject.");
+    if(!slot.teacherId)errors.push("Select a teacher.");
+    if(!slot.startsAt||!slot.endsAt)errors.push("Enter both start and end times.");
+    else if(slot.endsAt<=slot.startsAt)errors.push("End time must be later than start time.");
+    var errorBox=row.querySelector(".tt-row-error");
+    if(errorBox){errorBox.textContent=errors.join(" ");errorBox.style.display=errors.length?"block":"none";}
+    row.classList.toggle("tt-row-invalid",errors.length>0);
+    if(errors.length)invalid=true;
+    slots.push(slot);
   });
+  for(var i=0;i<slots.length;i++){
+    for(var j=i+1;j<slots.length;j++){
+      var a=slots[i],b=slots[j];
+      if(a.dayOfWeek!==b.dayOfWeek||!(a.startsAt<b.endsAt&&b.startsAt<a.endsAt))continue;
+      var clashes=[];
+      if(a.classArmId&&a.classArmId===b.classArmId)clashes.push("the same class");
+      if(a.teacherId&&a.teacherId===b.teacherId)clashes.push("the same teacher");
+      if(a.room&&b.room&&a.room.trim().toLowerCase()===b.room.trim().toLowerCase())clashes.push("room "+a.room);
+      if(clashes.length){
+        invalid=true;
+        [i,j].forEach(function(index){
+          var box=rows[index].querySelector(".tt-row-error");
+          var msg="This time overlaps another period for "+clashes.join(", ")+".";
+          if(box){box.textContent+=(box.textContent?" ":"")+msg;box.style.display="block";}
+          rows[index].classList.add("tt-row-invalid");
+        });
+      }
+    }
+  }
+  if(invalid){var first=root.querySelector(".tt-row-invalid");if(first)first.scrollIntoView({behavior:"smooth",block:"center"});toast("Please correct the highlighted timetable periods before saving.","warn");return;}
+
   fetch("/.netlify/functions/timetable",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"save-draft",versionId:_ttEditingId||undefined,title:(document.getElementById("tt-title")||{}).value||"School timetable",slots:slots})})
   .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not save timetable draft.");return j;});})
   .then(function(j){toast("Draft saved with "+j.slots+" periods.");_ttEditingId=null;root.innerHTML="";addTimetableEditorRow();var heading=document.getElementById("tt-editor-heading");if(heading)heading.textContent="Create timetable draft";loadTimetableDrafts();})
@@ -7557,16 +8513,18 @@ var LADYBIRD_DESIGN_DEFAULTS = {
   accent:"#C9A24B",
   page:"#F1F4FA",
   surface:"#FFFFFF",
+  card:"#FFFFFF",
+  statCard:"#F2F6FD",
   text:"#142033",
   radius:"14px",
-  font:"system"
+  font:"inter"
 };
 var LADYBIRD_DESIGN_PRESETS = [
-  {id:"classic",name:"Classic Navy & Gold",tokens:{primary:"#2150BE",accent:"#C9A24B",page:"#F1F4FA",surface:"#FFFFFF",text:"#142033",radius:"14px",font:"system"}},
-  {id:"emerald",name:"Emerald & Gold",tokens:{primary:"#176B52",accent:"#C9A24B",page:"#F3F7F4",surface:"#FFFFFF",text:"#18342B",radius:"14px",font:"system"}},
-  {id:"royal",name:"Royal Purple",tokens:{primary:"#6041A6",accent:"#D6B35F",page:"#F6F3FA",surface:"#FFFFFF",text:"#282039",radius:"14px",font:"serif"}},
-  {id:"slate",name:"Corporate Slate",tokens:{primary:"#40546B",accent:"#B18B49",page:"#F2F4F6",surface:"#FFFFFF",text:"#1F2933",radius:"10px",font:"system"}},
-  {id:"teal",name:"Modern Teal",tokens:{primary:"#087E83",accent:"#D0A84C",page:"#F0F7F7",surface:"#FFFFFF",text:"#173638",radius:"18px",font:"system"}}
+  {id:"classic",name:"Classic Navy & Gold",tokens:{primary:"#2150BE",accent:"#C9A24B",page:"#F1F4FA",surface:"#FFFFFF",card:"#FFFFFF",statCard:"#F2F6FD",text:"#142033",radius:"14px",font:"inter"}},
+  {id:"emerald",name:"Emerald & Gold",tokens:{primary:"#176B52",accent:"#C9A24B",page:"#F3F7F4",surface:"#FFFFFF",card:"#FFFFFF",statCard:"#EAF5EF",text:"#18342B",radius:"14px",font:"lato"}},
+  {id:"royal",name:"Royal Purple",tokens:{primary:"#6041A6",accent:"#D6B35F",page:"#F6F3FA",surface:"#FFFFFF",card:"#FFFFFF",statCard:"#F0EAF9",text:"#282039",radius:"14px",font:"georgia"}},
+  {id:"slate",name:"Corporate Slate",tokens:{primary:"#40546B",accent:"#B18B49",page:"#F2F4F6",surface:"#FFFFFF",card:"#FFFFFF",statCard:"#E9EEF4",text:"#1F2933",radius:"10px",font:"segoe"}},
+  {id:"teal",name:"Modern Teal",tokens:{primary:"#087E83",accent:"#D0A84C",page:"#F0F7F7",surface:"#FFFFFF",card:"#FFFFFF",statCard:"#E7F4F3",text:"#173638",radius:"18px",font:"nunito"}}
 ];
 var LADYBIRD_DASHBOARD_WIDGETS={TEACHER:[{id:"workspace"},{id:"classes"},{id:"workload"}],ADMIN:[{id:"summary"},{id:"completion"},{id:"grades"}],PROPRIETOR:[{id:"students"},{id:"staff"},{id:"classes"}],ACCOUNTANT:[{id:"students"},{id:"classes"}]};
 function normalizeLadybirdDashboardLayouts(input){
@@ -7582,11 +8540,16 @@ function ladybirdDashboardWidgetVisible(role,id){
 }
 function renderLadybirdDashboardDesigner(){
  var layouts=normalizeLadybirdDashboardLayouts(state.school&&state.school.dashboardLayouts);
- return Object.keys(LADYBIRD_DASHBOARD_WIDGETS).map(function(role){
+ var roleLabels={TEACHER:"Teacher dashboard",ADMIN:"Administrator dashboard",PROPRIETOR:"Proprietor dashboard",ACCOUNTANT:"Accountant dashboard"};
+ var widgetLabels={workspace:"My teaching workspace",classes:"Assigned classes",workload:"Teaching workload",summary:"Academic summary",completion:"Class result completion",grades:"Grade distribution",students:"Active students",staff:"Teaching staff"};
+ return '<div class="dashboard-layout-intro"><h3>Dashboard layout</h3><p>Choose which existing dashboard sections are visible for each staff role. These settings do not change anyone\'s access permissions.</p></div>'+
+ Object.keys(LADYBIRD_DASHBOARD_WIDGETS).map(function(role){
   var checks=LADYBIRD_DASHBOARD_WIDGETS[role].map(function(w){
-   return '<label class="checkbox-row"><input type="checkbox" data-dashboard-role="'+role+'" data-dashboard-widget="'+w.id+'" '+(layouts[role][w.id]?'checked':'')+'/> '+w.id+'</label>';
+   var label=widgetLabels[w.id]||w.id;
+   var id="dashboard-widget-"+role.toLowerCase()+"-"+w.id;
+   return '<label class="checkbox-row" for="'+id+'"><input id="'+id+'" type="checkbox" data-dashboard-role="'+role+'" data-dashboard-widget="'+w.id+'" '+(layouts[role][w.id]?'checked':'')+'/> <span>'+label+'</span></label>';
   }).join("");
-  return '<div class="card"><div class="card-header"><h4>'+role+' dashboard</h4></div>'+checks+'</div>';
+  return '<div class="card dashboard-layout-card"><div class="card-header"><div><h4>'+roleLabels[role]+'</h4><p class="muted small">Select the sections displayed on this role\'s dashboard.</p></div></div><div class="dashboard-layout-options">'+checks+'</div></div>';
  }).join("");
 }
 function saveLadybirdDashboardLayouts(){
@@ -7601,7 +8564,19 @@ function saveLadybirdDashboardLayouts(){
  scheduleSave();toast("Dashboard layouts saved.");renderApp();
 }
 
-var LADYBIRD_DESIGN_KEYS = ["primary","accent","page","surface","text"];
+var LADYBIRD_DESIGN_KEYS = ["primary","accent","page","surface","card","statCard","text"];
+var LADYBIRD_FONT_OPTIONS = [
+  {id:"inter",label:"Inter",stack:'"Inter","Segoe UI",Arial,sans-serif'},
+  {id:"arial",label:"Arial",stack:'Arial,Helvetica,sans-serif'},
+  {id:"segoe",label:"Segoe UI",stack:'"Segoe UI",Tahoma,sans-serif'},
+  {id:"roboto",label:"Roboto",stack:'Roboto,"Segoe UI",Arial,sans-serif'},
+  {id:"lato",label:"Lato",stack:'Lato,"Segoe UI",Arial,sans-serif'},
+  {id:"montserrat",label:"Montserrat",stack:'Montserrat,"Segoe UI",Arial,sans-serif'},
+  {id:"poppins",label:"Poppins",stack:'Poppins,"Segoe UI",Arial,sans-serif'},
+  {id:"nunito",label:"Nunito",stack:'Nunito,"Segoe UI",Arial,sans-serif'},
+  {id:"georgia",label:"Georgia",stack:'Georgia,"Times New Roman",serif'},
+  {id:"merriweather",label:"Merriweather",stack:'Merriweather,Georgia,serif'}
+];
 
 function ladybirdHex(value, fallback){
   return /^#[0-9a-fA-F]{6}$/.test(String(value||"")) ? String(value).toUpperCase() : fallback;
@@ -7611,7 +8586,7 @@ function normalizeLadybirdDesign(input){
   var out = {};
   LADYBIRD_DESIGN_KEYS.forEach(function(k){ out[k]=ladybirdHex(input[k],LADYBIRD_DESIGN_DEFAULTS[k]); });
   out.radius = ["10px","14px","18px"].indexOf(input.radius)>-1 ? input.radius : LADYBIRD_DESIGN_DEFAULTS.radius;
-  out.font = ["system","serif"].indexOf(input.font)>-1 ? input.font : LADYBIRD_DESIGN_DEFAULTS.font;
+  out.font = LADYBIRD_FONT_OPTIONS.some(function(f){return f.id===input.font;}) ? input.font : "inter";
   return out;
 }
 function applyLadybirdDesign(input){
@@ -7622,11 +8597,14 @@ function applyLadybirdDesign(input){
   root.style.setProperty("--gold-500",t.accent);
   root.style.setProperty("--bg",t.page);
   root.style.setProperty("--surface",t.surface);
-  root.style.setProperty("--card",t.surface);
+  root.style.setProperty("--card",t.card);
+  root.style.setProperty("--stat-card",t.statCard);
   root.style.setProperty("--text",t.text);
   root.style.setProperty("--radius",t.radius);
   root.style.setProperty("--radius-lg",t.radius);
-  root.style.setProperty("font-family",t.font==="serif" ? 'Georgia,"Times New Roman",serif' : '"Inter","Segoe UI",system-ui,sans-serif');
+  var font=LADYBIRD_FONT_OPTIONS.filter(function(f){return f.id===t.font;})[0]||LADYBIRD_FONT_OPTIONS[0];
+  root.style.setProperty("--app-font",font.stack);
+  root.style.setProperty("font-family",font.stack);
 }
 function currentLadybirdDesign(){
   return normalizeLadybirdDesign(state.school && state.school.designTokens);
@@ -7636,14 +8614,14 @@ function renderDesignStudio(){
   var t=currentLadybirdDesign();
   var receipt=(typeof normalizeLadybirdReceiptDesign==="function")?normalizeLadybirdReceiptDesign(state.school&&state.school.receiptDesign):{accent:"#14213D",density:"standard",showMotto:true,showContact:true};
   var colors=LADYBIRD_DESIGN_KEYS.map(function(k){
-    var labels={primary:"Primary colour",accent:"Accent colour",page:"Page background",surface:"Card surface",text:"Text colour"};
+    var labels={primary:"Primary colour",accent:"Accent colour",page:"Page background",surface:"Surface colour",card:"All card backgrounds",statCard:"Statistic card colour",text:"Text colour"};
     return '<label class="design-token-field"><span>'+labels[k]+'</span><input type="color" id="design-'+k+'" value="'+t[k]+'"/></label>';
   }).join("");
   var presets=LADYBIRD_DESIGN_PRESETS.map(function(p){return '<option value="'+p.id+'">'+p.name+'</option>';}).join("");
   return '<div class="card design-studio-card"><div class="card-header"><div><h3>School Design Studio</h3><p class="muted small">Customize the school interface using safe, approved design settings.</p></div><span class="status-badge status-active">Preview</span></div>'+
     '<div class="design-preset-row"><label class="field-label" for="design-preset">Start from a theme</label><select class="field-input" id="design-preset"><option value="">Choose a preset</option>'+presets+'</select><button class="btn btn-secondary btn-sm" onclick="loadLadybirdDesignPreset()">Apply preset</button></div>'+
     '<div class="design-token-grid">'+colors+'</div>'+
-    '<div class="form-grid" style="margin-top:12px"><div><label class="field-label" for="design-radius">Corner style</label><select class="field-input" id="design-radius"><option value="10px"'+(t.radius==="10px"?" selected":"")+'>Compact</option><option value="14px"'+(t.radius==="14px"?" selected":"")+'>Standard</option><option value="18px"'+(t.radius==="18px"?" selected":"")+'>Rounded</option></select></div><div><label class="field-label" for="design-font">Typography</label><select class="field-input" id="design-font"><option value="system"'+(t.font==="system"?" selected":"")+'>System Sans</option><option value="serif"'+(t.font==="serif"?" selected":"")+'>Classic Serif</option></select></div></div>'+
+    '<div class="form-grid" style="margin-top:12px"><div><label class="field-label" for="design-radius">Corner style</label><select class="field-input" id="design-radius"><option value="10px"'+(t.radius==="10px"?" selected":"")+'>Compact</option><option value="14px"'+(t.radius==="14px"?" selected":"")+'>Standard</option><option value="18px"'+(t.radius==="18px"?" selected":"")+'>Rounded</option></select></div><div><label class="field-label" for="design-font">Font family (10 choices)</label><select class="field-input" id="design-font">'+LADYBIRD_FONT_OPTIONS.map(function(f){return '<option value="'+f.id+'"'+(t.font===f.id?" selected":"")+'>'+f.label+'</option>';}).join("")+'</select></div></div>'+
     '<div class="card design-receipt-settings"><div class="card-header"><div><h4>Receipt appearance</h4><p class="muted small">Control the official payment receipt layout.</p></div></div><div class="form-grid"><div><label class="field-label" for="design-receipt-accent">Receipt accent</label><input class="field-input" type="color" id="design-receipt-accent" value="'+receipt.accent+'"/></div><div><label class="field-label" for="design-receipt-density">Receipt spacing</label><select class="field-input" id="design-receipt-density"><option value="standard"'+(receipt.density==="standard"?" selected":"")+' >Standard</option><option value="compact"'+(receipt.density==="compact"?" selected":"")+' >Compact</option></select></div></div><div class="form-grid"><label><input type="checkbox" id="design-receipt-motto"'+(receipt.showMotto?" checked":"")+'/> Show school motto</label><label><input type="checkbox" id="design-receipt-contact"'+(receipt.showContact?" checked":"")+'/> Show school contact details</label></div></div>'+
     '<div class="design-live-preview" id="design-live-preview"><strong>School preview</strong><span>Dashboard cards and report interfaces use your selected colours.</span><button type="button" class="btn btn-sm" tabindex="-1">Sample action</button></div>'+renderLadybirdDashboardDesigner()+'<button class="btn btn-secondary" onclick="saveLadybirdDashboardLayouts()">Save dashboard layouts</button>'+
     '<div class="card-footer design-actions"><button class="btn btn-secondary" onclick="previewLadybirdDesign()">Preview changes</button><button class="btn btn-primary" onclick="saveLadybirdDesign()">Save school design</button><button class="btn btn-ghost" onclick="resetLadybirdDesign()">Reset defaults</button></div>'+
