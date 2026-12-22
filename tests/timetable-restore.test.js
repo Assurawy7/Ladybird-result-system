@@ -109,6 +109,18 @@ const rej = async (p) => { try { await p; return null; } catch (e) { return e; }
   t("FT3 a Form Teacher cannot alter an unassigned class even when the replacement teacher is otherwise valid", e && e.status === 403 && e.code === "FORM_TEACHER_SCOPE");
   const teacherPublished = await T.publish(teacher, { versionId: teacherDraft.versionId });
   t("FT4 the Form Teacher can publish their revision for the whole school while the old version is archived", teacherPublished.status === "PUBLISHED" && DB.versions.find(v => v.id === "tt_pub").status === "ARCHIVED");
+
+  // A Form Teacher may create the first timetable when no published version exists.
+  DB = freshDb();
+  DB.versions.forEach(v => { if (v.status === "PUBLISHED") v.status = "ARCHIVED"; });
+  DB.school.fta = [{ active: true, teacherId: "t1", classArmId: "c1" }];
+  const blankDraft = await T.clonePublishedForEdit(teacher);
+  t("FT5 a Form Teacher can start a blank draft when the school has no published timetable", blankDraft.status === "DRAFT" && blankDraft.slots === 0 && blankDraft.sourceVersionId === null);
+  const initialSaved = await T.saveDraft(teacher, { versionId: blankDraft.versionId, title: "Initial timetable", slots: [
+    { dayOfWeek: 1, periodNo: 1, startsAt: "08:00", endsAt: "08:40", classArmId: "c1", subjectId: "s1", teacherId: "t1", room: "" }
+  ] });
+  const initialPublished = await T.publish(teacher, { versionId: blankDraft.versionId });
+  t("FT6 the initial Form Teacher timetable can be saved and published for the whole school", initialSaved.slots === 1 && initialPublished.status === "PUBLISHED");
   // failure paths
   let e = await rej(T.restoreVersion(admin, { versionId: "tt_draft" })); t("F1 restoring a DRAFT is refused (409 ALREADY_DRAFT)", e && e.status === 409 && e.code === "ALREADY_DRAFT");
   e = await rej(T.restoreVersion(admin, { versionId: "nope" })); t("F2 unknown version -> 404", e && e.status === 404);
