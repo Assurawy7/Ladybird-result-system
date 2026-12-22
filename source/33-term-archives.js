@@ -47,6 +47,7 @@ function renderTermArchiveList(){
       return '<tr><td>'+escapeHtml(a.session_name)+'</td><td>'+escapeHtml(a.term_name)+'</td>'+
         '<td>'+escapeHtml(new Date(a.archived_at).toLocaleDateString())+'</td>'+
         '<td>'+count+' key records</td><td>'+(a.restored?'<span class="status-badge status-active">Restored · editable</span>':'<span class="status-badge status-inactive">Read-only</span>')+
+        ' <button class="btn btn-sm btn-secondary" onclick="viewArchivedClassResults(\\''+a.id+'\\')">View results</button>'+
         (a.restored?'':' <button class="btn btn-sm btn-primary" onclick="restoreTermArchive(\''+a.id+'\')">Restore / Reopen</button>')+
         ' <button class="btn btn-sm btn-secondary" onclick="printArchivedClass(\''+a.id+'\')">Print PDF</button></td></tr>';
     }).join("")+'</tbody></table></div>';
@@ -85,6 +86,41 @@ function archiveSelectedTerm(){
   }).finally(function(){ if (button){ button.disabled = false; button.textContent = "Create Archive"; } });
 }
 
+
+
+/* Read-only historical report cards, generated from the checksum-verified
+   archive snapshot without writing any historical data back to school_state. */
+function viewArchivedClassResults(archiveId){
+  var win=window.open("about:blank","_blank");
+  if(!win){toast("Allow pop-ups to view archived results.","warn");return;}
+  win.document.write("<!doctype html><html><head><title>Loading archived results</title></head><body style='font-family:system-ui;padding:24px'>Loading verified archived results…</body></html>");
+  apiCall("/term-archives?id="+encodeURIComponent(archiveId)+"&summary=1",{method:"GET"}).then(function(summary){
+    if(!summary.ok)throw new Error(summary.error||"Could not open this archive.");
+    var classes=summary.classes||[];
+    if(!classes.length)throw new Error("No scored classes were found in this archive.");
+    var picked=window.prompt("Enter the exact class name to view:\\n"+classes.map(function(c){return c.name;}).join("\\n"),classes[0].name);
+    if(!picked){win.close();return;}
+    var ca=classes.find(function(c){return c.name.toLowerCase()===picked.trim().toLowerCase();});
+    if(!ca)throw new Error("Class name not found in this archive.");
+    return apiCall("/term-archives?id="+encodeURIComponent(archiveId)+"&classArmId="+encodeURIComponent(ca.id),{method:"GET"}).then(function(r){
+      if(!r.ok||!r.snapshot)throw new Error(r.error||"Could not load archived class records.");
+      var snap=r.snapshot,refs=snap.referenceData||{},academic=snap.academic||{},oldState=state;
+      try{
+        state=Object.assign({},oldState,refs,academic,{
+          sessions:(oldState.sessions||[]).concat([snap.session]).filter(function(x,i,a){return a.findIndex(function(y){return y.id===x.id;})===i;}),
+          terms:(oldState.terms||[]).concat([snap.term]).filter(function(x,i,a){return a.findIndex(function(y){return y.id===x.id;})===i;}),
+          currentSessionId:snap.session.id,currentTermId:snap.term.id
+        });
+        var students=(refs.students||[]).filter(function(stu){return stu.classArmId===ca.id||(academic.scores||[]).some(function(sc){return sc.studentId===stu.id;});});
+        if(!students.length)throw new Error("No students were found in this archived class.");
+        var html=students.map(function(stu){return generateReportCardHtml(stu.id,ca.id,snap.session.id,snap.term.id);}).join("");
+        win.document.open();
+        win.document.write("<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>"+escapeHtml(ca.name)+" — "+escapeHtml(snap.term.name)+" archived results</title><link rel='stylesheet' href='/styles.css'><style>body{background:#fff;padding:18px}.archive-view-toolbar{position:sticky;top:0;z-index:20;padding:12px;background:#071630;color:#fff;border-radius:10px;margin-bottom:16px;display:flex;justify-content:space-between;gap:12px;align-items:center}.archive-view-toolbar button{padding:9px 14px;border:0;border-radius:8px;background:#D5B05C;color:#071630;font-weight:800}@media print{.archive-view-toolbar{display:none}body{padding:0}}</style></head><body><div class='archive-view-toolbar'><span>"+escapeHtml(snap.session.name)+" · "+escapeHtml(snap.term.name)+" · "+escapeHtml(ca.name)+" · Read-only</span><button onclick='window.print()'>Print / Save PDF</button></div>"+html+"</body></html>");
+        win.document.close();
+      }finally{state=oldState;}
+    });
+  }).catch(function(e){try{win.close();}catch(_){}toast(e.message||"Could not display archived results.","error");});
+}
 
 function printArchivedClass(archiveId){
   apiCall("/term-archives?id="+encodeURIComponent(archiveId)+"&summary=1", {method:"GET"}).then(function(summary){
