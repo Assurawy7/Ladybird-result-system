@@ -1,5 +1,7 @@
 "use strict";
 const assert = require("assert");
+const fs = require("fs");
+const path = require("path");
 const { _internals } = require("../netlify/functions/term-archives");
 const { keyBelongsToClass, keyBelongsToStudent, keyBelongsToTerm, termStateSlice, archiveClassSummary, sliceSnapshotForClass, stableStringify, mergeArchivedAcademicState } = _internals;
 
@@ -117,3 +119,14 @@ assert.strictEqual(restoredState.attendance["stu2_session-a_term-1"].present, 90
 assert.strictEqual(restoredState.terms.some(x=>x.id==="term-1"), true);
 
 console.log("Term archive slice and class filtering tests passed.");
+
+
+// Re-archiving contract: a restored snapshot stays immutable, while a fresh
+// archive ID may be created for the same term after its prior restore.
+const archiveHandlerSource = fs.readFileSync(path.join(__dirname, "../netlify/functions/term-archives.js"), "utf8");
+const rearchiveMigration = fs.readFileSync(path.join(__dirname, "../db/migrations/0018_term_archive_rearchive.sql"), "utf8");
+assert.match(archiveHandlerSource, /NOT EXISTS\s*\(SELECT 1 FROM term_archive_restores r WHERE r\.archive_id=a\.id\)/);
+assert.match(archiveHandlerSource, /SELECT archive_id FROM term_archive_restores WHERE archive_id=\$1/);
+assert.match(rearchiveMigration, /DROP CONSTRAINT IF EXISTS term_archives_session_id_term_id_key/);
+assert.doesNotMatch(rearchiveMigration, /DROP TABLE|TRUNCATE|DELETE FROM term_archives/i);
+console.log("Term archive re-archive contract tests passed.");
