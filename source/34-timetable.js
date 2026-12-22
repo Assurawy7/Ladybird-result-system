@@ -95,11 +95,18 @@ function renderTimetableManager(){
     '<p class="muted small">Monday–Thursday have 8 periods; Friday has 6. Start and end times can be adjusted for your school day. Unassigned periods may be left blank.</p></div>'+
     '<div class="card"><div class="card-header"><h3>Timetable drafts</h3><button class="btn btn-ghost btn-sm" onclick="loadTimetableDrafts()">Refresh drafts</button></div><div id="tt-drafts"><p class="muted">Save at least one class to create a draft.</p></div></div>'+
     '<div class="card"><div class="card-header"><h3>Previous timetable versions</h3><button class="btn btn-ghost btn-sm" onclick="loadTimetableVersions()">Load versions</button></div><div id="tt-versions"><p class="muted">Published versions stay unchanged. Restoring one copies it into a new draft for review.</p></div></div>'+
-    '<details class="card tt-advanced-editor"><summary>Advanced manual timetable editor</summary><div class="card-header"><h3 id="tt-editor-heading">Manual period editor</h3><span class="muted">For individual period adjustments</span></div>'+
+    '<details class="card tt-advanced-editor" ontoggle="if(this.open)loadAdvancedTimetableEditor()"><summary>Advanced manual timetable editor</summary><div class="card-header"><h3 id="tt-editor-heading">Manual period editor</h3><span class="muted">For individual period adjustments</span></div>'+
     '<label>Timetable title<input id="tt-title" class="form-control" maxlength="100" value="School timetable"></label><div id="tt-editor-rows"></div>'+
     '<div class="form-actions"><button class="btn btn-secondary" onclick="addTimetableEditorRow()">Add period</button><button class="btn btn-primary" onclick="saveTimetableDraft()">Save complete draft</button></div></details></div>';
 }
-var _ttBuilderSavedSlots=[], _ttBuilderSaving=false;
+var _ttBuilderSavedSlots=[], _ttBuilderSaving=false, _ttAdvancedLoadedForId="";
+function loadAdvancedTimetableEditor(){
+  var root=document.getElementById("tt-editor-rows");if(!root||root.children.length)return;
+  _ttBuilderSavedSlots.forEach(function(slot){addTimetableEditorRow(slot);});
+  if(!_ttBuilderSavedSlots.length)addTimetableEditorRow();
+  _ttAdvancedLoadedForId=_ttEditingId||"new";
+}
+
 var TT_BUILDER_DAYS=[{day:1,name:"Monday",periods:8},{day:2,name:"Tuesday",periods:8},{day:3,name:"Wednesday",periods:8},{day:4,name:"Thursday",periods:8},{day:5,name:"Friday",periods:6}];
 function timetableBuilderDefaultTime(period){
   var start=8*60+(period-1)*40,end=start+40;
@@ -301,13 +308,13 @@ function saveTimetableDraft(){
 
   fetch("/.netlify/functions/timetable",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"save-draft",versionId:_ttEditingId||undefined,title:(document.getElementById("tt-title")||{}).value||"School timetable",slots:slots})})
   .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not save timetable draft.");return j;});})
-  .then(function(j){toast("Draft saved with "+j.slots+" periods.");_ttEditingId=null;root.innerHTML="";addTimetableEditorRow();var heading=document.getElementById("tt-editor-heading");if(heading)heading.textContent="Create timetable draft";loadTimetableDrafts();})
+  .then(function(j){toast("Draft saved with "+j.slots+" periods.");_ttEditingId=j.versionId;_ttBuilderSavedSlots=slots;_ttAdvancedLoadedForId="";root.innerHTML="";var heading=document.getElementById("tt-editor-heading");if(heading)heading.textContent="Manual period editor";loadTimetableDrafts();})
   .catch(function(e){toast(e.message||"Could not save timetable draft.","error");});
 }
 
 /* Print only the currently authorized, server-filtered timetable view. */
 function printTimetable(){
-  var data=_ttData||{}, slots=data.slots||[];
+  var data=_ttData||{}, slots=timetableVisibleSlots();
   if(!data.version||!slots.length){toast("There is no published timetable to print.","warn");return;}
   var area=document.getElementById("print-area");
   if(!area){toast("The print area is unavailable.","error");return;}
