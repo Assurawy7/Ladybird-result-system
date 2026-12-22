@@ -16,9 +16,7 @@ checks.push(
  ["same-day class and teacher overlaps are checked in the editor",/a\.startsAt<b\.endsAt&&b\.startsAt<a\.endsAt/.test(source)&&/the same class/.test(source)&&/the same teacher/.test(source)],
  ["timetable editor has extra mobile bottom clearance",/tt-manager-stack/.test(source)]
 );
-let fail=0;checks.forEach(([n,ok])=>{console.log((ok?"PASS ":"FAIL ")+n);if(!ok)fail++;});console.log((checks.length-fail)+" passed, "+fail+" failed");process.exit(fail?1:0);
-
-
+let fail=0;checks.forEach(([n,ok])=>{console.log((ok?"PASS ":"FAIL ")+n);if(!ok)fail++;});
 const timetableSource = fs.readFileSync(path.join(R,"source/34-timetable.js"),"utf8");
 const timetableService = fs.readFileSync(path.join(R,"netlify/functions/_timetable-service.js"),"utf8");
 const stylesheet = fs.readFileSync(path.join(R,"styles.css"),"utf8");
@@ -33,3 +31,4 @@ const extra=[
  ["navigation drawer supports vertical touch scrolling",/\.sidebar\{[^}]*overflow-y:auto[^}]*touch-action:pan-y/s.test(stylesheet)&&/height:calc\(100dvh - var\(--topbar-h\)\)/.test(stylesheet)]
 ];
 extra.forEach(([name,ok])=>{console.log((ok?"PASS ":"FAIL ")+name);if(!ok)fail++;});
+console.log((checks.length+extra.length-fail)+" passed, "+fail+" failed");process.exit(fail?1:0);
