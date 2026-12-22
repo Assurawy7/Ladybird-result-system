@@ -109,7 +109,7 @@ function renderShell(){
     .map(function(id){
       var n = NAV_ITEMS.filter(function(x){return x.id===id;})[0];
       var active = state.view===id ? " active" : "";
-      return '<button class="mnav-item'+active+'" data-action="goto" data-view="'+id+'">'+ICONS(id===?"message":n.icon)+'<span>'+(id===?"Messages":n.label)+'</span></button>';
+      return '<button class="mnav-item'+active+'" data-action="goto" data-view="'+id+'">'+ICONS(n.icon)+'<span>'+n.label+'</span></button>';
     }).join("");
 
   var sessionOptions = state.sessions.map(function(s){
