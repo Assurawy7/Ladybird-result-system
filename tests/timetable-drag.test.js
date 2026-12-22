@@ -31,4 +31,13 @@ const extra=[
  ["navigation drawer supports vertical touch scrolling",/\.sidebar\{[^}]*overflow-y:auto[^}]*touch-action:pan-y/s.test(stylesheet)&&/height:calc\(100dvh - var\(--topbar-h\)\)/.test(stylesheet)]
 ];
 extra.forEach(([name,ok])=>{console.log((ok?"PASS ":"FAIL ")+name);if(!ok)fail++;});
+
+const rolloverMigration = fs.readFileSync(path.join(R,"db/migrations/0019_timetable_safe_version_rollover.sql"),"utf8");
+const uiChecks=[
+ ["mobile guided timetable stacks each period into a card",/\.tt-builder-table tbody tr\{display:grid/.test(stylesheet)],
+ ["mobile teacher selector is full-width and does not require horizontal panning",/\.tt-builder-table tbody td:nth-child\(4\)::before\{content:"Teacher"/.test(stylesheet)&&/\.tt-builder-table select,.tt-builder-table input\{width:100%;min-width:0/.test(stylesheet)],
+ ["published timetable rollover only allows PUBLISHED to ARCHIVED",/NEW\.status = 'ARCHIVED'/.test(rolloverMigration)&&/NEW\.title = OLD\.title/.test(rolloverMigration)],
+ ["archived timetable slots remain immutable",/v_status IN \('PUBLISHED','ARCHIVED'\)/.test(rolloverMigration)]
+];
+uiChecks.forEach(([name,ok])=>{console.log((ok?"PASS ":"FAIL ")+name);if(!ok)fail++;});
 console.log((checks.length+extra.length-fail)+" passed, "+fail+" failed");process.exit(fail?1:0);
