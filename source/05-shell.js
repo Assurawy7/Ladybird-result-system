@@ -12,7 +12,6 @@ var NAV_ITEMS = [
   { id:"reports", label:"Report Cards", icon:"doc", roles:"ALL" },
   { id:"attendance", label:"Attendance", icon:"calendar", roles:["SUPER_ADMIN","ADMIN","PRINCIPAL","ACADEMIC_SUPERVISOR","TEACHER"], needsForm:true },
   { id:"timetable", label:"Timetable", icon:"calendar", roles:["SUPER_ADMIN","ADMIN","PRINCIPAL","ACADEMIC_SUPERVISOR","TEACHER"] },
-  { id:"staff-messages", label:"Staff Messages", icon:"users", roles:["SUPER_ADMIN","ADMIN","PRINCIPAL","ACADEMIC_SUPERVISOR","TEACHER","ACCOUNTANT","PROPRIETOR"] },
   { id:"parents", label:"Parents", icon:"users", roles:["SUPER_ADMIN","ADMIN","PRINCIPAL","TEACHER"], needsForm:true },
   { id:"fees", label:"Fees", icon:"wallet", roles:["SUPER_ADMIN","ADMIN","ACCOUNTANT","PROPRIETOR"] },
   { id:"analytics", label:"Analytics", icon:"chart", roles:["SUPER_ADMIN","ADMIN","PRINCIPAL","ACADEMIC_SUPERVISOR"] },
@@ -20,8 +19,8 @@ var NAV_ITEMS = [
   { id:"audit", label:"Audit Log", icon:"clock", roles:["SUPER_ADMIN","ADMIN"] }
 ];
 
-var ADMIN_MOBILE_PRIORITY = ["dashboard","approvals","reports","teachers","staff-messages","students","attendance","parents","fees","settings","analytics","audit"];
-var TEACHER_MOBILE_PRIORITY = ["dashboard","score-entry","form-review","timetable","staff-messages","students","reports","settings"];
+var ADMIN_MOBILE_PRIORITY = ["dashboard","approvals","reports","teachers",,"students","attendance","parents","fees","settings","analytics","audit"];
+var TEACHER_MOBILE_PRIORITY = ["dashboard","score-entry","form-review","timetable",,"students","reports","settings"];
 
 function mobileNavIdsFor(user){
   var visible = navVisibleFor(user);
@@ -110,7 +109,7 @@ function renderShell(){
     .map(function(id){
       var n = NAV_ITEMS.filter(function(x){return x.id===id;})[0];
       var active = state.view===id ? " active" : "";
-      return '<button class="mnav-item'+active+'" data-action="goto" data-view="'+id+'">'+ICONS(id==="staff-messages"?"message":n.icon)+'<span>'+(id==="staff-messages"?"Messages":n.label)+'</span></button>';
+      return '<button class="mnav-item'+active+'" data-action="goto" data-view="'+id+'">'+ICONS(id===?"message":n.icon)+'<span>'+(id===?"Messages":n.label)+'</span></button>';
     }).join("");
 
   var sessionOptions = state.sessions.map(function(s){
@@ -166,7 +165,6 @@ function renderCurrentView(){
       case "fees": return renderFeesView();
       case "attendance": return renderAttendanceView();
       case "timetable": return renderTimetableView();
-      case "staff-messages": return renderStaffMessagesView();
       case "parents": return renderParentsView();
       case "analytics": return renderAnalyticsView();
       case "settings": return renderSettingsView();
