@@ -6,8 +6,17 @@ CREATE OR REPLACE FUNCTION ladybird_guard_published_timetable() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE v_status TEXT; v_id TEXT;
 BEGIN
-  IF TG_OP = 'DELETE' THEN v_id := OLD.version_id; ELSE v_id := NEW.version_id; END IF;
-  SELECT status INTO v_status FROM tt_versions WHERE id = v_id FOR UPDATE;
+  IF TG_OP = 'UPDATE' THEN
+    SELECT status INTO v_status FROM tt_versions WHERE id = OLD.version_id FOR UPDATE;
+    IF v_status IN ('PUBLISHED','ARCHIVED') THEN
+      RAISE EXCEPTION 'Published and archived timetable versions are immutable' USING ERRCODE = '55000';
+    END IF;
+    SELECT status INTO v_status FROM tt_versions WHERE id = NEW.version_id FOR UPDATE;
+  ELSIF TG_OP = 'DELETE' THEN
+    SELECT status INTO v_status FROM tt_versions WHERE id = OLD.version_id FOR UPDATE;
+  ELSE
+    SELECT status INTO v_status FROM tt_versions WHERE id = NEW.version_id FOR UPDATE;
+  END IF;
   IF v_status IN ('PUBLISHED','ARCHIVED') THEN
     RAISE EXCEPTION 'Published and archived timetable versions are immutable' USING ERRCODE = '55000';
   END IF;
