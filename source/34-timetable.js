@@ -1,19 +1,47 @@
 /* Slice 6 — timetable staff view. Server is authoritative for all access and validation. */
 var _ttData = null, _ttLoading = false, _ttEditingId = null, _ttError = "";
+var _ttViewMode="form", _ttClassFilter="";
+function timetableFormClassIds(){
+  var user=state.currentUser||{};
+  return Array.from(new Set((state.formTeacherAssignments||[]).filter(function(a){return a&&a.active&&a.teacherId===user.id&&a.classArmId;}).map(function(a){return a.classArmId;})));
+}
+function timetableVisibleSlots(){
+  var user=state.currentUser||{}, slots=(_ttData&&_ttData.slots)||[];
+  if(user.role==="TEACHER"){
+    var formIds=timetableFormClassIds();
+    if(_ttViewMode==="subject") return slots.filter(function(s){return s.teacherId===user.id;});
+    if(formIds.length) return slots.filter(function(s){return formIds.indexOf(s.classArmId)>-1;});
+    return slots.filter(function(s){return s.teacherId===user.id;});
+  }
+  if(_ttClassFilter) return slots.filter(function(s){return s.classArmId===_ttClassFilter;});
+  return slots;
+}
+function setTimetableViewMode(mode){_ttViewMode=mode;renderApp();}
+function setTimetableClassFilter(id){_ttClassFilter=id||"";renderApp();}
 function renderTimetableView(){
   if (!_ttData && !_ttLoading && !_ttError) loadTimetable();
   if (_ttLoading) return '<div class="page-header"><h2>Timetable</h2><p>Published teaching schedule</p></div><div class="card" role="status" aria-busy="true"><div class="card-header"><h3>Loading timetable</h3></div><div class="lb-skeleton-list"><span class="lb-skeleton lb-skeleton-line"></span><span class="lb-skeleton lb-skeleton-line"></span><span class="lb-skeleton lb-skeleton-line"></span><span class="lb-skeleton lb-skeleton-line"></span></div><span class="sr-only">Loading published timetable</span></div>';
   if (_ttError) return '<div class="page-header"><h2>Timetable</h2><p>Published teaching schedule</p></div><div class="empty-state lb-error-state" role="alert"><h3>Unable to load the timetable</h3><p>'+escapeHtml(_ttError)+'</p><button class="btn btn-secondary" type="button" onclick="retryTimetableLoad()">Try again</button></div>';
-  var v = _ttData && _ttData.version, slots = (_ttData && _ttData.slots) || [];
-  var days = ["","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
-  var rows = slots.map(function(s){
-    var cl=byId(state.classArms,s.classArmId)||{}, sub=byId(state.subjects,s.subjectId)||{}, teacher=byId(state.users,s.teacherId)||{};
+  var v=_ttData&&_ttData.version, allSlots=(_ttData&&_ttData.slots)||[], slots=timetableVisibleSlots();
+  var days=["","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+  var rows=slots.map(function(s){
+    var cl=byId(state.classArms,s.classArmId)||{},sub=byId(state.subjects,s.subjectId)||{},teacher=byId(state.users,s.teacherId)||{};
     return '<tr><td>'+escapeHtml(days[s.dayOfWeek]||"")+'</td><td>'+s.periodNo+'</td><td>'+escapeHtml(s.startsAt)+'–'+escapeHtml(s.endsAt)+'</td><td>'+escapeHtml(cl.name||"")+'</td><td>'+escapeHtml(sub.name||"")+'</td><td>'+escapeHtml(teacher.name||"")+'</td><td>'+escapeHtml(s.room||"")+'</td></tr>';
   }).join("");
-  var manager = state.currentUser && ["SUPER_ADMIN","ADMIN"].indexOf(state.currentUser.role)>-1;
-  return '<div class="page-header"><h2>Timetable</h2><p>Published teaching schedule. Your access is limited to your authorized teaching assignments.</p></div>'+
-    (v&&rows?'<button class="btn btn-secondary" type="button" onclick="printTimetable()">Print / Save as PDF</button>':'')+'<div class="card"><div class="card-header"><h3>'+(v?escapeHtml(v.title||"Published timetable"):"Published timetable")+'</h3><span class="status-badge '+(v?'status-active':'status-inactive')+'">'+(v?'Published':'Not published')+'</span></div>'+
-    (rows?'<div class="table-wrap"><table class="data-table"><thead><tr><th>Day</th><th>Period</th><th>Time</th><th>Class</th><th>Subject</th><th>Teacher</th><th>Room</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="empty-state"><h3>No published timetable yet</h3><p>Your school timetable will appear here after an administrator publishes it.</p></div>')+'</div>'+
+  var user=state.currentUser||{}, manager=user&&["SUPER_ADMIN","ADMIN"].indexOf(user.role)>-1;
+  var formIds=user.role==="TEACHER"?timetableFormClassIds():[];
+  var subjectCount=user.role==="TEACHER"?allSlots.filter(function(s){return s.teacherId===user.id;}).length:0;
+  var controls="";
+  if(user.role==="TEACHER"){
+    if(formIds.length&&subjectCount) controls='<div class="tt-view-switch"><button type="button" class="btn '+(_ttViewMode==="form"?"btn-primary":"btn-secondary")+'" onclick="setTimetableViewMode(\'form\')">My class timetable</button><button type="button" class="btn '+(_ttViewMode==="subject"?"btn-primary":"btn-secondary")+'" onclick="setTimetableViewMode(\'subject\')">My subject timetable</button></div>';
+    else controls='<p class="muted small">'+(formIds.length?"Showing the class timetable assigned to you.":"Showing your subject teaching periods.")+'</p>';
+  }else if(allSlots.length){
+    controls='<label class="tt-class-filter">Filter by class<select class="field-input" onchange="setTimetableClassFilter(this.value)"><option value="">All classes — whole-school timetable</option>'+timetableOptions(state.classArms).replace(/value="([^"]+)"/g,function(m,id){return 'value="'+id+'"'+(id===_ttClassFilter?' selected':'');})+'</select></label>';
+  }
+  return '<div class="page-header"><h2>Timetable</h2><p>'+(manager?"Whole-school published timetable. Filter by class when needed.":user.role==="TEACHER"?"Your timetable is filtered to your Form Teacher class or assigned teaching periods.":"Published teaching schedule.")+'</p></div>'+
+    controls+(v&&slots.length?'<button class="btn btn-secondary" type="button" onclick="printTimetable()">Print / Save as PDF</button>':'')+
+    '<div class="card"><div class="card-header"><h3>'+(v?escapeHtml(v.title||"Published timetable"):"Published timetable")+'</h3><span class="status-badge '+(v?'status-active':'status-inactive')+'">'+(v?'Published':'Not published')+'</span></div>'+
+    (rows?'<div class="table-wrap"><table class="data-table"><thead><tr><th>Day</th><th>Period</th><th>Time</th><th>Class</th><th>Subject</th><th>Teacher</th><th>Room</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="empty-state"><h3>'+(allSlots.length?"No periods match this timetable view":"No published timetable yet")+'</h3><p>'+(allSlots.length?"Choose another timetable view or class filter.":"Your school timetable will appear here after an administrator publishes it.")+'</p></div>')+'</div>'+
     (manager?renderTimetableManager():'');
 }
 function loadTimetable(){
@@ -57,14 +85,102 @@ function publishTimetableDraft(id){
 /* Manager-only timetable draft editor. The server revalidates every selected
    class, subject, teacher assignment and clash before storing the draft. */
 function renderTimetableManager(){
-  setTimeout(function(){var root=document.getElementById("tt-editor-rows");if(root&&!root.children.length)addTimetableEditorRow();},0);
-  return '<div class="tt-manager-stack"><div class="card"><div class="card-header"><h3 id="tt-editor-heading">Create timetable draft</h3><span class="muted">Drafts are private until published</span></div>'+
-    '<label>Timetable title<input id="tt-title" class="form-control" maxlength="100" value="School timetable"></label>'+
-    '<div id="tt-editor-rows"></div>'+
-    '<div class="form-actions"><button class="btn btn-secondary" onclick="addTimetableEditorRow()">Add period</button> <button class="btn btn-primary" onclick="saveTimetableDraft()">Save draft</button></div></div>'+
-    '<div class="card"><div class="card-header"><h3>Timetable drafts</h3><button class="btn btn-ghost btn-sm" onclick="loadTimetableDrafts()">Refresh drafts</button></div><div id="tt-drafts"><p class="muted">Load drafts to manage timetable versions.</p></div></div>'+
-    '<div class="card"><div class="card-header"><h3>Previous timetable versions</h3><button class="btn btn-ghost btn-sm" onclick="loadTimetableVersions()">Load versions</button></div><div id="tt-versions"><p class="muted">Published versions stay unchanged. Restoring one copies it into a new draft for you to review and publish.</p></div></div></div>'+
-    '<script>/* rows are initialized after the page render */</script>';
+  setTimeout(function(){if(document.getElementById("tt-builder-grid"))renderTimetableClassBuilder();},0);
+  return '<div class="tt-manager-stack">'+
+    '<div class="card tt-guided-builder"><div class="card-header"><div><h3>Build timetable class by class</h3><p class="muted small">Choose one class, fill its weekly periods, save it, then move to the next class. Your saved classes stay together in one draft.</p></div></div>'+
+    '<label>Class<select id="tt-builder-class" class="field-input" onchange="renderTimetableClassBuilder()"><option value="">Choose a class</option>'+timetableOptions(state.classArms)+'</select></label>'+
+    '<div class="tt-builder-summary" id="tt-builder-summary" aria-live="polite">Choose a class to begin.</div>'+
+    '<div id="tt-builder-grid"></div>'+
+    '<div class="form-actions"><button type="button" class="btn btn-primary" onclick="saveTimetableClass()">Save this class to draft</button><button type="button" class="btn btn-secondary" onclick="loadTimetableDrafts()">Refresh saved drafts</button></div>'+
+    '<p class="muted small">Monday–Thursday have 8 periods; Friday has 6. Start and end times can be adjusted for your school day. Unassigned periods may be left blank.</p></div>'+
+    '<div class="card"><div class="card-header"><h3>Timetable drafts</h3><button class="btn btn-ghost btn-sm" onclick="loadTimetableDrafts()">Refresh drafts</button></div><div id="tt-drafts"><p class="muted">Save at least one class to create a draft.</p></div></div>'+
+    '<div class="card"><div class="card-header"><h3>Previous timetable versions</h3><button class="btn btn-ghost btn-sm" onclick="loadTimetableVersions()">Load versions</button></div><div id="tt-versions"><p class="muted">Published versions stay unchanged. Restoring one copies it into a new draft for review.</p></div></div>'+
+    '<details class="card tt-advanced-editor"><summary>Advanced manual timetable editor</summary><div class="card-header"><h3 id="tt-editor-heading">Manual period editor</h3><span class="muted">For individual period adjustments</span></div>'+
+    '<label>Timetable title<input id="tt-title" class="form-control" maxlength="100" value="School timetable"></label><div id="tt-editor-rows"></div>'+
+    '<div class="form-actions"><button class="btn btn-secondary" onclick="addTimetableEditorRow()">Add period</button><button class="btn btn-primary" onclick="saveTimetableDraft()">Save complete draft</button></div></details></div>';
+}
+var _ttBuilderSavedSlots=[], _ttBuilderSaving=false;
+var TT_BUILDER_DAYS=[{day:1,name:"Monday",periods:8},{day:2,name:"Tuesday",periods:8},{day:3,name:"Wednesday",periods:8},{day:4,name:"Thursday",periods:8},{day:5,name:"Friday",periods:6}];
+function timetableBuilderDefaultTime(period){
+  var start=8*60+(period-1)*40,end=start+40;
+  function fmt(n){return String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");}
+  return {start:fmt(start),end:fmt(end)};
+}
+function timetableBuilderSubjectOptions(classId,selected){
+  var assigned=(state.teacherAssignments||[]).filter(function(a){return a&&a.active&&a.classArmId===classId&&a.subjectId;});
+  var ids=Array.from(new Set(assigned.map(function(a){return a.subjectId;})));
+  var subjects=(state.subjects||[]).filter(function(s){return ids.indexOf(s.id)>-1;});
+  if(!assigned.length) subjects=state.subjects||[];
+  return '<option value="">Free period / choose subject</option>'+subjects.map(function(s){return '<option value="'+escapeHtml(s.id)+'"'+(s.id===selected?' selected':'')+'>'+escapeHtml(s.name||s.id)+'</option>';}).join("");
+}
+function timetableBuilderTeacherOptions(classId,subjectId,selected){
+  var assigned=(state.teacherAssignments||[]).filter(function(a){return a&&a.active&&a.classArmId===classId&&a.subjectId===subjectId&&a.teacherId;});
+  var ids=Array.from(new Set(assigned.map(function(a){return a.teacherId;})));
+  var teachers=(state.users||[]).filter(function(u){return u.active&&u.role==="TEACHER"&&ids.indexOf(u.id)>-1;});
+  if(!assigned.length&&!(state.teacherAssignments||[]).length) teachers=(state.users||[]).filter(function(u){return u.active&&u.role==="TEACHER";});
+  return '<option value="">Choose teacher</option>'+teachers.map(function(t){return '<option value="'+escapeHtml(t.id)+'"'+(t.id===selected?' selected':'')+'>'+escapeHtml(t.name||t.username||t.id)+'</option>';}).join("");
+}
+function renderTimetableClassBuilder(){
+  var classSelect=document.getElementById("tt-builder-class"),root=document.getElementById("tt-builder-grid");
+  if(!classSelect||!root)return;
+  var classId=classSelect.value;
+  if(!classId){root.innerHTML='<p class="empty-inline">Choose a class to display its 38 weekly period slots.</p>';return;}
+  var existing=_ttBuilderSavedSlots.filter(function(s){return s.classArmId===classId;});
+  var lookup={};existing.forEach(function(s){lookup[s.dayOfWeek+":"+s.periodNo]=s;});
+  var html='<div class="tt-builder-days">';
+  TT_BUILDER_DAYS.forEach(function(day){
+    html+='<section class="tt-builder-day"><h4>'+day.name+' <span>'+day.periods+' periods</span></h4><div class="table-wrap"><table class="data-table tt-builder-table"><thead><tr><th>Period</th><th>Time</th><th>Subject</th><th>Teacher</th><th>Room (optional)</th></tr></thead><tbody>';
+    for(var p=1;p<=day.periods;p++){
+      var key=day.day+":"+p,s=lookup[key]||{},time=timetableBuilderDefaultTime(p);
+      html+='<tr data-ttb-row="'+key+'"><td><strong>'+p+'</strong></td><td><div class="tt-time-pair"><input aria-label="'+day.name+' period '+p+' start" type="time" data-ttb="start" value="'+escapeHtml(s.startsAt||time.start)+'"><input aria-label="'+day.name+' period '+p+' end" type="time" data-ttb="end" value="'+escapeHtml(s.endsAt||time.end)+'"></div></td>'+
+        '<td><select data-ttb="subject" onchange="timetableBuilderSubjectChanged(this)">'+timetableBuilderSubjectOptions(classId,s.subjectId)+'</select></td>'+
+        '<td><select data-ttb="teacher">'+timetableBuilderTeacherOptions(classId,s.subjectId,s.teacherId)+'</select></td>'+
+        '<td><input type="text" maxlength="40" data-ttb="room" placeholder="Optional" value="'+escapeHtml(s.room||"")+'"></td></tr>';
+    }
+    html+='</tbody></table></div></section>';
+  });
+  html+='</div>';
+  root.innerHTML=html;
+  var summary=document.getElementById("tt-builder-summary");
+  if(summary)summary.textContent=existing.length+" periods already saved for this class. Fill or adjust the periods, then save this class.";
+}
+function timetableBuilderSubjectChanged(select){
+  var row=select.closest("tr"),classSelect=document.getElementById("tt-builder-class");
+  if(!row||!classSelect)return;
+  var teacher=row.querySelector('[data-ttb="teacher"]'),previous=teacher?teacher.value:"";
+  if(teacher)teacher.innerHTML=timetableBuilderTeacherOptions(classSelect.value,select.value,previous);
+}
+function saveTimetableClass(){
+  if(_ttBuilderSaving)return;
+  var classSelect=document.getElementById("tt-builder-class"),root=document.getElementById("tt-builder-grid");
+  var classId=classSelect&&classSelect.value;
+  if(!classId||!root){toast("Choose a class first.","warn");return;}
+  var slots=[],invalid=false;
+  Array.prototype.forEach.call(root.querySelectorAll("[data-ttb-row]"),function(row){
+    var key=row.getAttribute("data-ttb-row").split(":"),day=Number(key[0]),period=Number(key[1]);
+    function val(k){var x=row.querySelector('[data-ttb="'+k+'"]');return x?x.value.trim():"";}
+    var subjectId=val("subject"),teacherId=val("teacher");
+    if(!subjectId&&!teacherId)return;
+    var start=val("start"),end=val("end"),errors=[];
+    if(!subjectId)errors.push("Choose a subject.");
+    if(!teacherId)errors.push("Choose a teacher.");
+    if(!start||!end||end<=start)errors.push("Check the period time.");
+    row.classList.toggle("tt-row-invalid",errors.length>0);
+    if(errors.length){invalid=true;return;}
+    slots.push({dayOfWeek:day,periodNo:period,startsAt:start,endsAt:end,classArmId:classId,subjectId:subjectId,teacherId:teacherId,room:val("room")});
+  });
+  if(invalid){toast("Complete the subject, teacher and valid times for each period you started.","warn");return;}
+  if(!slots.length){toast("Assign at least one subject and teacher to this class.","warn");return;}
+  var allSlots=_ttBuilderSavedSlots.filter(function(s){return s.classArmId!==classId;}).concat(slots);
+  if(allSlots.length>1000){toast("The draft exceeds the supported timetable size.","error");return;}
+  _ttBuilderSaving=true;
+  var buttons=document.querySelectorAll(".tt-guided-builder button");
+  Array.prototype.forEach.call(buttons,function(b){if(b.textContent.indexOf("Save this class")===0){b.disabled=true;b.textContent="Saving class…";}});
+  fetch("/.netlify/functions/timetable",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"save-draft",versionId:_ttEditingId||undefined,title:(document.getElementById("tt-title")||{}).value||"School timetable",slots:allSlots})})
+  .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not save class timetable.");return j;});})
+  .then(function(j){_ttEditingId=j.versionId;_ttBuilderSavedSlots=allSlots;var summary=document.getElementById("tt-builder-summary");if(summary)summary.textContent="Saved "+slots.length+" periods for "+(byId(state.classArms,classId)||{}).name+". "+allSlots.length+" periods now in this draft.";toast("Class timetable saved to draft.");loadTimetableDrafts();})
+  .catch(function(e){toast(e.message||"Could not save class timetable.","error");})
+  .finally(function(){_ttBuilderSaving=false;Array.prototype.forEach.call(buttons,function(b){if(b.textContent==="Saving class…"){b.disabled=false;b.textContent="Save this class to draft";}});});
 }
 function timetableOptions(items, label){
   return (items||[]).map(function(x){return '<option value="'+escapeHtml(x.id)+'">'+escapeHtml(x.name||x.fullName||x.username||x.id)+'</option>';}).join('');
@@ -133,13 +249,14 @@ function editTimetableDraft(id){
     .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Could not load draft.");return j;});})
     .then(function(j){
       _ttEditingId=id;
-      var root=document.getElementById("tt-editor-rows");if(!root)return;
-      root.innerHTML="";
+      _ttBuilderSavedSlots=j.slots||[];
+      var builderClass=document.getElementById("tt-builder-class");
+      if(builderClass&&builderClass.value)renderTimetableClassBuilder();
+      var root=document.getElementById("tt-editor-rows");
+      if(root){root.innerHTML="";(j.slots||[]).forEach(function(slot){addTimetableEditorRow(slot);});}
       var title=document.getElementById("tt-title");if(title)title.value=j.draft.title||"School timetable";
-      (j.slots||[]).forEach(function(slot){addTimetableEditorRow(slot);});
-      if(!j.slots||!j.slots.length)addTimetableEditorRow();
       var heading=document.getElementById("tt-editor-heading");if(heading)heading.textContent="Edit timetable draft";
-      toast("Draft loaded for editing.");
+      toast("Draft loaded. Choose a class to continue the guided builder.");
     }).catch(function(e){toast(e.message||"Could not load draft.","error");});
 }
 function saveTimetableDraft(){
