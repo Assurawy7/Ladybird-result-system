@@ -176,7 +176,7 @@ function renderTimetableClassBuilder(){
       html+='<tr data-ttb-row="'+key+'"><td><strong>'+p+'</strong></td><td><div class="tt-time-pair"><input aria-label="'+day.name+' period '+p+' start" type="time" data-ttb="start" value="'+escapeHtml(s.startsAt||time.start)+'"><input aria-label="'+day.name+' period '+p+' end" type="time" data-ttb="end" value="'+escapeHtml(s.endsAt||time.end)+'"></div></td>'+
         '<td><select data-ttb="subject" onchange="timetableBuilderSubjectChanged(this)">'+timetableBuilderSubjectOptions(classId,s.subjectId)+'</select></td>'+
         '<td><select data-ttb="teacher">'+timetableBuilderTeacherOptions(classId,s.subjectId,s.teacherId)+'</select></td>'+
-        '<td><input type="text" maxlength="40" data-ttb="room" placeholder="Optional" value="'+escapeHtml(s.room||"")+'"></td></tr>';
+        '<td><input type="text" maxlength="40" data-ttb="room" placeholder="Optional" value="'+escapeHtml(s.room||"")+'"><button type="button" class="btn btn-ghost btn-sm" onclick="clearTimetableBuilderPeriod(this)">Clear period</button></td></tr>';
     }
     html+='</tbody></table></div></section>';
   });
@@ -184,6 +184,12 @@ function renderTimetableClassBuilder(){
   root.innerHTML=html;
   var summary=document.getElementById("tt-builder-summary");
   if(summary)summary.textContent=existing.length+" periods already saved for this class. Fill or adjust the periods, then save this class.";
+}
+function clearTimetableBuilderPeriod(button){
+  var row=button&&button.closest?button.closest("[data-ttb-row]"):null;
+  if(!row)return;
+  ["subject","teacher","room"].forEach(function(key){var field=row.querySelector('[data-ttb="'+key+'"]');if(field)field.value="";});
+  row.classList.remove("tt-row-invalid");
 }
 function timetableBuilderSubjectChanged(select){
   var row=select.closest("tr"),classSelect=document.getElementById("tt-builder-class");
