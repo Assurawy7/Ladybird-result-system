@@ -88,10 +88,18 @@ function toggleAcademicSession(sessionId){
 function deleteAcademicSession(sessionId){
   var session = byId(state.sessions, sessionId); if (!session) return;
   if (sessionId === state.currentSessionId){ toast("Switch to another academic session before deleting this one.", "error"); return; }
-  if (state.terms.some(function(t){return t.sessionId===sessionId;})){ toast("This session still contains terms. Preserve its academic history or remove its terms first.", "error"); return; }
-  var archived = (typeof _termArchiveRows!=="undefined" && _termArchiveRows.some(function(x){return x.session_id===sessionId || x.sessionId===sessionId;}));
-  if (archived){ toast("This session has archived history and cannot be deleted. Deactivate it instead.", "error"); return; }
-  if (!window.confirm("Delete academic session "+session.name+"? This cannot be undone.")) return;
+  var terms = state.terms.filter(function(t){return t.sessionId===sessionId;});
+  var termIds = terms.map(function(t){return t.id;});
+  var archived = (typeof _termArchiveRows!=="undefined" && _termArchiveRows.some(function(x){return x.session_id===sessionId || x.sessionId===sessionId || termIds.indexOf(x.term_id||x.termId)>-1;}));
+  var hasRows = ["scores","teacherAssignments","formTeacherAssignments"].some(function(key){
+    return (state[key]||[]).some(function(x){return x.sessionId===sessionId || termIds.indexOf(x.termId)>-1;});
+  });
+  var hasMaps = ["subjectProgress","classSubjectStatus","classApproval","studentComments","domainScores","attendance"].some(function(key){
+    return Object.keys(state[key]||{}).some(function(k){return k.indexOf(sessionId)>-1 || termIds.some(function(id){return k.indexOf(id)>-1;});});
+  });
+  if (archived || hasRows || hasMaps){ toast("This session contains academic or archived history and cannot be deleted. Deactivate it to preserve its records.", "error"); return; }
+  if (!window.confirm("Delete unused session "+session.name+" and its "+terms.length+" empty term(s)? This cannot be undone.")) return;
+  state.terms = state.terms.filter(function(t){return t.sessionId!==sessionId;});
   state.sessions = state.sessions.filter(function(x){return x.id!==sessionId;});
   addAudit(state, "Academic session deleted", session.name);
   scheduleSave(); renderApp();
