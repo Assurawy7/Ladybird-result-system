@@ -3,7 +3,7 @@ var _ttData = null, _ttLoading = false, _ttEditingId = null, _ttError = "";
 var _ttViewMode="form", _ttClassFilter="";
 function timetableFormClassIds(){
   var user=state.currentUser||{};
-  return Array.from(new Set((state.formTeacherAssignments||[]).filter(function(a){return a&&a.active&&a.teacherId===user.id&&a.classArmId;}).map(function(a){return a.classArmId;})));
+  return Array.from(new Set((state.formTeacherAssignments||[]).filter(function(a){return a&&a.active&&a.teacherId===user.id&&a.classArmId&&(!a.sessionId||a.sessionId===state.currentSessionId);}).map(function(a){return a.classArmId;})));
 }
 function timetableVisibleSlots(){
   var user=state.currentUser||{}, slots=(_ttData&&_ttData.slots)||[];
@@ -114,14 +114,14 @@ function timetableBuilderDefaultTime(period){
   return {start:fmt(start),end:fmt(end)};
 }
 function timetableBuilderSubjectOptions(classId,selected){
-  var assigned=(state.teacherAssignments||[]).filter(function(a){return a&&a.active&&a.classArmId===classId&&a.subjectId;});
+  var assigned=(state.teacherAssignments||[]).filter(function(a){return a&&a.active&&a.classArmId===classId&&a.subjectId&&(!a.sessionId||a.sessionId===state.currentSessionId)&&(!a.termId||a.termId===state.currentTermId);});
   var ids=Array.from(new Set(assigned.map(function(a){return a.subjectId;})));
   var subjects=(state.subjects||[]).filter(function(s){return ids.indexOf(s.id)>-1;});
   if(!assigned.length) subjects=state.subjects||[];
   return '<option value="">Free period / choose subject</option>'+subjects.map(function(s){return '<option value="'+escapeHtml(s.id)+'"'+(s.id===selected?' selected':'')+'>'+escapeHtml(s.name||s.id)+'</option>';}).join("");
 }
 function timetableBuilderTeacherOptions(classId,subjectId,selected){
-  var assigned=(state.teacherAssignments||[]).filter(function(a){return a&&a.active&&a.classArmId===classId&&a.subjectId===subjectId&&a.teacherId;});
+  var assigned=(state.teacherAssignments||[]).filter(function(a){return a&&a.active&&a.classArmId===classId&&a.subjectId===subjectId&&a.teacherId&&(!a.sessionId||a.sessionId===state.currentSessionId)&&(!a.termId||a.termId===state.currentTermId);});
   var ids=Array.from(new Set(assigned.map(function(a){return a.teacherId;})));
   var teachers=(state.users||[]).filter(function(u){return u.active&&u.role==="TEACHER"&&ids.indexOf(u.id)>-1;});
   if(!assigned.length&&!(state.teacherAssignments||[]).length) teachers=(state.users||[]).filter(function(u){return u.active&&u.role==="TEACHER";});
