@@ -5,7 +5,7 @@
 function renderUsersSettings(){
   var currentUserRole = state.currentUser.role;
   var currentUserId = state.currentUser.id;
-  var wholeSchoolUsers = state.users.filter(function(u){return u.role!=="TEACHER";});
+  var wholeSchoolUsers = state.users.slice();
   var rows = wholeSchoolUsers.map(function(u){
     var protectedRow = u.role==="SUPER_ADMIN" || u.id===currentUserId;
     var contactBtn = (u.role!=="SUPER_ADMIN" || currentUserRole==="SUPER_ADMIN") ? '<button class="btn btn-sm btn-ghost" onclick="openStaffContactForm(\''+u.id+'\')">Contact</button>' : '';
@@ -51,6 +51,10 @@ function deleteWholeSchoolUser(userId){
   if (u.id === state.currentUser.id){ toast("You can't delete your own account while logged in as it.", "error"); return; }
   if (u.role === "SUPER_ADMIN"){ toast("Super Admin accounts are protected and can't be deleted.", "error"); return; }
   if (!window.confirm("Permanently delete "+u.name+"'s account ("+ROLE_LABELS[u.role]+")? This cannot be undone.")) return;
+  if (u.role === "TEACHER") {
+    (state.teacherAssignments||[]).forEach(function(a){if(a.teacherId===userId)a.active=false;});
+    (state.formTeacherAssignments||[]).forEach(function(a){if(a.teacherId===userId)a.active=false;});
+  }
   state.users = state.users.filter(function(x){return x.id!==userId;});
   addAudit(state, "User deleted", u.name);
   toast("User deleted.");
