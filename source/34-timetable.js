@@ -74,7 +74,7 @@ function beginPublishedTimetableEdit(){
       if(picker)renderTimetableClassBuilder();
       var title=document.getElementById("tt-title");if(title)title.value=d.draft.title||"School timetable";
       var heading=document.getElementById("tt-editor-heading");if(heading)heading.textContent="Edit timetable revision";
-      toast(d.draft.sourceVersionId?"A separate draft is ready. Edit your assigned class periods, then publish the reviewed whole-school timetable.":"No timetable has been published yet. A new blank draft is ready for your assigned class.");
+      toast("A draft is ready. Edit your assigned class periods, then publish the reviewed whole-school timetable.");
       loadTimetableDrafts();
     })
     .catch(function(e){toast(e.message||"Could not start timetable editing.","error");});
