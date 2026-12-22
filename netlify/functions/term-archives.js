@@ -287,7 +287,7 @@ exports.handler = async (event) => {
           (body.sessionId === state.currentSessionId && currentTerm && term.order >= currentTerm.order)) {
         throw fail(409, "Only a completed term before the current term can be archived.");
       }
-      const existing = await client.query("SELECT id FROM term_archives WHERE session_id=$1 AND term_id=$2", [body.sessionId, body.termId]);
+      const existing = await client.query("SELECT a.id FROM term_archives a WHERE a.session_id=$1 AND a.term_id=$2 AND a.status='COMPLETE' AND NOT EXISTS (SELECT 1 FROM term_archive_restores r WHERE r.archive_id=a.id) LIMIT 1", [body.sessionId, body.termId]);
       if (existing.rows.length) throw fail(409, "This term has already been archived.");
       const academic = termStateSlice(state, body.sessionId, body.termId);
       const relational = await loadRelationalHistory(client, body.sessionId, body.termId);
