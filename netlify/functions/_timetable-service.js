@@ -153,19 +153,20 @@ async function clonePublishedForEdit(actor) {
   if (!canManage(actor, access)) throw forbidden();
   return withTransaction(async c => {
     const v = await c.query("SELECT id,title FROM tt_versions WHERE status='PUBLISHED' ORDER BY published_at DESC LIMIT 1 FOR UPDATE");
-    if (!v.rows.length) throw new FeesError(404, "There is no published timetable to edit.", "NO_PUBLISHED_VERSION");
-    const sourceId = v.rows[0].id;
-    const source = await c.query("SELECT id,day_of_week,period_no,starts_at::text,ends_at::text,class_arm_id,subject_id,teacher_id,room FROM tt_slots WHERE version_id=$1 ORDER BY day_of_week,period_no,class_arm_id", [sourceId]);
-    if (!source.rows.length) throw bad("The published timetable has no periods to copy.");
+    const sourceId = v.rows.length ? v.rows[0].id : null;
+    const source = sourceId
+      ? await c.query("SELECT id,day_of_week,period_no,starts_at::text,ends_at::text,class_arm_id,subject_id,teacher_id,room FROM tt_slots WHERE version_id=$1 ORDER BY day_of_week,period_no,class_arm_id", [sourceId])
+      : { rows: [] };
+    if (sourceId && !source.rows.length) throw bad("The published timetable has no periods to copy.");
     const id = "tt_" + require("crypto").randomBytes(10).toString("hex");
-    const title = clean("Revision: " + (v.rows[0].title || "School timetable"), 100);
+    const title = sourceId ? clean("Revision: " + (v.rows[0].title || "School timetable"), 100) : "School timetable";
     await c.query("INSERT INTO tt_versions(id,status,created_by,title) VALUES($1,'DRAFT',$2,$3)", [id, actor.id, title]);
     for (const x of source.rows) {
       await c.query("INSERT INTO tt_slots(id,version_id,day_of_week,period_no,starts_at,ends_at,class_arm_id,subject_id,teacher_id,room) VALUES($1,$2,$3,$4,$5::time,$6::time,$7,$8,$9,$10)",
         ["ts_" + require("crypto").randomBytes(10).toString("hex"), id, x.day_of_week, x.period_no, String(x.starts_at).slice(0,5), String(x.ends_at).slice(0,5), x.class_arm_id, x.subject_id, x.teacher_id, x.room]);
     }
     await c.query("INSERT INTO audit_events(actor_id,actor_role,category,action,subject,details) VALUES($1,$2,'TIMETABLE','DRAFT_CLONED_FROM_PUBLISHED',$3,$4::jsonb)",
-      [actor.id, actor.role, id, JSON.stringify({ sourceVersionId: sourceId, slots: source.rows.length })]);
+      [actor.id, actor.role, id, JSON.stringify({ sourceVersionId: sourceId, slots: source.rows.length, createdBlank: !sourceId })]);
     return { versionId: id, sourceVersionId: sourceId, status: "DRAFT", slots: source.rows.length };
   });
 }
