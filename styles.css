@@ -2056,3 +2056,9 @@ th.sticky-col{background:linear-gradient(180deg,#E6EDF7 0%,#DCE6F2 100%);}
 .lb-error-state{border-color:#E8C9C5;background:linear-gradient(145deg,#FFFCFB,#FFF4F1)}
 @media(max-width:480px){.analytics-completion-card{padding:15px}.analytics-completion-card .card-header{gap:8px}}
 @media(prefers-reduced-motion:reduce){.analytics-completion-track span{transition:none}}
+
+
+/* Keep the complete navigation drawer vertically scrollable on touch and desktop. */
+.sidebar{min-height:0;max-height:calc(100dvh - var(--topbar-h));overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;scrollbar-gutter:stable;}
+.sidebar .nav-item{flex:0 0 auto;}
+@media(max-width:880px){.sidebar{top:var(--topbar-h);bottom:0;height:calc(100dvh - var(--topbar-h));max-height:none;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;}}
