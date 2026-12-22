@@ -68,7 +68,7 @@ async function getClassTimetable(classArmId) {
 async function saveDraft(actor, input) {
   if (!MANAGERS.includes(actor.role)) throw forbidden();
   const title = clean(input.title || "School timetable", 100);
-  if (!Array.isArray(input.slots) || input.slots.length > 500) throw bad("Provide no more than 500 timetable periods.");
+  if (!Array.isArray(input.slots) || input.slots.length > 1000) throw bad("Provide no more than 1000 timetable periods.");
   return withTransaction(async c=>{
     const r = await refs(c.query.bind(c));
     const classIds = new Set(r.classes.map(x=>x.id)), subjectIds = new Set(r.subjects.map(x=>x.id));
