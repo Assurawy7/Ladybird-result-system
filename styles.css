@@ -2062,3 +2062,28 @@ th.sticky-col{background:linear-gradient(180deg,#E6EDF7 0%,#DCE6F2 100%);}
 .sidebar{min-height:0;max-height:calc(100dvh - var(--topbar-h));overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;scrollbar-gutter:stable;}
 .sidebar .nav-item{flex:0 0 auto;}
 @media(max-width:880px){.sidebar{top:var(--topbar-h);bottom:0;height:calc(100dvh - var(--topbar-h));max-height:none;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;}}
+
+
+/* Guided timetable builder: one class at a time, with the Friday six-period limit. */
+.tt-guided-builder>label{display:block;max-width:420px;margin:8px 0 14px;font-weight:700}
+.tt-builder-summary{padding:10px 12px;margin:8px 0 14px;border-radius:10px;background:#EEF3F9;color:#29435F;font-size:12px;font-weight:700}
+.tt-builder-days{display:grid;gap:14px}
+.tt-builder-day h4{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 7px;color:var(--navy-800)}
+.tt-builder-day h4 span{font-size:11px;color:var(--text-muted);font-weight:600}
+.tt-builder-table{min-width:760px}
+.tt-builder-table td{padding:7px 8px}
+.tt-builder-table select,.tt-builder-table input{width:100%;min-width:110px;min-height:38px;padding:7px 9px;font-size:12px}
+.tt-builder-table td:first-child{width:55px}
+.tt-time-pair{display:flex;gap:5px;min-width:210px}
+.tt-time-pair input{min-width:0}
+.tt-class-filter{display:flex;align-items:center;gap:10px;max-width:420px;margin:8px 0 14px;font-weight:700}
+.tt-class-filter select{flex:1;min-width:0}
+.tt-view-switch{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 14px}
+.tt-advanced-editor{padding:14px;margin-top:14px}
+.tt-advanced-editor>summary{font-weight:800;color:var(--navy-800);cursor:pointer}
+@media(max-width:560px){
+  .tt-builder-table{min-width:720px}
+  .tt-class-filter{display:block}
+  .tt-class-filter select{display:block;width:100%;margin-top:6px}
+  .tt-view-switch .btn{flex:1 1 145px}
+}
