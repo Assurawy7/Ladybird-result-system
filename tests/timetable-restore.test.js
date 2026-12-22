@@ -29,8 +29,9 @@ const q = async (sql, p) => {
   const s = sql.replace(/\s+/g, " ").trim(); p = p || []; DB.sqlLog.push(s);
   if (/FROM school_state WHERE id=1/.test(s)) { const x = DB.school; return { rows: [{ classes: x.classes, subjects: x.subjects, users: x.users, ta: x.ta, fta: x.fta }] }; }
   if (/^SELECT id,title,status FROM tt_versions WHERE id=\$1$/.test(s)) return { rows: DB.versions.filter((v) => v.id === p[0]).map((v) => ({ id: v.id, title: v.title, status: v.status })) };
-  if (/^SELECT id,status FROM tt_versions WHERE id=\$1 FOR UPDATE/.test(s)) return { rows: DB.versions.filter((v) => v.id === p[0]).map((v) => ({ id: v.id, status: v.status })) };
+  if (/^SELECT id,status(?:,created_by)? FROM tt_versions WHERE id=\\$1 FOR UPDATE/.test(s)) return { rows: DB.versions.filter((v) => v.id === p[0]).map((v) => ({ id: v.id, status: v.status, created_by: v.created_by })) };
   if (/FROM tt_slots WHERE version_id=\$1 ORDER BY day_of_week/.test(s)) return { rows: DB.slots.filter((x) => x.version_id === p[0]) };
+  if (/^SELECT id,title FROM tt_versions WHERE status='PUBLISHED'/.test(s)) { const v=DB.versions.filter((x)=>x.status==="PUBLISHED").sort((a,b)=>String(b.published_at).localeCompare(String(a.published_at)))[0]; return { rows: v?[{id:v.id,title:v.title}]:[] }; }
   if (/^INSERT INTO tt_versions\(id,status,created_by,title\)/.test(s)) { DB.versions.push({ id: p[0], status: "DRAFT", created_by: p[1], title: p[2], created_at: "now", published_at: null }); return { rows: [] }; }
   if (/^INSERT INTO tt_slots/.test(s)) {
     if (DB.slots.some((x) => x.id === p[0])) throw new Error("duplicate key value violates unique constraint tt_slots_pkey");
@@ -46,6 +47,7 @@ const q = async (sql, p) => {
     rows.sort((a, b) => String(b.published_at).localeCompare(String(a.published_at))); return { rows };
   }
   if (/^SELECT count\(\*\)::int AS n FROM tt_slots/.test(s)) return { rows: [{ n: DB.slots.filter((x) => x.version_id === p[0]).length }] };
+  if (/^UPDATE tt_versions SET status='ARCHIVED'/.test(s)) { DB.versions.filter((v)=>v.status==="PUBLISHED"&&v.id!==p[0]).forEach((v)=>v.status="ARCHIVED"); return { rows: [] }; }
   if (/^UPDATE tt_versions SET status='PUBLISHED'/.test(s)) { DB.versions.find((v) => v.id === p[0]).status = "PUBLISHED"; return { rows: [] }; }
   if (/^DELETE FROM tt_slots/.test(s)) { DB.slots = DB.slots.filter((x) => x.version_id !== p[0]); return { rows: [] }; }
   if (/^UPDATE tt_versions SET title/.test(s)) return { rows: [] };
@@ -82,6 +84,7 @@ const rej = async (p) => { try { await p; return null; } catch (e) { return e; }
 
   const pub = await T.publish(admin, { versionId: r.versionId });
   t("R9 the restored draft can be reviewed and published through the normal path", pub.status === "PUBLISHED" && DB.versions.find((v) => v.id === r.versionId).status === "PUBLISHED");
+  t("R10 the previously published version is retained as immutable ARCHIVED history", DB.versions.find((v) => v.id === "tt_pub").status === "ARCHIVED");
 
   // failure paths
   let e = await rej(T.restoreVersion(admin, { versionId: "tt_draft" })); t("F1 restoring a DRAFT is refused (409 ALREADY_DRAFT)", e && e.status === 409 && e.code === "ALREADY_DRAFT");
@@ -118,5 +121,8 @@ const rej = async (p) => { try { await p; return null; } catch (e) { return e; }
   const ui = require("fs").readFileSync(path.join(__dirname, "../source/34-timetable.js"), "utf8");
   t("U1 UI exposes load + restore functions and a confirm step", /function loadTimetableVersions\(/.test(ui) && /function restoreTimetableVersion\(/.test(ui) && /window\.confirm\("Copy this version/.test(ui) && /action:"restore-version"/.test(ui));
   t("U2 the manager screen renders the versions card", /Previous timetable versions/.test(ui));
+  t("U3 Form Teachers see the scoped timetable editor", ui.includes('var canEdit=manager||(user.role==="TEACHER"&&formIds.length>0)') && ui.includes("timetableEditableClassArms"));
+  t("U4 a published timetable is cloned into a draft before editing", ui.includes("function beginPublishedTimetableEdit(") && ui.includes('action:"edit-published"'));
+  t("U5 clearing a class can remove its periods while preserving the rest of the draft", ui.includes('if(!slots.length&&!allSlots.length)'));
   console.log("\n" + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);
 })().catch((x) => { console.error(x); process.exit(1); });
