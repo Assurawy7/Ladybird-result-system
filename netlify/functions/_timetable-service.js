@@ -89,7 +89,6 @@ async function saveDraft(actor, input) {
       const day=Number(x.dayOfWeek), period=Number(x.periodNo), start=clean(x.startsAt,5), end=clean(x.endsAt,5);
       if (!Number.isInteger(day)||day<1||day>7||!Number.isInteger(period)||period<1||period>20||!timeOk(start)||!timeOk(end)||end<=start) throw bad("Check the day, period and time for row "+(i+1)+".");
       if (!classIds.has(x.classArmId)||!subjectIds.has(x.subjectId)||!userMap.has(x.teacherId)) throw bad("A class, subject or active teacher in row "+(i+1)+" is invalid.");
-      if (actor.role === FORM_TEACHER && !assigned.has(x.classArmId)) throw new FeesError(403, "You can only edit timetable periods for your assigned Form Teacher class.", "FORM_TEACHER_SCOPE");
       if (!r.ta.some(a=>a.active && a.teacherId===x.teacherId && a.subjectId===x.subjectId && a.classArmId===x.classArmId)) throw bad("The teacher is not assigned to that subject and class (row "+(i+1)+").");
       const room=clean(x.room,40);
       const keys=[["class",x.classArmId],["teacher",x.teacherId],...(room?[["room",room.toLowerCase()]]:[])].map(a=>a[0]+":"+a[1]+":"+day+":"+period);
@@ -133,9 +132,10 @@ async function publish(actor,input) {
   if (!canManage(actor, access)) throw forbidden();
   if (!input.versionId) throw bad("A draft timetable version is required.");
   return withTransaction(async c=>{
-    const v=await c.query("SELECT id,status FROM tt_versions WHERE id=$1 FOR UPDATE",[input.versionId]);
+    const v=await c.query("SELECT id,status,created_by FROM tt_versions WHERE id=$1 FOR UPDATE",[input.versionId]);
     if(!v.rows.length) throw new FeesError(404,"Draft timetable not found.","NOT_FOUND");
     if(v.rows[0].status!=="DRAFT") throw new FeesError(409,"Only a draft timetable can be published.","NOT_DRAFT");
+    if(actor.role===FORM_TEACHER && v.rows[0].created_by!==actor.id) throw new FeesError(403,"You can only publish the timetable revision you started.","FORM_TEACHER_SCOPE");
     const count=await c.query("SELECT count(*)::int AS n FROM tt_slots WHERE version_id=$1",[input.versionId]);
     if(!count.rows[0].n) throw bad("Add at least one timetable period before publishing.");
     await c.query("UPDATE tt_versions SET status='ARCHIVED' WHERE status='PUBLISHED' AND id<>$1", [input.versionId]);
