@@ -3,6 +3,7 @@
 const { query, withTransaction } = require("./_db");
 const { FeesError } = require("./_fees-service");
 const MANAGERS = ["SUPER_ADMIN", "ADMIN"];
+const FORM_TEACHER = "TEACHER";
 const WHOLE = ["SUPER_ADMIN", "ADMIN", "PRINCIPAL", "ACADEMIC_SUPERVISOR"];
 const bad = (m, code) => new FeesError(400, m, code || "BAD_INPUT");
 const forbidden = () => new FeesError(403, "You are not allowed to access this timetable.", "FORBIDDEN");
@@ -11,10 +12,17 @@ const timeOk = (v) => typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(
 
 async function refs(runQuery) {
   const q = runQuery || query;
-  const r = await q("SELECT state->'classArms' AS classes, state->'subjects' AS subjects, state->'users' AS users, state->'teacherAssignments' AS ta, state->'formTeacherAssignments' AS fta FROM school_state WHERE id=1");
+  const r = await q("SELECT state->'classArms' AS classes, state->'subjects' AS subjects, state->'users' AS users, state->'teacherAssignments' AS ta, state->'formTeacherAssignments' AS fta, state->>'currentSessionId' AS current_session_id FROM school_state WHERE id=1");
   const s = r.rows[0] || {};
-  return { classes: Array.isArray(s.classes) ? s.classes : [], subjects: Array.isArray(s.subjects) ? s.subjects : [],
+  return { currentSessionId:s.current_session_id || "", classes: Array.isArray(s.classes) ? s.classes : [], subjects: Array.isArray(s.subjects) ? s.subjects : [],
     users: Array.isArray(s.users) ? s.users : [], ta: Array.isArray(s.ta) ? s.ta : [], fta: Array.isArray(s.fta) ? s.fta : [] };
+}
+function formTeacherClassIds(actor, r) {
+  return new Set(r.fta.filter(a => a && a.active && a.teacherId === actor.id && a.classArmId &&
+    (!a.sessionId || a.sessionId === r.currentSessionId)).map(a => a.classArmId));
+}
+function canManage(actor, r) {
+  return MANAGERS.includes(actor.role) || (actor.role === FORM_TEACHER && formTeacherClassIds(actor, r).size > 0);
 }
 function canSeeSlot(actor, r, slot) {
   if (WHOLE.includes(actor.role)) return true;
@@ -66,17 +74,22 @@ async function getClassTimetable(classArmId) {
   })};
 }
 async function saveDraft(actor, input) {
-  if (!MANAGERS.includes(actor.role)) throw forbidden();
+  const access = await refs();
+  if (!canManage(actor, access)) throw forbidden();
+  const assignedClasses = formTeacherClassIds(actor, access);
+  if (actor.role === FORM_TEACHER && !input.versionId) throw new FeesError(403, "A Form Teacher must start from the current published timetable before editing.", "FORM_TEACHER_SCOPE");
   const title = clean(input.title || "School timetable", 100);
   if (!Array.isArray(input.slots) || input.slots.length > 1000) throw bad("Provide no more than 1000 timetable periods.");
   return withTransaction(async c=>{
     const r = await refs(c.query.bind(c));
+    const assigned = formTeacherClassIds(actor, r);
     const classIds = new Set(r.classes.map(x=>x.id)), subjectIds = new Set(r.subjects.map(x=>x.id));
     const userMap = new Map(r.users.filter(x=>x.active && x.role==="TEACHER").map(x=>[x.id,x]));
     const seen = new Set(), normalized = input.slots.map((x,i)=>{
       const day=Number(x.dayOfWeek), period=Number(x.periodNo), start=clean(x.startsAt,5), end=clean(x.endsAt,5);
       if (!Number.isInteger(day)||day<1||day>7||!Number.isInteger(period)||period<1||period>20||!timeOk(start)||!timeOk(end)||end<=start) throw bad("Check the day, period and time for row "+(i+1)+".");
       if (!classIds.has(x.classArmId)||!subjectIds.has(x.subjectId)||!userMap.has(x.teacherId)) throw bad("A class, subject or active teacher in row "+(i+1)+" is invalid.");
+      if (actor.role === FORM_TEACHER && !assigned.has(x.classArmId)) throw new FeesError(403, "You can only edit timetable periods for your assigned Form Teacher class.", "FORM_TEACHER_SCOPE");
       if (!r.ta.some(a=>a.active && a.teacherId===x.teacherId && a.subjectId===x.subjectId && a.classArmId===x.classArmId)) throw bad("The teacher is not assigned to that subject and class (row "+(i+1)+").");
       const room=clean(x.room,40);
       const keys=[["class",x.classArmId],["teacher",x.teacherId],...(room?[["room",room.toLowerCase()]]:[])].map(a=>a[0]+":"+a[1]+":"+day+":"+period);
@@ -89,6 +102,13 @@ async function saveDraft(actor, input) {
       const v=await c.query("SELECT id,status FROM tt_versions WHERE id=$1 FOR UPDATE",[id]);
       if(!v.rows.length) throw new FeesError(404,"Draft timetable not found.","NOT_FOUND");
       if(v.rows[0].status!=="DRAFT") throw new FeesError(409,"Only a draft timetable can be edited.","NOT_DRAFT");
+      if (actor.role === FORM_TEACHER) {
+        const prior = await c.query("SELECT id,day_of_week,period_no,starts_at::text,ends_at::text,class_arm_id,subject_id,teacher_id,room FROM tt_slots WHERE version_id=$1 ORDER BY day_of_week,period_no,class_arm_id", [id]);
+        const signature = x => [x.dayOfWeek || x.day_of_week, x.periodNo || x.period_no, String(x.startsAt || x.starts_at || "").slice(0,5), String(x.endsAt || x.ends_at || "").slice(0,5), x.classArmId || x.class_arm_id, x.subjectId || x.subject_id, x.teacherId || x.teacher_id, x.room || ""].join("|");
+        const before = prior.rows.filter(x => !assigned.has(x.class_arm_id)).map(signature).sort();
+        const after = normalized.filter(x => !assigned.has(x.classArmId)).map(signature).sort();
+        if (JSON.stringify(before) !== JSON.stringify(after)) throw new FeesError(403, "Changes to other classes are not allowed. Their published periods must remain unchanged.", "FORM_TEACHER_SCOPE");
+      }
       await c.query("DELETE FROM tt_slots WHERE version_id=$1",[id]);
       await c.query("UPDATE tt_versions SET title=$2 WHERE id=$1",[id,title]);
     } else {
@@ -100,7 +120,8 @@ async function saveDraft(actor, input) {
   });
 }
 async function getDraft(actor, versionId) {
-  if(!MANAGERS.includes(actor.role)) throw forbidden();
+  const access = await refs();
+  if(!canManage(actor, access)) throw forbidden();
   const v=await query("SELECT id,title,status,created_at FROM tt_versions WHERE id=$1",[clean(versionId,100)]);
   if(!v.rows.length) throw new FeesError(404,"Draft timetable not found.","NOT_FOUND");
   if(v.rows[0].status!=="DRAFT") throw new FeesError(409,"Only draft timetables can be edited.","NOT_DRAFT");
@@ -108,7 +129,8 @@ async function getDraft(actor, versionId) {
   return {draft:v.rows[0],slots:r.rows.map(mapSlot)};
 }
 async function publish(actor,input) {
-  if (!MANAGERS.includes(actor.role)) throw forbidden();
+  const access = await refs();
+  if (!canManage(actor, access)) throw forbidden();
   if (!input.versionId) throw bad("A draft timetable version is required.");
   return withTransaction(async c=>{
     const v=await c.query("SELECT id,status FROM tt_versions WHERE id=$1 FOR UPDATE",[input.versionId]);
@@ -116,13 +138,39 @@ async function publish(actor,input) {
     if(v.rows[0].status!=="DRAFT") throw new FeesError(409,"Only a draft timetable can be published.","NOT_DRAFT");
     const count=await c.query("SELECT count(*)::int AS n FROM tt_slots WHERE version_id=$1",[input.versionId]);
     if(!count.rows[0].n) throw bad("Add at least one timetable period before publishing.");
+    const current = await c.query("SELECT id FROM tt_versions WHERE status='PUBLISHED' AND id<>$1 FOR UPDATE", [input.versionId]);
+    if (current.rows.length) await c.query("UPDATE tt_versions SET status='ARCHIVED' WHERE id=$1", [current.rows[0].id]);
     await c.query("UPDATE tt_versions SET status='PUBLISHED',published_at=NOW() WHERE id=$1",[input.versionId]);
     await c.query("INSERT INTO audit_events(actor_id,actor_role,category,action,subject,details) VALUES($1,$2,'TIMETABLE','PUBLISHED',$3,'{}'::jsonb)",[actor.id,actor.role,input.versionId]);
     return {versionId:input.versionId,status:"PUBLISHED",slots:count.rows[0].n};
   });
 }
+
+async function clonePublishedForEdit(actor) {
+  const access = await refs();
+  if (!canManage(actor, access)) throw forbidden();
+  return withTransaction(async c => {
+    const v = await c.query("SELECT id,title FROM tt_versions WHERE status='PUBLISHED' ORDER BY published_at DESC LIMIT 1 FOR UPDATE");
+    if (!v.rows.length) throw new FeesError(404, "There is no published timetable to edit.", "NO_PUBLISHED_VERSION");
+    const sourceId = v.rows[0].id;
+    const source = await c.query("SELECT id,day_of_week,period_no,starts_at::text,ends_at::text,class_arm_id,subject_id,teacher_id,room FROM tt_slots WHERE version_id=$1 ORDER BY day_of_week,period_no,class_arm_id", [sourceId]);
+    if (!source.rows.length) throw bad("The published timetable has no periods to copy.");
+    const id = "tt_" + require("crypto").randomBytes(10).toString("hex");
+    const title = clean("Revision: " + (v.rows[0].title || "School timetable"), 100);
+    await c.query("INSERT INTO tt_versions(id,status,created_by,title) VALUES($1,'DRAFT',$2,$3)", [id, actor.id, title]);
+    for (const x of source.rows) {
+      await c.query("INSERT INTO tt_slots(id,version_id,day_of_week,period_no,starts_at,ends_at,class_arm_id,subject_id,teacher_id,room) VALUES($1,$2,$3,$4,$5::time,$6::time,$7,$8,$9,$10)",
+        ["ts_" + require("crypto").randomBytes(10).toString("hex"), id, x.day_of_week, x.period_no, String(x.starts_at).slice(0,5), String(x.ends_at).slice(0,5), x.class_arm_id, x.subject_id, x.teacher_id, x.room]);
+    }
+    await c.query("INSERT INTO audit_events(actor_id,actor_role,category,action,subject,details) VALUES($1,$2,'TIMETABLE','DRAFT_CLONED_FROM_PUBLISHED',$3,$4::jsonb)",
+      [actor.id, actor.role, id, JSON.stringify({ sourceVersionId: sourceId, slots: source.rows.length })]);
+    return { versionId: id, sourceVersionId: sourceId, status: "DRAFT", slots: source.rows.length };
+  });
+}
+
 async function listDrafts(actor) {
-  if(!MANAGERS.includes(actor.role)) throw forbidden();
+  const access = await refs();
+  if(!canManage(actor, access)) throw forbidden();
   const r=await query("SELECT v.id,v.title,v.status,v.created_at,count(s.id)::int AS slots FROM tt_versions v LEFT JOIN tt_slots s ON s.version_id=v.id WHERE v.status='DRAFT' GROUP BY v.id ORDER BY v.created_at DESC");
   return {drafts:r.rows};
 }
@@ -131,7 +179,8 @@ async function listDrafts(actor) {
    subject, active-teacher, assignment and clash rule is re-checked against today's school data before it can be
    published. Nothing already published is changed. */
 async function listVersions(actor) {
-  if(!MANAGERS.includes(actor.role)) throw forbidden();
+  const access = await refs();
+  if(!canManage(actor, access)) throw forbidden();
   const r=await query("SELECT v.id,v.title,v.status,v.created_at,v.published_at,count(s.id)::int AS slots FROM tt_versions v LEFT JOIN tt_slots s ON s.version_id=v.id WHERE v.status IN ('PUBLISHED','ARCHIVED') GROUP BY v.id ORDER BY v.published_at DESC NULLS LAST, v.created_at DESC LIMIT 30");
   return {versions:r.rows};
 }
@@ -155,4 +204,4 @@ async function restoreVersion(actor, input) {
   await query("INSERT INTO audit_events(actor_id,actor_role,category,action,subject,details) VALUES($1,$2,'TIMETABLE','DRAFT_RESTORED_FROM',$3,$4::jsonb)",[actor.id,actor.role,saved.versionId,JSON.stringify({sourceVersionId:id,sourceStatus:v.rows[0].status,slots:saved.slots})]);
   return Object.assign({restoredFrom:id},saved);
 }
-module.exports={getTimetable,getClassTimetable,saveDraft,getDraft,publish,listDrafts,listVersions,restoreVersion,validateTimetableOverlaps};
+module.exports={getTimetable,getClassTimetable,saveDraft,getDraft,publish,listDrafts,listVersions,restoreVersion,clonePublishedForEdit,validateTimetableOverlaps};
