@@ -252,8 +252,7 @@ function editTimetableDraft(id){
       _ttBuilderSavedSlots=j.slots||[];
       var builderClass=document.getElementById("tt-builder-class");
       if(builderClass&&builderClass.value)renderTimetableClassBuilder();
-      var root=document.getElementById("tt-editor-rows");
-      if(root){root.innerHTML="";(j.slots||[]).forEach(function(slot){addTimetableEditorRow(slot);});}
+      var root=document.getElementById("tt-editor-rows");if(root)root.innerHTML="";
       var title=document.getElementById("tt-title");if(title)title.value=j.draft.title||"School timetable";
       var heading=document.getElementById("tt-editor-heading");if(heading)heading.textContent="Edit timetable draft";
       toast("Draft loaded. Choose a class to continue the guided builder.");
