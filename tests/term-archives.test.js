@@ -135,7 +135,7 @@ assert.match(rearchiveMigration, /INSERT INTO term_archive_snapshot_restores[\s\
 assert.doesNotMatch(rearchiveMigration, /DROP TABLE|TRUNCATE|DELETE FROM|DROP CONSTRAINT/i);
 
 const archiveUiSource = fs.readFileSync(path.join(__dirname, "../source/33-term-archives.js"), "utf8");
-assert.match(archiveUiSource, /function viewArchivedClassResults\\(/);
+assert.match(archiveUiSource, /function viewArchivedClassResults\(/);
 assert.match(archiveUiSource, /View results/);
 assert.match(archiveUiSource, /generateReportCardHtml\\(stu.id,ca.id,snap.session.id,snap.term.id\\)/);
 assert.match(archiveUiSource, /Read-only/);

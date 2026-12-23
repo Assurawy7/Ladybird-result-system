@@ -105,7 +105,7 @@ async function saveDraft(actor, input) {
       if(actor.role===FORM_TEACHER && v.rows[0].created_by!==actor.id) throw new FeesError(403,"You can only edit the timetable revision you started.","FORM_TEACHER_SCOPE");
       if (actor.role === FORM_TEACHER) {
         const prior = await c.query("SELECT id,day_of_week,period_no,starts_at::text,ends_at::text,class_arm_id,subject_id,teacher_id,room FROM tt_slots WHERE version_id=$1 ORDER BY day_of_week,period_no,class_arm_id", [id]);
-        const signature = x => [x.dayOfWeek || x.day_of_week, x.periodNo || x.period_no, String(x.startsAt || x.starts_at || "").slice(0,5), String(x.endsAt || x.ends_at || "").slice(0,5), x.classArmId || x.class_arm_id, x.subjectId || x.subject_id, x.teacherId || x.teacher_id, x.room || ""].join("|");
+        const signature = x => [x.dayOfWeek || x.day_of_week || x.day, x.periodNo || x.period_no || x.period, String(x.startsAt || x.starts_at || x.start || "").slice(0,5), String(x.endsAt || x.ends_at || x.end || "").slice(0,5), x.classArmId || x.class_arm_id, x.subjectId || x.subject_id, x.teacherId || x.teacher_id, x.room || ""].join("|");
         const before = prior.rows.filter(x => !assigned.has(x.class_arm_id)).map(signature).sort();
         const after = normalized.filter(x => !assigned.has(x.classArmId)).map(signature).sort();
         if (JSON.stringify(before) !== JSON.stringify(after)) throw new FeesError(403, "Changes to other classes are not allowed. Their published periods must remain unchanged.", "FORM_TEACHER_SCOPE");

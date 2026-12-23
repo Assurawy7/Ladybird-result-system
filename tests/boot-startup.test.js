@@ -32,6 +32,7 @@ const recoveryRoot={innerHTML:""};
 const recoveryContext = {
   document:{readyState:"loading",addEventListener(){},getElementById(){return recoveryRoot;}},
   el(){return recoveryRoot;},
+  window:{addEventListener(){}},   // boot code registers the install-prompt listener on window
   navigator:{onLine:false}
 };
 vm.runInNewContext(source, recoveryContext);

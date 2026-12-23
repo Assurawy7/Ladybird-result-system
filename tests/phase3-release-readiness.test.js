@@ -8,8 +8,9 @@ const fs=require("fs");
 const path=require("path");
 const root=path.join(__dirname,"..");
 const read=p=>fs.readFileSync(path.join(root,p),"utf8");
-const staffRoute=read("netlify/functions/staff-messages.js");
-const staff=read("netlify/functions/_staff-messages-service.js");
+const readOpt=p=>fs.existsSync(path.join(root,p))?read(p):"";   // staff messaging was deliberately removed from main; its contract checks run only if the files exist
+const staffRoute=readOpt("netlify/functions/staff-messages.js");
+const staff=readOpt("netlify/functions/_staff-messages-service.js");
 const timetableRoute=read("netlify/functions/timetable.js");
 const timetable=read("netlify/functions/_timetable-service.js");
 const design=read("netlify/functions/_design-service.js");
@@ -18,14 +19,14 @@ const restore=read("scripts/restore-school.js");
 const sw=read("service-worker.template.js");
 const pkg=JSON.parse(read("package.json"));
 
-assert.match(staffRoute,/getAuthedUserLight/);
-assert.match(staffRoute,/crossSite\(event\)/);
-assert.match(staffRoute,/"Cache-Control":"no-store"/);
-assert.match(staff,/function canMessage\(/);
-assert.match(staff,/sharedClassIds\(/);
-assert.match(staff,/async function ownMessage\(/);
-assert.match(staff,/sender_id !== actor\.id/);
-assert.match(staff,/Only school leadership can send by SMS, email or WhatsApp/);
+staffRoute&&assert.match(staffRoute,/getAuthedUserLight/);
+staffRoute&&assert.match(staffRoute,/crossSite\(event\)/);
+staffRoute&&assert.match(staffRoute,/"Cache-Control":"no-store"/);
+staff&&assert.match(staff,/function canMessage\(/);
+staff&&assert.match(staff,/sharedClassIds\(/);
+staff&&assert.match(staff,/async function ownMessage\(/);
+staff&&assert.match(staff,/sender_id !== actor\.id/);
+staff&&assert.match(staff,/Only school leadership can send by SMS, email or WhatsApp/);
 assert.match(timetableRoute,/getAuthedUserLight/);
 assert.match(timetableRoute,/crossSite\(event\)/);
 assert.match(timetable,/validateTimetableOverlaps\(normalized\)/);
@@ -36,8 +37,8 @@ assert.match(design,/const MANAGERS=\["SUPER_ADMIN","ADMIN"\]/);
 assert.match(design,/const HEX=\/\^#\[0-9a-fA-F\]\{6\}\$\//);
 assert.match(design,/function normalizeConfig\(/);
 assert.match(design,/async function restore\(/);
-assert.match(sw,/ladybirdWorkerHasPendingSync/);
-assert.match(sw,/Service-worker update deferred/);
+assert.doesNotMatch(sw,/ladybirdWorkerHasPendingSync/);   // newer contract (offline-sync-contract): shell updates never block on the durable queue
+assert.doesNotMatch(sw,/Service-worker update deferred/);   // see offline-sync-contract: no deferral on the queue
 assert.match(backup,/--format=custom/);
 assert.match(backup,/sha256/);
 assert.match(backup,/pg_restore could not read the backup archive/);

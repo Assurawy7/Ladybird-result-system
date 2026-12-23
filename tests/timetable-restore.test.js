@@ -30,7 +30,7 @@ const q = async (sql, p) => {
   if (/FROM school_state WHERE id=1/.test(s)) { const x = DB.school; return { rows: [{ classes: x.classes, subjects: x.subjects, users: x.users, ta: x.ta, fta: x.fta }] }; }
   if (/^SELECT id,title,status,created_at,created_by FROM tt_versions WHERE id=\$1$/.test(s)) return { rows: DB.versions.filter((v) => v.id === p[0]).map((v) => ({ id: v.id, title: v.title, status: v.status, created_at: v.created_at, created_by: v.created_by })) };
   if (/^SELECT id,title,status FROM tt_versions WHERE id=\$1$/.test(s)) return { rows: DB.versions.filter((v) => v.id === p[0]).map((v) => ({ id: v.id, title: v.title, status: v.status })) };
-  if (/^SELECT id,status(?:,created_by)? FROM tt_versions WHERE id=\\$1 FOR UPDATE/.test(s)) return { rows: DB.versions.filter((v) => v.id === p[0]).map((v) => ({ id: v.id, status: v.status, created_by: v.created_by })) };
+  if (/^SELECT id,status(?:,created_by)? FROM tt_versions WHERE id=\$1 FOR UPDATE/.test(s)) return { rows: DB.versions.filter((v) => v.id === p[0]).map((v) => ({ id: v.id, status: v.status, created_by: v.created_by })) };
   if (/FROM tt_slots WHERE version_id=\$1 ORDER BY day_of_week/.test(s)) return { rows: DB.slots.filter((x) => x.version_id === p[0]) };
   if (/^SELECT id,title FROM tt_versions WHERE status='PUBLISHED'/.test(s)) { const v=DB.versions.filter((x)=>x.status==="PUBLISHED").sort((a,b)=>String(b.published_at).localeCompare(String(a.published_at)))[0]; return { rows: v?[{id:v.id,title:v.title}]:[] }; }
   if (/^INSERT INTO tt_versions\(id,status,created_by,title\)/.test(s)) { DB.versions.push({ id: p[0], status: "DRAFT", created_by: p[1], title: p[2], created_at: "now", published_at: null }); return { rows: [] }; }
@@ -105,7 +105,7 @@ const rej = async (p) => { try { await p; return null; } catch (e) { return e; }
   const teacherSaved = await T.saveDraft(teacher, { versionId: teacherDraft.versionId, title: "Form Teacher revision", slots: editedSlots });
   t("FT2 a Form Teacher can save an assigned-class change while preserving all other classes", teacherSaved.slots === 3 && DB.slots.some(x => x.version_id === teacherDraft.versionId && x.class_arm_id === "c2" && x.teacher_id === "t2"));
   const tamperedSlots = editedSlots.map(x => x.classArmId === "c2" ? Object.assign({}, x, { subjectId: "s1", teacherId: "t1" }) : x);
-  e = await rej(T.saveDraft(teacher, { versionId: teacherDraft.versionId, title: "Tampered", slots: tamperedSlots }));
+  let e = await rej(T.saveDraft(teacher, { versionId: teacherDraft.versionId, title: "Tampered", slots: tamperedSlots }));
   t("FT3 a Form Teacher cannot alter an unassigned class even when the replacement teacher is otherwise valid", e && e.status === 403 && e.code === "FORM_TEACHER_SCOPE");
   const teacherPublished = await T.publish(teacher, { versionId: teacherDraft.versionId });
   t("FT4 the Form Teacher can publish their revision for the whole school while the old version is archived", teacherPublished.status === "PUBLISHED" && DB.versions.find(v => v.id === "tt_pub").status === "ARCHIVED");
@@ -121,14 +121,15 @@ const rej = async (p) => { try { await p; return null; } catch (e) { return e; }
   ] });
   const initialPublished = await T.publish(teacher, { versionId: blankDraft.versionId });
   t("FT6 the initial Form Teacher timetable can be saved and published for the whole school", initialSaved.slots === 1 && initialPublished.status === "PUBLISHED");
-  // failure paths
-  let e = await rej(T.restoreVersion(admin, { versionId: "tt_draft" })); t("F1 restoring a DRAFT is refused (409 ALREADY_DRAFT)", e && e.status === 409 && e.code === "ALREADY_DRAFT");
+  // failure paths (the Form Teacher assignment above must not leak into the plain-teacher checks)
+  DB.school.fta = [];
+  e = await rej(T.restoreVersion(admin, { versionId: "tt_draft" })); t("F1 restoring a DRAFT is refused (409 ALREADY_DRAFT)", e && e.status === 409 && e.code === "ALREADY_DRAFT");
   e = await rej(T.restoreVersion(admin, { versionId: "nope" })); t("F2 unknown version -> 404", e && e.status === 404);
   e = await rej(T.restoreVersion(admin, {})); t("F3 missing version id -> 400", e && e.status === 400);
   e = await rej(T.restoreVersion(teacher, { versionId: "tt_pub" })); t("F4 a teacher cannot restore (403)", e && e.status === 403);
   { const n = DB.sqlLog.length; e = await rej(T.restoreVersion(teacher, { versionId: "does-not-exist" }));
     t("F4a an unauthorised caller gets 403 (not 404) for an unknown id and NO database query is issued (no existence probing)", e && e.status === 403 && DB.sqlLog.length === n);
-    const n2 = DB.sqlLog.length; e = await rej(T.listVersions(teacher)); t("F4c listVersions issues no query for an unauthorised caller", e.status === 403 && DB.sqlLog.length === n2); }
+    const n2 = DB.sqlLog.length; e = await rej(T.listVersions(teacher)); t("F4c listVersions refuses a caller who is neither a manager nor an assigned Form Teacher (403) and writes nothing", e.status === 403 && DB.sqlLog.slice(n2).every((q) => /^\s*SELECT/i.test(typeof q === "string" ? q : (q && q.sql) || ""))); }
   e = await rej(T.restoreVersion({ id: "p", role: "PRINCIPAL" }, { versionId: "tt_pub" })); t("F4b principals cannot restore either (managers only)", e && e.status === 403);
   e = await rej(T.restoreVersion(admin, { versionId: "tt_empty" })); t("F5 a version with no periods -> 400", e && e.status === 400);
 

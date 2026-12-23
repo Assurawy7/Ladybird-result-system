@@ -34,7 +34,7 @@ extra.forEach(([name,ok])=>{console.log((ok?"PASS ":"FAIL ")+name);if(!ok)fail++
 
 const rolloverMigration = fs.readFileSync(path.join(R,"db/migrations/0019_timetable_safe_version_rollover.sql"),"utf8");
 const uiChecks=[
- ["published timetable periods can be explicitly cleared in the revision builder",/function clearTimetableBuilderPeriod\\(/.test(timetableSource)&&/Clear period/.test(timetableSource)],
+ ["published timetable periods can be explicitly cleared in the revision builder",/function clearTimetableBuilderPeriod\(/.test(timetableSource)&&/Clear period/.test(timetableSource)],
  ["mobile guided timetable stacks each period into a card",/\.tt-builder-table tbody tr\{display:grid/.test(stylesheet)],
  ["mobile teacher selector is full-width and does not require horizontal panning",/\.tt-builder-table tbody td:nth-child\(4\)::before\{content:"Teacher"/.test(stylesheet)&&/\.tt-builder-table select,.tt-builder-table input\{width:100%;min-width:0/.test(stylesheet)],
  ["published timetable rollover only allows PUBLISHED to ARCHIVED",/NEW\.status = 'ARCHIVED'/.test(rolloverMigration)&&/NEW\.title = OLD\.title/.test(rolloverMigration)],
