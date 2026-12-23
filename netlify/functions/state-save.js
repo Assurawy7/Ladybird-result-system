@@ -24,6 +24,7 @@ const { sanitizeStateForClient, hashIncomingPasswords, preserveExistingPasswordH
 const { applyPatch } = require("./_patch");
 const { respond } = require("./_http");
 const stateCache = require("./_cache");
+const { archiveReady, trimAuditLog } = require("./_audit-archive");   // migration 0021
 const { readFullState, copyReady, writeCopyInTransaction } = require("./_state-store");
 const { idempotencyLedgerReady } = require("./_sync-schema");   // guards against code shipping before migration 0008
 const { enabled: incrementalSyncEnabled, changeFeedReady, changedRootKeys } = require("./_change-feed-schema");
@@ -76,6 +77,7 @@ exports.handler = async (event) => {
   }
 
   const gzCopyReady = await copyReady({ query: poolQuery });   // probe OUTSIDE the transaction
+  const auditArchiveReady = await archiveReady({ query: poolQuery });
   try {
     const result = await withTransaction(async (client) => {
       // Lock the row and read only its revision first (a few bytes). The full record
@@ -233,6 +235,9 @@ exports.handler = async (event) => {
       if (!isUnseeded) await notifyPublished(client, serverState, finalState);   // parents are alerted when a class is published
 
       await hashIncomingPasswords(finalState);
+
+      // Newest first; entries beyond 500 move to audit_log_archive in this same transaction.
+      if (!isUnseeded) await trimAuditLog(client, finalState, auditArchiveReady);
 
       const nextRevision = serverRevision + 1;
       const changedKeys = !isUnseeded ? changedRootKeys(serverState, finalState) : [];
