@@ -169,18 +169,31 @@ exports.handler = async (event) => {
       // into the active document after the immutable archive has been made.
       if (!isUnseeded) {
         let archivedTerms = [];
+        // Since migration 0018 the archive screen writes ONLY term_archive_snapshots(_restores).
+        // Reading just the old tables would treat a restored term as still archived and delete its rows.
+        // to_regclass never raises, so it cannot abort this transaction.
+        let snapshotTables = false;
         try {
-          const ar = await client.query("SELECT session_id, term_id, id FROM term_archives WHERE status='COMPLETE'");
+          const reg = await client.query("SELECT to_regclass('public.term_archive_snapshots') IS NOT NULL AND to_regclass('public.term_archive_snapshot_restores') IS NOT NULL AS ready");
+          snapshotTables = !!(reg.rows[0] && reg.rows[0].ready);
+        } catch (_) { snapshotTables = false; }
+        if (snapshotTables) {
+          const ar = await client.query("SELECT a.session_id, a.term_id, a.id FROM term_archive_snapshots a WHERE a.status='COMPLETE' AND NOT EXISTS (SELECT 1 FROM term_archive_snapshot_restores r WHERE r.snapshot_id=a.id)");
           archivedTerms = ar.rows;
+        } else {
           try {
-            const restored = await client.query("SELECT archive_id FROM term_archive_restores");
-            const restoredIds = new Set(restored.rows.map((x) => x.archive_id));
-            archivedTerms = archivedTerms.filter((x) => !restoredIds.has(x.id));
-          } catch (restoreLookupError) {
-            if (restoreLookupError.code !== "42P01") throw restoreLookupError;
+            const ar = await client.query("SELECT session_id, term_id, id FROM term_archives WHERE status='COMPLETE'");
+            archivedTerms = ar.rows;
+            try {
+              const restored = await client.query("SELECT archive_id FROM term_archive_restores");
+              const restoredIds = new Set(restored.rows.map((x) => x.archive_id));
+              archivedTerms = archivedTerms.filter((x) => !restoredIds.has(x.id));
+            } catch (restoreLookupError) {
+              if (restoreLookupError.code !== "42P01") throw restoreLookupError;
+            }
+          } catch (archiveLookupError) {
+            if (archiveLookupError.code !== "42P01") throw archiveLookupError;
           }
-        } catch (archiveLookupError) {
-          if (archiveLookupError.code !== "42P01") throw archiveLookupError;
         }
         if (archivedTerms.length) {
           archivedTerms.forEach((arch) => {
